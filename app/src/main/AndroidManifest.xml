@@ -23,7 +23,7 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Battery optimization exemption (Realme/ColorOS) -->
+    <!-- Battery optimization exemption for reliable background enforcement -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Wallpaper generation -->
@@ -50,7 +50,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Accessibility Service — core of app, content, and browser URL blocking -->
+        <!-- Accessibility Service - core of app, content, and browser URL blocking -->
         <service
             android:name=".service.BlockAccessibilityService"
             android:exported="false"
@@ -63,7 +63,7 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Foreground Service for persistent blocking on ColorOS / Realme UI -->
+        <!-- Foreground Service for persistent blocking across Android OEMs -->
         <service
             android:name=".service.BlockForegroundService"
             android:exported="false"

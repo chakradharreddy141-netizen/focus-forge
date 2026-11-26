@@ -15,7 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.focusforge.util.RealmeOptimizationHelper
+import com.focusforge.util.DeviceOptimizationHelper
 
 @Composable
 fun HomeScreen(
@@ -61,7 +61,7 @@ fun HomeScreen(
                 isRunning = state.isServiceRunning,
                 onClick = {
                     if (!state.isServiceRunning) {
-                        RealmeOptimizationHelper.openAccessibilitySettings(context)
+                        DeviceOptimizationHelper.openAccessibilitySettings(context)
                     } else {
                         onOpenSettings()
                     }

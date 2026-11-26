@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId = "com.focusforge"
         minSdk = 26 // Android 8+ for UsageStats reliability
-        targetSdk = 35 // Android 15 — Realme P3 Ultra
+        targetSdk = 35 // Android 15
         versionCode = 1
         versionName = "1.0.0"
 

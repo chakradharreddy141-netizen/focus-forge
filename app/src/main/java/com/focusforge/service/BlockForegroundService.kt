@@ -13,8 +13,8 @@ import com.focusforge.R
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
- * Persistent foreground service to keep FocusForge alive on aggressive OEMs (Realme UI / ColorOS).
- * Shows a low-priority persistent notification as required on Android 15.
+ * Persistent foreground service to keep FocusForge alive across aggressive OEM battery managers.
+ * Shows a low-priority persistent notification as required on modern Android.
  */
 @AndroidEntryPoint
 class BlockForegroundService : Service() {
@@ -50,7 +50,7 @@ class BlockForegroundService : Service() {
             "FocusForge Protection",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps FocusForge running reliably on Realme UI"
+            description = "Keeps FocusForge protection running reliably in the background"
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

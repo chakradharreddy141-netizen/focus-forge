@@ -1,78 +1,62 @@
 # FocusForge Setup & Installation Guide
 
-This guide covers building FocusForge on your PC, installing it on your **Realme P3 Ultra 5G (Realme UI 7.0 / Android 15)**, configuring the permissions so Realme UI never kills it, and pushing it to GitHub.
+This guide covers building FocusForge from source, installing it on any **Android 8.0+ (API 26 to Android 15)** phone via USB or APK, unlocking Android 13-15 sideload permissions, and configuring battery settings so OEM task killers do not stop the accessibility service.
 
 ---
 
-## Part 1: Build the APK on Your PC (Android Studio)
+## Part 1: Build & Install on Your PC
 
-1. Open **Android Studio** (`Android Studio 2026.1.4` is already installed on your PC).
-2. Click **Open** and select:
-   `C:\Users\chakr\Projects\Antigravity\FocusForge`
-3. Wait for Gradle sync to finish (the first sync downloads AGP 9.1.0, Kotlin 2.3.20, Room, Hilt, and Compose libraries; `gradle-9.3.1` + `android-37.0` SDK are matched to your installation).
-4. **Option A - Install directly via USB (Fastest)**:
-   - On your Realme P3 Ultra 5G: go to **Settings -> About device -> Version -> Version number** and tap it **7 times** to enable Developer Options.
-   - Go to **Settings -> System & updates / Additional settings -> Developer options** and turn on **USB Debugging**.
-   - Plug your phone into your PC via USB and tap **Allow** on the USB debugging popup.
-   - In Android Studio, select **RMX5030** in the top device dropdown and click the green **Run** button.
-5. **Option B - Build a standalone APK**:
-   - In Android Studio top menu: **Build -> Build App Bundle(s) / APK(s) -> Build APK(s)**.
-   - Copy `app\build\outputs\apk\debug\app-debug.apk` to your phone and install it.
+### Option A: Build with Gradle CLI
 
----
-
-## Part 2: Realme P3 Ultra 5G First-Run Permissions (Important!)
-
-Android 15 hides the "Allow restricted settings" menu until you try enabling Accessibility once. Follow this exact order if you installed the `.apk` from your phone's file manager (if you installed directly via USB from Android Studio, skip straight to step 2):
-
-1. **Trigger & Unlock Restricted Settings (in this exact order)**:
-   - Open FocusForge Onboarding and tap **Enable** on **1. Accessibility Service** (or open phone **Settings -> Accessibility -> Downloaded apps -> FocusForge**).
-   - If Android lets you toggle **FocusForge** ON right away, you do not need restricted settings at all. Continue to step 2.
-   - If a popup appears saying *"Restricted setting: For your security, this setting is currently unavailable"*, tap **OK**.
-   - Now go back to FocusForge and tap **Open App Info** (or phone **Settings -> Apps -> App management -> FocusForge**).
-   - Tap the **3-dot menu (`⋮`)** in the top-right corner -> tap **Allow restricted settings** -> confirm with your fingerprint or PIN.
-2. **Enable Accessibility Service**:
-   - Return to **Settings -> Accessibility -> Downloaded apps -> FocusForge** and toggle it **ON**.
-3. **Display Over Other Apps**:
-   - Tap **Allow** in Onboarding -> toggle **FocusForge** ON.
-4. **Usage Access**:
-   - Tap **Grant** -> find **FocusForge** -> toggle **Permit usage access** ON.
-5. **Notifications**:
-   - Tap **Allow** so the Focus Timer countdown and protection status stay visible.
-
----
-
-## Part 3: Keep FocusForge Alive on Realme UI 7.0 (Anti-Kill Checklist)
-
-Realme UI / ColorOS aggressively kills background apps to save battery. Do all 3 steps once:
-
-1. **Unrestricted Battery Usage**:
-   - In FocusForge Settings/Onboarding tap **Whitelist Battery** (or go to **App Info -> Battery usage**) -> enable **Allow background activity** (or set to **No restrictions**).
-2. **Auto-Start**:
-   - Tap **Realme Auto-Start** in FocusForge Onboarding/Settings (or **Phone Settings -> Apps -> Auto-launch**) -> enable **FocusForge** so it restarts automatically after reboots.
-3. **Lock FocusForge in Recent Apps**:
-   - Swipe up to open **Recent Apps**.
-   - Tap the **3-dot menu** (or pull down slightly) on the FocusForge card -> tap **Lock**. A small padlock icon appears so "Clear all" will never kill it.
-
----
-
-## Part 4: Push to GitHub & Enable Free Cloud APK Builds
-
-Once you are happy with testing it on your phone:
-
-```powershell
-cd C:\Users\chakr\Projects\Antigravity\FocusForge
-git init
-git add .
-git commit -m "Initial FocusForge v1.0.0 release"
+```bash
+git clone https://github.com/chakradharreddy141-netizen/focus-forge.git
+cd focus-forge
+./gradlew assembleDebug
 ```
 
-Create a new public repository named `focus-forge` on GitHub, then push:
+On Windows PowerShell, run `.\gradlew.bat assembleDebug`. The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-```powershell
-git remote add origin https://github.com/chakradharreddy141-netizen/focus-forge.git
-git branch -M main
-git push -u origin main
-```
+### Option B: Install via Android Studio & USB
 
-Every push to `main` triggers [.github/workflows/build.yml](.github/workflows/build.yml) to run the unit tests and produce a downloadable debug APK in GitHub Actions. Pushing a version tag like `git tag v1.0.0 && git push origin v1.0.0` triggers [.github/workflows/release.yml](.github/workflows/release.yml) to publish an APK under GitHub Releases automatically.
+1. Open **Android Studio** and select the cloned `focus-forge` directory.
+2. Wait for Gradle sync to finish (AGP 9.1.0, Gradle 9.3.1, Kotlin 2.3.20).
+3. On your Android phone: open **Settings -> About phone** (or **About device -> Version**) and tap **Build number** (or **Version number**) **7 times** to unlock Developer Options.
+4. Enable **USB Debugging** inside **Developer options**, plug your device in via USB, and tap **Allow** on the authorization prompt.
+5. Select your device in Android Studio and click **Run** (or choose **Build -> Build App Bundle(s) / APK(s) -> Build APK(s)** to export an APK manually).
+
+---
+
+## Part 2: First-Run Permissions & Restricted Settings (Android 13-15)
+
+When FocusForge is installed from a standalone `.apk` file (instead of Google Play or direct USB debugging), Android 13+ hides the **Allow restricted settings** toggle until you attempt enabling Accessibility once:
+
+1. **Accessibility Service (Required)**:
+   - Open FocusForge Onboarding and tap **Enable** on **Accessibility Service** (or go to **Settings -> Accessibility -> Downloaded apps -> FocusForge**).
+   - If Android lets you toggle it ON immediately, continue to step 2.
+   - If Android displays *"Restricted setting: For your security, this setting is currently unavailable"*, tap **OK**.
+   - Return to FocusForge and tap **Open App Info** (or **Settings -> Apps -> FocusForge**), tap the **3-dot menu** in the top-right corner, tap **Allow restricted settings**, and authenticate with your fingerprint or PIN.
+   - Go back to Accessibility settings and toggle **FocusForge** ON.
+2. **Display Over Other Apps (Required)**:
+   - Tap **Allow** in Onboarding -> enable overlay permission for **FocusForge**.
+3. **Usage Access**:
+   - Tap **Grant** -> enable **Permit usage access** for **FocusForge** so real screen-time totals and daily app budgets work accurately.
+4. **Notifications**:
+   - Tap **Allow** so Focus Timer countdowns and background protection status stay active.
+
+---
+
+## Part 3: Keep FocusForge Alive Across Android Devices
+
+Some Android manufacturers aggressively hibernate background services. Apply these quick checks for your phone:
+
+- **Google Pixel / Motorola / Nothing / Stock Android**: Set FocusForge battery usage to **Unrestricted** under **App Info -> App battery usage**.
+- **Samsung (One UI)**: Open **App Info -> Battery -> Unrestricted**, and exclude FocusForge from **Sleeping apps** / **Deep sleeping apps** under **Settings -> Battery -> Background usage limits**.
+- **Xiaomi / Redmi / POCO (HyperOS / MIUI)**: In FocusForge Onboarding/Settings tap **Auto-Start Settings** -> enable **FocusForge**, set Battery saver to **No restrictions**, and lock the FocusForge card in **Recent Apps**.
+- **OnePlus / OPPO / Realme (OxygenOS / ColorOS / Realme UI)**: Tap **Auto-Start Settings** -> enable **FocusForge**, open **App Info -> Battery usage -> Allow background activity**, and lock FocusForge in **Recent Apps** via its card menu.
+- **Vivo / iQOO (FuntouchOS / OriginOS)**: Enable **Autostart** / **Allow background activity** under **App Info -> Battery**, and lock the card in **Recent Apps**.
+
+---
+
+## Part 4: Automated GitHub Builds & Releases
+
+Pushing commits to `main` automatically runs [`.github/workflows/build.yml`](.github/workflows/build.yml) to verify unit tests (`testDebugUnitTest`) and upload `FocusForge-debug-apk` under GitHub Actions. Pushing a version tag such as `git tag v1.0.0 && git push origin v1.0.0` triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to publish a release APK under GitHub Releases.

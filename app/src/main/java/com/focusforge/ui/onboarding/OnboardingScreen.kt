@@ -24,29 +24,29 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.service.FocusForgeDeviceAdmin
-import com.focusforge.util.RealmeOptimizationHelper
+import com.focusforge.util.DeviceOptimizationHelper
 
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var hasAccessibility by remember { mutableStateOf(RealmeOptimizationHelper.isAccessibilityEnabled(context)) }
-    var hasOverlay by remember { mutableStateOf(RealmeOptimizationHelper.canDrawOverlays(context)) }
-    var hasUsage by remember { mutableStateOf(RealmeOptimizationHelper.hasUsageStatsPermission(context)) }
-    var hasBattery by remember { mutableStateOf(RealmeOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
-    var hasNotifications by remember { mutableStateOf(RealmeOptimizationHelper.hasNotificationPermission(context)) }
-    var hasDeviceAdmin by remember { mutableStateOf(RealmeOptimizationHelper.isDeviceAdminActive(context)) }
+    var hasAccessibility by remember { mutableStateOf(DeviceOptimizationHelper.isAccessibilityEnabled(context)) }
+    var hasOverlay by remember { mutableStateOf(DeviceOptimizationHelper.canDrawOverlays(context)) }
+    var hasUsage by remember { mutableStateOf(DeviceOptimizationHelper.hasUsageStatsPermission(context)) }
+    var hasBattery by remember { mutableStateOf(DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
+    var hasNotifications by remember { mutableStateOf(DeviceOptimizationHelper.hasNotificationPermission(context)) }
+    var hasDeviceAdmin by remember { mutableStateOf(DeviceOptimizationHelper.isDeviceAdminActive(context)) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasAccessibility = RealmeOptimizationHelper.isAccessibilityEnabled(context)
-                hasOverlay = RealmeOptimizationHelper.canDrawOverlays(context)
-                hasUsage = RealmeOptimizationHelper.hasUsageStatsPermission(context)
-                hasBattery = RealmeOptimizationHelper.isIgnoringBatteryOptimizations(context)
-                hasNotifications = RealmeOptimizationHelper.hasNotificationPermission(context)
-                hasDeviceAdmin = RealmeOptimizationHelper.isDeviceAdminActive(context)
+                hasAccessibility = DeviceOptimizationHelper.isAccessibilityEnabled(context)
+                hasOverlay = DeviceOptimizationHelper.canDrawOverlays(context)
+                hasUsage = DeviceOptimizationHelper.hasUsageStatsPermission(context)
+                hasBattery = DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                hasNotifications = DeviceOptimizationHelper.hasNotificationPermission(context)
+                hasDeviceAdmin = DeviceOptimizationHelper.isDeviceAdminActive(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -116,7 +116,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 )
             }
 
-            // Critical Android 15 sideload notice for Realme P3 Ultra
+            // Restricted settings guidance for Android 13+ sideloaded APKs
             item {
                 Card(
                     colors = CardDefaults.cardColors(
@@ -128,7 +128,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Android 15 / Realme UI Tip (If Accessibility Is Greyed Out)",
+                            text = "Android 13+ Sideload Tip (If Accessibility Is Greyed Out)",
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -136,7 +136,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall
                         )
                         OutlinedButton(
-                            onClick = { RealmeOptimizationHelper.openAppInfoForRestrictedSettings(context) }
+                            onClick = { DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context) }
                         ) {
                             Text("Open App Info")
                         }
@@ -152,7 +152,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     description = "Detects blocked apps, Reels, Shorts, Explore & browser URLs locally.",
                     isDone = hasAccessibility,
                     buttonLabel = if (hasAccessibility) "Enabled" else "Enable",
-                    onClick = { RealmeOptimizationHelper.openAccessibilitySettings(context) }
+                    onClick = { DeviceOptimizationHelper.openAccessibilitySettings(context) }
                 )
             }
 
@@ -164,7 +164,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     description = "Draws the hold-to-unlock or challenge shield on top of distractions.",
                     isDone = hasOverlay,
                     buttonLabel = if (hasOverlay) "Allowed" else "Allow",
-                    onClick = { RealmeOptimizationHelper.openOverlaySettings(context) }
+                    onClick = { DeviceOptimizationHelper.openOverlaySettings(context) }
                 )
             }
 
@@ -176,7 +176,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     description = "Powers real screen time analytics and per-app daily time budgets.",
                     isDone = hasUsage,
                     buttonLabel = if (hasUsage) "Granted" else "Grant",
-                    onClick = { RealmeOptimizationHelper.openUsageAccessSettings(context) }
+                    onClick = { DeviceOptimizationHelper.openUsageAccessSettings(context) }
                 )
             }
 
@@ -184,13 +184,13 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 StepCard(
                     stepNumber = 4,
                     icon = Icons.Default.BatteryChargingFull,
-                    title = "Realme Battery & Auto-Start",
-                    description = "Stops Realme UI 7.0 from killing FocusForge in the background. Also lock FocusForge in Recent Apps (swipe down on its card).",
+                    title = "Battery & Auto-Start",
+                    description = "Stops your phone's battery manager from killing FocusForge in the background. On Xiaomi/ColorOS/Vivo, also lock FocusForge in Recent Apps.",
                     isDone = hasBattery,
                     buttonLabel = if (hasBattery) "Unrestricted" else "Whitelist",
-                    onClick = { RealmeOptimizationHelper.openBatteryOptimizationDialog(context) },
+                    onClick = { DeviceOptimizationHelper.openBatteryOptimizationDialog(context) },
                     secondaryLabel = "Auto-Start Settings",
-                    onSecondaryClick = { RealmeOptimizationHelper.openRealmeAutoStartSettings(context) }
+                    onSecondaryClick = { DeviceOptimizationHelper.openAutoStartSettings(context) }
                 )
             }
 

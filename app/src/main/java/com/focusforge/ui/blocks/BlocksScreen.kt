@@ -742,7 +742,7 @@ private fun WebsitesTabContent(state: BlocksUiState, viewModel: BlocksViewModel)
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Adult & NSFW Shield", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Offline keyword & domain protection across Chrome, Brave, Edge, Firefox & HeyTap",
+                            "Offline keyword & domain protection across Chrome, Brave, Edge, Firefox, Opera & Samsung Internet",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

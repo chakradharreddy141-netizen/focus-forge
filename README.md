@@ -55,7 +55,7 @@ Inspects active browser URL bars locally across major Android browsers (configur
 - Mozilla Firefox (`org.mozilla.firefox`)
 - Opera (`com.opera.browser`)
 - Samsung Internet (`com.sec.android.app.sbrowser`)
-- Realme / HeyTap Browser (`com.heytap.browser`)
+- Stock / ColorOS HeyTap Browser (`com.heytap.browser`)
 
 ### 5. Habit Streaks & Auto Lock-Screen Wallpaper
 - **Unlimited Habit Trackers**: Daily check-ins paired with a GitHub-style calendar activity heatmap (`StreaksScreen`).
@@ -68,7 +68,7 @@ Inspects active browser URL bars locally across major Android browsers (configur
 - **Anti-Tamper & Nuclear Lock**: Optional time-locked strict mode (`strictLockUntilEpochMs`), Device Admin uninstall guard (`FocusForgeDeviceAdmin`), and settings tamper protection (`antiTamperGuard`).
 - **Home Screen Widget**: Shows today's screen time, blocked count, and active streak (`FocusForgeWidgetProvider`).
 - **Offline JSON Backup & Restore**: Export and import all block rules, blocked websites, streaks, and preferences via [`ConfigBackupManager.kt`](app/src/main/java/com/focusforge/data/backup/ConfigBackupManager.kt).
-- **OEM Reliability**: Includes `BootReceiver`, WorkManager `ServiceWatchdogWorker`, and ColorOS / Realme UI optimization helpers (`RealmeOptimizationHelper`) so background blocking survives aggressive battery savers.
+- **Multi-OEM Reliability**: Includes `BootReceiver`, WorkManager `ServiceWatchdogWorker`, and `DeviceOptimizationHelper` battery/auto-start routing across Google Pixel, Samsung One UI, Xiaomi HyperOS/MIUI, OnePlus/OPPO/Realme (OxygenOS/ColorOS/Realme UI), and Vivo/iQOO.
 
 ---
 
@@ -85,7 +85,7 @@ FocusForge requests only device-local permissions needed for enforcement, clearl
 | `QUERY_ALL_PACKAGES` | Lists installed apps in the app-block picker on Android 11+. | No |
 | `FOREGROUND_SERVICE` / `POST_NOTIFICATIONS` | Keeps active focus timers and blocking state persistent in the background. | No |
 | `RECEIVE_BOOT_COMPLETED` | Re-arms scheduled protection and watchdog workers after phone reboot. | No |
-| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents OEM battery managers (such as Realme UI / ColorOS) from killing the service. | No |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents OEM battery managers from killing the protection service. | No |
 | `SET_WALLPAPER` | Applies locally rendered habit-streak wallpapers. | No |
 | `BIND_DEVICE_ADMIN` | Optional uninstall guard during active strict / nuclear locks. | No |
 
@@ -114,7 +114,7 @@ FocusForge/
 │       │       ├── domain/          # BlockRuleEngine, UnlockSessionManager, StreakManager, AmbientSoundEngine
 │       │       ├── service/         # AccessibilityService, ForegroundServices, DeviceAdmin, BootReceiver
 │       │       ├── ui/              # Home, Blocks, Focus, Streaks, Stats, Settings, Onboarding, Overlay
-│       │       ├── util/            # Realme UI / ColorOS optimization helpers
+│       │       ├── util/            # Multi-OEM battery and auto-start helpers
 │       │       ├── wallpaper/       # Canvas-based streak wallpaper renderer
 │       │       ├── widget/          # Home screen AppWidget provider
 │       │       └── worker/          # WorkManager service watchdog
@@ -123,7 +123,7 @@ FocusForge/
 ├── detectors/detectors.json         # Reference detector schema catalog
 ├── gradle/                          # Version catalog & wrapper
 ├── LICENSE                          # GNU GPL v3.0
-└── SETUP_GUIDE.md                   # USB / APK / Realme UI setup walkthrough
+└── SETUP_GUIDE.md                   # Universal Android USB / APK setup walkthrough
 ```
 
 ---
@@ -147,7 +147,7 @@ cd focus-forge
 The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
 
 ### Option 2: Android Studio & Device Walkthrough
-See [SETUP_GUIDE.md](SETUP_GUIDE.md) for step-by-step instructions covering USB debugging, standalone APK sideloading, unlocking Android 15 Restricted Settings for Accessibility, and battery/auto-start tuning on Realme UI / ColorOS devices.
+See [SETUP_GUIDE.md](SETUP_GUIDE.md) for step-by-step instructions covering USB debugging, standalone APK sideloading, unlocking Android 13-15 Restricted Settings for Accessibility, and background battery tuning across Pixel, Samsung, Xiaomi, OnePlus/OPPO/Realme, and Vivo devices.
 
 ### CI/CD Workflows
 - Pushing to `main` or opening a pull request triggers [`.github/workflows/build.yml`](.github/workflows/build.yml) to execute `testDebugUnitTest` and upload a build artifact (`FocusForge-debug-apk`).

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FocusForge</string>
-    <string name="accessibility_service_description">FocusForge uses accessibility locally to detect when you open blocked apps, browse restricted websites, or scroll into Reels, Shorts, and Explore feeds. Zero internet permission — all data stays on your device.</string>
+    <string name="accessibility_service_description">FocusForge uses accessibility locally to detect when you open blocked apps, browse restricted websites, or scroll into Reels, Shorts, and Explore feeds. Zero internet permission - all data stays on your device.</string>
     <string name="widget_description">Shows today\'s screen time, blocked distractions, and active streak.</string>
 
     <!-- Navigation -->
@@ -25,5 +25,5 @@
     <string name="onboarding_usage_title">Usage Access</string>
     <string name="onboarding_usage_desc">Tracks your screen time so you can see usage reports and enforce daily limits.</string>
     <string name="onboarding_battery_title">Battery Optimization</string>
-    <string name="onboarding_battery_desc">Prevents Realme UI from killing FocusForge in the background. Essential for reliable blocking.</string>
+    <string name="onboarding_battery_desc">Prevents aggressive Android battery savers from killing FocusForge in the background. Essential for reliable blocking.</string>
 </resources>

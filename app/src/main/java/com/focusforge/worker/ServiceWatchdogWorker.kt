@@ -14,7 +14,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
- * Periodic watchdog (15m) designed for Realme UI / ColorOS:
+ * Periodic watchdog (15m) to maintain reliable background enforcement:
  * 1. Syncs UsageStats for accurate screen time & daily budget checks
  * 2. Expires finished Nuclear Mode locks cleanly
  * 3. Restarts BlockForegroundService if killed while rules are active

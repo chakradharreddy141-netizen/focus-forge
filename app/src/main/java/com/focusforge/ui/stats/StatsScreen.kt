@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.focusforge.util.RealmeOptimizationHelper
+import com.focusforge.util.DeviceOptimizationHelper
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -57,7 +57,7 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
         if (!state.hasUsagePermission) {
             item {
                 Card(
-                    onClick = { RealmeOptimizationHelper.openUsageAccessSettings(context) },
+                    onClick = { DeviceOptimizationHelper.openUsageAccessSettings(context) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                 ) {
                     Row(

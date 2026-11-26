@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.service.FocusForgeDeviceAdmin
-import com.focusforge.util.RealmeOptimizationHelper
+import com.focusforge.util.DeviceOptimizationHelper
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,20 +42,20 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val s = state.settings
 
-    var a11yGranted by remember { mutableStateOf(RealmeOptimizationHelper.isAccessibilityEnabled(context)) }
-    var overlayGranted by remember { mutableStateOf(RealmeOptimizationHelper.canDrawOverlays(context)) }
-    var usageGranted by remember { mutableStateOf(RealmeOptimizationHelper.hasUsageStatsPermission(context)) }
-    var batteryGranted by remember { mutableStateOf(RealmeOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
-    var adminGranted by remember { mutableStateOf(RealmeOptimizationHelper.isDeviceAdminActive(context)) }
+    var a11yGranted by remember { mutableStateOf(DeviceOptimizationHelper.isAccessibilityEnabled(context)) }
+    var overlayGranted by remember { mutableStateOf(DeviceOptimizationHelper.canDrawOverlays(context)) }
+    var usageGranted by remember { mutableStateOf(DeviceOptimizationHelper.hasUsageStatsPermission(context)) }
+    var batteryGranted by remember { mutableStateOf(DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
+    var adminGranted by remember { mutableStateOf(DeviceOptimizationHelper.isDeviceAdminActive(context)) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                a11yGranted = RealmeOptimizationHelper.isAccessibilityEnabled(context)
-                overlayGranted = RealmeOptimizationHelper.canDrawOverlays(context)
-                usageGranted = RealmeOptimizationHelper.hasUsageStatsPermission(context)
-                batteryGranted = RealmeOptimizationHelper.isIgnoringBatteryOptimizations(context)
-                adminGranted = RealmeOptimizationHelper.isDeviceAdminActive(context)
+                a11yGranted = DeviceOptimizationHelper.isAccessibilityEnabled(context)
+                overlayGranted = DeviceOptimizationHelper.canDrawOverlays(context)
+                usageGranted = DeviceOptimizationHelper.hasUsageStatsPermission(context)
+                batteryGranted = DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                adminGranted = DeviceOptimizationHelper.isDeviceAdminActive(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -111,7 +111,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionHeader("Permissions & Realme P3 Ultra Setup") }
+            item { SectionHeader("Permissions & Device Setup") }
 
             item {
                 PermissionCard(
@@ -119,7 +119,7 @@ fun SettingsScreen(
                     title = "Accessibility Service",
                     description = "Detects blocked apps, Reels, Shorts & browser URLs",
                     isGranted = a11yGranted,
-                    onClick = { RealmeOptimizationHelper.openAccessibilitySettings(context) }
+                    onClick = { DeviceOptimizationHelper.openAccessibilitySettings(context) }
                 )
             }
 
@@ -129,7 +129,7 @@ fun SettingsScreen(
                     title = "Display Over Other Apps",
                     description = "Shows the unlock wall on top of blocked apps",
                     isGranted = overlayGranted,
-                    onClick = { RealmeOptimizationHelper.openOverlaySettings(context) }
+                    onClick = { DeviceOptimizationHelper.openOverlaySettings(context) }
                 )
             }
 
@@ -139,7 +139,7 @@ fun SettingsScreen(
                     title = "Usage Access",
                     description = "Powers screen time reports & daily app budgets",
                     isGranted = usageGranted,
-                    onClick = { RealmeOptimizationHelper.openUsageAccessSettings(context) }
+                    onClick = { DeviceOptimizationHelper.openUsageAccessSettings(context) }
                 )
             }
 
@@ -147,9 +147,9 @@ fun SettingsScreen(
                 PermissionCard(
                     icon = Icons.Default.BatteryChargingFull,
                     title = "Battery Optimization Exemption",
-                    description = "Prevents Realme UI from killing FocusForge",
+                    description = "Prevents aggressive battery managers from killing FocusForge",
                     isGranted = batteryGranted,
-                    onClick = { RealmeOptimizationHelper.openBatteryOptimizationDialog(context) }
+                    onClick = { DeviceOptimizationHelper.openBatteryOptimizationDialog(context) }
                 )
             }
 
@@ -180,13 +180,13 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { RealmeOptimizationHelper.openRealmeAutoStartSettings(context) },
+                        onClick = { DeviceOptimizationHelper.openAutoStartSettings(context) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Realme Auto-Start")
+                        Text("OEM Auto-Start")
                     }
                     OutlinedButton(
-                        onClick = { RealmeOptimizationHelper.openAppInfoForRestrictedSettings(context) },
+                        onClick = { DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Restricted App Info")
@@ -205,7 +205,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Background Protection Service", fontWeight = FontWeight.Medium)
                             Text(
-                                "Launch persistent foreground notification for ColorOS",
+                                "Launch persistent foreground notification for background stability",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -388,7 +388,7 @@ fun SettingsScreen(
                     onClick = { viewModel.reopenOnboarding() },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Re-run Realme P3 Ultra Setup Guide")
+                    Text("Re-run Onboarding Setup Guide")
                 }
             }
 

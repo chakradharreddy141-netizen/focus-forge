@@ -8,7 +8,7 @@ import com.focusforge.worker.ServiceWatchdogWorker
 
 /**
  * Restarts the foreground protection service and reschedules watchdog after reboot or app update.
- * Includes Realme/Oppo QUICKBOOT_POWERON action.
+ * Includes OEM QUICKBOOT_POWERON action for fast-boot devices.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
                 Intent.ACTION_MY_PACKAGE_REPLACED
             )
         ) {
-            Log.d("BootReceiver", "System event $action — reviving FocusForge protection")
+            Log.d("BootReceiver", "System event $action - reviving FocusForge protection")
             runCatching {
                 context.startForegroundService(Intent(context, BlockForegroundService::class.java))
             }

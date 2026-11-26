@@ -17,10 +17,10 @@ import androidx.core.content.ContextCompat
 import com.focusforge.service.FocusForgeDeviceAdmin
 
 /**
- * Helpers for checking Android 15 permissions and launching OEM-specific settings
- * on Realme UI 7.0 / ColorOS (Auto-start, Unrestricted Battery, Restricted Settings App Info).
+ * Helpers for checking Android permissions and launching OEM auto-start or battery
+ * settings across Pixel, Samsung, Xiaomi/HyperOS, OnePlus/OPPO/Realme, Vivo/iQOO, and others.
  */
-object RealmeOptimizationHelper {
+object DeviceOptimizationHelper {
 
     fun isAccessibilityEnabled(context: Context): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
@@ -89,17 +89,43 @@ object RealmeOptimizationHelper {
     }
 
     /**
-     * Tries Realme UI / ColorOS Auto-Start and Background Power management pages,
-     * falling back cleanly to App Info if OEM component is absent.
+     * Launches manufacturer auto-start or background battery management screens where available,
+     * falling back cleanly to App Info on Pixel / AOSP and other standard Android builds.
      */
-    fun openRealmeAutoStartSettings(context: Context) {
-        val candidates = listOf(
+    fun openAutoStartSettings(context: Context) {
+        val manufacturer = Build.MANUFACTURER.lowercase()
+        val oplusCandidates = listOf(
             ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
             ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
             ComponentName("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"),
             ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
-            ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity")
+            ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
+            ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")
         )
+        val xiaomiCandidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+        )
+        val samsungCandidates = listOf(
+            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+            ComponentName("com.samsung.android.sm_cn", "com.samsung.android.sm.ui.ram.AutoRunActivity")
+        )
+        val vivoCandidates = listOf(
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")
+        )
+        val otherCandidates = listOf(
+            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.entry.FunctionActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+        )
+
+        val candidates = when {
+            manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco") -> xiaomiCandidates
+            manufacturer.contains("samsung") -> samsungCandidates
+            manufacturer.contains("vivo") || manufacturer.contains("iqoo") -> vivoCandidates
+            manufacturer.contains("realme") || manufacturer.contains("oppo") || manufacturer.contains("oneplus") -> oplusCandidates
+            else -> oplusCandidates + xiaomiCandidates + samsungCandidates + vivoCandidates + otherCandidates
+        }
 
         for (component in candidates) {
             val intent = Intent().apply {
