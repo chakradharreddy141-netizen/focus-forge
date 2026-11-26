@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FocusForge</string>
+    <string name="accessibility_service_description">FocusForge uses accessibility locally to detect when you open blocked apps, browse restricted websites, or scroll into Reels, Shorts, and Explore feeds. Zero internet permission — all data stays on your device.</string>
+    <string name="widget_description">Shows today\'s screen time, blocked distractions, and active streak.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_blocks">Blocks</string>
+    <string name="nav_focus">Focus</string>
+    <string name="nav_streaks">Streaks</string>
+    <string name="nav_stats">Stats</string>
+
+    <!-- Block overlay -->
+    <string name="overlay_title">Hold to unlock</string>
+    <string name="overlay_subtitle">Do you really need to open this?</string>
+    <string name="overlay_go_back">Go Back</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome">Take back your focus</string>
+    <string name="onboarding_accessibility_title">Enable Accessibility</string>
+    <string name="onboarding_accessibility_desc">FocusForge needs accessibility access to detect when blocked apps are opened and to hide addictive content like Reels and Shorts.</string>
+    <string name="onboarding_overlay_title">Allow Overlay</string>
+    <string name="onboarding_overlay_desc">Required to show the block screen on top of restricted apps.</string>
+    <string name="onboarding_usage_title">Usage Access</string>
+    <string name="onboarding_usage_desc">Tracks your screen time so you can see usage reports and enforce daily limits.</string>
+    <string name="onboarding_battery_title">Battery Optimization</string>
+    <string name="onboarding_battery_desc">Prevents Realme UI from killing FocusForge in the background. Essential for reliable blocking.</string>
+</resources>

@@ -1,0 +1,33 @@
+# Built APKs and outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/
+
+# Signing & Secrets
+*.jks
+*.keystore
+keystore.properties
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Kotlin
+*.class
+
+# Logs
+*.log

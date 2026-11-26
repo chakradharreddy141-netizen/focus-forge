@@ -1,0 +1,144 @@
+package com.focusforge.domain.model
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+
+// --- Enums ---
+
+enum class BlockType {
+    FULL_APP,       // Block entire app with unlock challenge
+    FEATURE_ONLY,   // Block specific features (Reels, Shorts, Explore, etc.)
+    TIME_BUDGET     // Allow app until daily minute limit is reached
+}
+
+enum class UnlockChallenge {
+    HOLD,           // Hold button for X seconds
+    MATH,           // Solve an arithmetic problem
+    TYPE_SENTENCE,  // Type a mindfulness sentence
+    STEPS,          // Walk X steps using pedometer / accelerometer
+    NONE            // Strict block (no unlock)
+}
+
+enum class FeatureTarget {
+    REELS,          // Instagram / Facebook Reels
+    SHORTS,         // YouTube Shorts
+    EXPLORE,        // Explore / Discovery / Trending tabs
+    STORIES,        // Stories & Highlights
+    FEED,           // Main infinite feed / Snapchat Spotlight
+    COMMENTS,       // Comment sections
+    RECOMMENDATIONS // Algorithmic recommendations
+}
+
+enum class SessionStatus {
+    ACTIVE,
+    COMPLETED,
+    ABANDONED
+}
+
+enum class FocusType {
+    POMODORO,
+    TIMER,
+    STOPWATCH
+}
+
+enum class JournalMood {
+    BORED,
+    STRESSED,
+    HABIT,
+    INTENTIONAL,
+    LONELY,
+    PROCRASTINATING
+}
+
+enum class SiteCategory {
+    ADULT,
+    SOCIAL,
+    NEWS_GAMING,
+    CUSTOM
+}
+
+// --- Entities ---
+
+@Entity(tableName = "block_rules")
+data class BlockRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    val appName: String,
+    val blockType: BlockType,
+    val featureTargets: List<FeatureTarget> = emptyList(),
+    val unlockChallenge: UnlockChallenge = UnlockChallenge.HOLD,
+    val holdDurationSec: Int = 5,
+    val dailyBudgetMinutes: Int? = null,
+    val scheduleStart: LocalTime? = null,
+    val scheduleEnd: LocalTime? = null,
+    val daysOfWeek: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
+    val isStrictMode: Boolean = false,
+    val isNuclearMode: Boolean = false,
+    val nuclearExpiresAt: Instant? = null,
+    val isEnabled: Boolean = true,
+    val createdAt: Instant = Instant.now()
+)
+
+@Entity(tableName = "blocked_sites")
+data class BlockedSite(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val pattern: String,
+    val category: SiteCategory = SiteCategory.CUSTOM,
+    val isEnabled: Boolean = true,
+    val createdAt: Instant = Instant.now()
+)
+
+@Entity(tableName = "streaks")
+data class Streak(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String = "🔥",
+    val startDate: LocalDate = LocalDate.now(),
+    val currentCount: Int = 0,
+    val bestCount: Int = 0,
+    val lastCheckIn: LocalDate = LocalDate.now().minusDays(1),
+    val isActive: Boolean = true,
+    val showOnWallpaper: Boolean = false,
+    val createdAt: Instant = Instant.now()
+)
+
+@Entity(tableName = "streak_check_ins")
+data class StreakCheckIn(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val streakId: Long,
+    val date: LocalDate
+)
+
+@Entity(tableName = "usage_logs")
+data class UsageLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    val appName: String,
+    val date: LocalDate,
+    val totalMinutes: Int = 0,
+    val openCount: Int = 0,
+    val blockedCount: Int = 0
+)
+
+@Entity(tableName = "journal_entries")
+data class JournalEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    val timestamp: Instant = Instant.now(),
+    val reason: String,
+    val mood: JournalMood
+)
+
+@Entity(tableName = "focus_sessions")
+data class FocusSession(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: FocusType = FocusType.POMODORO,
+    val durationMinutes: Int = 25,
+    val completedMinutes: Int = 0,
+    val startedAt: Instant = Instant.now(),
+    val status: SessionStatus = SessionStatus.ACTIVE
+)

@@ -1,0 +1,160 @@
+# FocusForge
+
+**100% free, open-source, offline digital detox and focus engine for Android.**
+
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](app/build.gradle.kts)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
+[![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-4285F4)](gradle/libs.versions.toml)
+[![Privacy](https://img.shields.io/badge/INTERNET%20Permission-None%20(100%25%20Offline)-0F766E)](app/src/main/AndroidManifest.xml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
+FocusForge eliminates infinite-scroll traps, enforces mindful friction before distracting apps open, and builds durable focus habits without subscriptions, ads, accounts, or cloud telemetry.
+
+The entire app runs locally on your device. FocusForge intentionally declares **zero `INTERNET` permission** in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml), making it physically impossible for your app usage, screen time, journal entries, or accessibility events to leave your phone.
+
+---
+
+## Feature Highlights
+
+### 1. Feature-Level Blocking (Not Just Whole-App Locks)
+Instead of forcing you to give up useful messaging or educational tools altogether, FocusForge inspects visible accessibility view hierarchies and redirects you out of addictive feeds while leaving core utility intact:
+
+| Platform | Package | Selective Feature Targets |
+| :--- | :--- | :--- |
+| **Instagram** | `com.instagram.android` | Reels, Explore, Stories, Home Feed, plus **DMs-Only Mode** (`dms_safe_ids` keep direct messages usable) |
+| **YouTube** | `com.google.android.youtube` | Shorts, Explore, Comments, Recommendations, plus **Study Mode** keyword whitelist |
+| **Snapchat** | `com.snapchat.android` | Spotlight & Discover (`spotlight_container`, `opera_viewer`) |
+| **X (Twitter)** | `com.twitter.android` | For You algorithmic feed, Explore / Trending |
+| **Facebook** | `com.facebook.katana` | Reels, News Feed, Stories |
+| **Reddit** | `com.reddit.frontpage` | Popular & Watch feeds |
+| **Any Installed App** | Custom selection | Full-App Lock, Feature-Only Block, or Daily Time Budget (`TIME_BUDGET`) |
+
+- **Create & Edit Rules In-Place**: Configure block mode, feature switches, challenge type, daily minute caps, and schedules, or update any existing app rule directly via the edit dialog without deleting and recreating rules.
+- **Flexible Schedules**: Apply day-of-week filters and start/end time windows, including overnight schedules that wrap cleanly across midnight.
+- **Tunable Local Detector Config**: Detection selectors live in [`app/src/main/assets/detectors.json`](app/src/main/assets/detectors.json) and can be customized locally via JSON override.
+
+### 2. Friction Challenges & Mindful Unlock Journal
+When a restricted app or time-capped feature triggers a gate (`BlockOverlayActivity`), FocusForge inserts intentional pause before granting a timed pass:
+- **Hold to Unlock**: Configurable countdown press (default 5 seconds, customizable per rule).
+- **Math Challenge**: Solve a generated arithmetic problem before access is granted.
+- **Type Mindfulness Sentence**: Deliberately type an intention prompt.
+- **Step Counter Challenge**: Walk a target step count measured locally via device sensors.
+- **Strict / No-Unlock**: Immediate enforcement with zero override option.
+- **Mindful Unlock Journal**: Optional mood check-in (`BORED`, `STRESSED`, `HABIT`, `INTENTIONAL`, `LONELY`, `PROCRASTINATING`) logged locally before timed passes start.
+
+### 3. Focus Timer & Procedural Ambient Audio Engine
+- **Three Timer Modes**: Pomodoro intervals, custom Countdown Timer, and Count-up Stopwatch powered by `FocusTimerService`.
+- **Focus Session App Lock**: Automatically blocks distracting apps while an active focus session is running.
+- **Built-In Offline Audio Synthesizer**: [`AmbientSoundEngine.kt`](app/src/main/java/com/focusforge/domain/timer/AmbientSoundEngine.kt) generates procedural audio streams directly in memory with zero bundled MP3 bloat or streaming calls: **Rain**, **Brown Noise**, **White Noise**, and **40Hz Focus Drone**.
+
+### 4. Browser Website Shield
+Inspects active browser URL bars locally across major Android browsers (configured in [`detectors.json`](app/src/main/assets/detectors.json)) to enforce custom domain/keyword rules plus an optional offline Adult Site Shield:
+- Google Chrome (`com.android.chrome`)
+- Brave (`com.brave.browser`)
+- Microsoft Edge (`com.microsoft.emmx`)
+- Mozilla Firefox (`org.mozilla.firefox`)
+- Opera (`com.opera.browser`)
+- Samsung Internet (`com.sec.android.app.sbrowser`)
+- Realme / HeyTap Browser (`com.heytap.browser`)
+
+### 5. Habit Streaks & Auto Lock-Screen Wallpaper
+- **Unlimited Habit Trackers**: Daily check-ins paired with a GitHub-style calendar activity heatmap (`StreaksScreen`).
+- **Dynamic Streak Wallpaper Generator**: [`StreakWallpaperGenerator.kt`](app/src/main/java/com/focusforge/wallpaper/StreakWallpaperGenerator.kt) renders custom lock-screen/home-screen wallpapers directly via Android `Canvas` and `WallpaperManager` across four built-in themes: `TEAL_FORGE`, `MINIMAL_AMOLED`, `DARK_SLATE`, and `BOLD_TYPOGRAPHIC`.
+
+### 6. Protection, Analytics & Backup
+- **Screen Time Analytics**: Uses `UsageStatsManager` to track real app usage, 7-day history, and daily budget enforcement (`StatsScreen`).
+- **Bedtime Guardian**: Scheduled overnight wind-down protection window.
+- **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.
+- **Anti-Tamper & Nuclear Lock**: Optional time-locked strict mode (`strictLockUntilEpochMs`), Device Admin uninstall guard (`FocusForgeDeviceAdmin`), and settings tamper protection (`antiTamperGuard`).
+- **Home Screen Widget**: Shows today's screen time, blocked count, and active streak (`FocusForgeWidgetProvider`).
+- **Offline JSON Backup & Restore**: Export and import all block rules, blocked websites, streaks, and preferences via [`ConfigBackupManager.kt`](app/src/main/java/com/focusforge/data/backup/ConfigBackupManager.kt).
+- **OEM Reliability**: Includes `BootReceiver`, WorkManager `ServiceWatchdogWorker`, and ColorOS / Realme UI optimization helpers (`RealmeOptimizationHelper`) so background blocking survives aggressive battery savers.
+
+---
+
+## Privacy & Permissions Breakdown
+
+FocusForge requests only device-local permissions needed for enforcement, clearly scoped in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml):
+
+| Permission | Purpose | Leaves Device? |
+| :--- | :--- | :--- |
+| **`INTERNET`** | **Not declared.** Intentionally omitted from manifest. | **No** |
+| `BIND_ACCESSIBILITY_SERVICE` | Detects foreground apps, visible short-form feeds, and browser URL bars locally. | No |
+| `SYSTEM_ALERT_WINDOW` | Displays the friction overlay (`BlockOverlayActivity`) above blocked apps. | No |
+| `PACKAGE_USAGE_STATS` | Reads local device screen-time totals and triggers daily time budgets. | No |
+| `QUERY_ALL_PACKAGES` | Lists installed apps in the app-block picker on Android 11+. | No |
+| `FOREGROUND_SERVICE` / `POST_NOTIFICATIONS` | Keeps active focus timers and blocking state persistent in the background. | No |
+| `RECEIVE_BOOT_COMPLETED` | Re-arms scheduled protection and watchdog workers after phone reboot. | No |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents OEM battery managers (such as Realme UI / ColorOS) from killing the service. | No |
+| `SET_WALLPAPER` | Applies locally rendered habit-streak wallpapers. | No |
+| `BIND_DEVICE_ADMIN` | Optional uninstall guard during active strict / nuclear locks. | No |
+
+---
+
+## Tech Stack & Project Structure
+
+- **Language & Build**: Kotlin `2.3.20` (AGP `9.1.0` built-in Kotlin), Gradle `9.3.1`, KSP `2.3.6`
+- **UI**: Jetpack Compose (BOM `2026.11.01`), Material 3 (AMOLED dark mode default + optional Dynamic Colors), Navigation Compose `2.9.0`
+- **Architecture & Persistence**: Hilt DI `2.59.2`, Room `2.8.5` (with exported schemas in [`app/schemas/`](app/schemas)), DataStore Preferences `1.1.4`, WorkManager `2.10.1`
+- **SDK Compatibility**: `minSdk = 26` (Android 8.0) / `targetSdk = 35` (Android 15) / `compileSdk = 37`
+
+```text
+FocusForge/
+├── .github/workflows/
+│   ├── build.yml                    # Runs unit tests and uploads debug APK on push/PR
+│   └── release.yml                  # Publishes unsigned release APK on v* tags
+├── app/
+│   ├── schemas/                     # Exported Room database schemas
+│   └── src/
+│       ├── main/
+│       │   ├── assets/detectors.json
+│       │   └── java/com/focusforge/
+│       │       ├── data/            # Room DB, DAOs, DataStore prefs, UsageStats, backup, detectors
+│       │       ├── di/              # Hilt dependency modules
+│       │       ├── domain/          # BlockRuleEngine, UnlockSessionManager, StreakManager, AmbientSoundEngine
+│       │       ├── service/         # AccessibilityService, ForegroundServices, DeviceAdmin, BootReceiver
+│       │       ├── ui/              # Home, Blocks, Focus, Streaks, Stats, Settings, Onboarding, Overlay
+│       │       ├── util/            # Realme UI / ColorOS optimization helpers
+│       │       ├── wallpaper/       # Canvas-based streak wallpaper renderer
+│       │       ├── widget/          # Home screen AppWidget provider
+│       │       └── worker/          # WorkManager service watchdog
+│       └── test/java/com/focusforge/
+│           └── BlockRuleEngineTest.kt
+├── detectors/detectors.json         # Reference detector schema catalog
+├── gradle/                          # Version catalog & wrapper
+├── LICENSE                          # GNU GPL v3.0
+└── SETUP_GUIDE.md                   # USB / APK / Realme UI setup walkthrough
+```
+
+---
+
+## Build & Installation
+
+### Option 1: Build with Gradle CLI
+Requires Android SDK (`compileSdk = 37` platform + Java 17+ / Android Studio 2026.1.4+):
+
+```bash
+git clone https://github.com/chakradharreddy141-netizen/focus-forge.git
+cd focus-forge
+
+# Run unit tests
+./gradlew testDebugUnitTest
+
+# Build debug APK
+./gradlew assembleDebug
+```
+
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
+
+### Option 2: Android Studio & Device Walkthrough
+See [SETUP_GUIDE.md](SETUP_GUIDE.md) for step-by-step instructions covering USB debugging, standalone APK sideloading, unlocking Android 15 Restricted Settings for Accessibility, and battery/auto-start tuning on Realme UI / ColorOS devices.
+
+### CI/CD Workflows
+- Pushing to `main` or opening a pull request triggers [`.github/workflows/build.yml`](.github/workflows/build.yml) to execute `testDebugUnitTest` and upload a build artifact (`FocusForge-debug-apk`).
+- Pushing a version tag such as `v1.0.0` triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to publish a release APK under GitHub Releases.
+
+---
+
+## License
+
+FocusForge is free software distributed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for full terms.

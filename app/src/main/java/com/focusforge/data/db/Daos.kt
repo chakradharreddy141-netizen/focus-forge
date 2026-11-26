@@ -1,0 +1,156 @@
+package com.focusforge.data.db
+
+import androidx.room.*
+import com.focusforge.domain.model.*
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+@Dao
+interface BlockRuleDao {
+    @Query("SELECT * FROM block_rules ORDER BY createdAt DESC")
+    fun getAllRules(): Flow<List<BlockRule>>
+
+    @Query("SELECT * FROM block_rules ORDER BY createdAt DESC")
+    suspend fun getAllRulesOnce(): List<BlockRule>
+
+    @Query("SELECT * FROM block_rules WHERE isEnabled = 1")
+    fun getEnabledRules(): Flow<List<BlockRule>>
+
+    @Query("SELECT * FROM block_rules WHERE isEnabled = 1")
+    suspend fun getEnabledRulesOnce(): List<BlockRule>
+
+    @Query("SELECT * FROM block_rules WHERE packageName = :packageName AND isEnabled = 1")
+    suspend fun getRulesForPackage(packageName: String): List<BlockRule>
+
+    @Query("SELECT * FROM block_rules WHERE id = :id")
+    suspend fun getRuleById(id: Long): BlockRule?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRule(rule: BlockRule): Long
+
+    @Update
+    suspend fun updateRule(rule: BlockRule)
+
+    @Delete
+    suspend fun deleteRule(rule: BlockRule)
+
+    @Query("DELETE FROM block_rules WHERE id = :id")
+    suspend fun deleteRuleById(id: Long)
+}
+
+@Dao
+interface BlockedSiteDao {
+    @Query("SELECT * FROM blocked_sites ORDER BY createdAt DESC")
+    fun getAllSites(): Flow<List<BlockedSite>>
+
+    @Query("SELECT * FROM blocked_sites WHERE isEnabled = 1")
+    suspend fun getEnabledSitesOnce(): List<BlockedSite>
+
+    @Query("SELECT * FROM blocked_sites ORDER BY createdAt DESC")
+    suspend fun getAllSitesOnce(): List<BlockedSite>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSite(site: BlockedSite): Long
+
+    @Update
+    suspend fun updateSite(site: BlockedSite)
+
+    @Delete
+    suspend fun deleteSite(site: BlockedSite)
+}
+
+@Dao
+interface StreakDao {
+    @Query("SELECT * FROM streaks ORDER BY createdAt DESC")
+    fun getAllStreaks(): Flow<List<Streak>>
+
+    @Query("SELECT * FROM streaks ORDER BY createdAt DESC")
+    suspend fun getAllStreaksOnce(): List<Streak>
+
+    @Query("SELECT * FROM streaks WHERE isActive = 1")
+    fun getActiveStreaks(): Flow<List<Streak>>
+
+    @Query("SELECT * FROM streaks WHERE showOnWallpaper = 1")
+    suspend fun getWallpaperStreaks(): List<Streak>
+
+    @Query("SELECT * FROM streaks WHERE id = :id")
+    suspend fun getStreakById(id: Long): Streak?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStreak(streak: Streak): Long
+
+    @Update
+    suspend fun updateStreak(streak: Streak)
+
+    @Delete
+    suspend fun deleteStreak(streak: Streak)
+}
+
+@Dao
+interface StreakCheckInDao {
+    @Query("SELECT * FROM streak_check_ins WHERE streakId = :streakId ORDER BY date DESC")
+    fun getCheckInsForStreak(streakId: Long): Flow<List<StreakCheckIn>>
+
+    @Query("SELECT * FROM streak_check_ins WHERE streakId = :streakId")
+    suspend fun getCheckInsForStreakOnce(streakId: Long): List<StreakCheckIn>
+
+    @Query("SELECT * FROM streak_check_ins WHERE streakId = :streakId AND date = :date LIMIT 1")
+    suspend fun getCheckIn(streakId: Long, date: LocalDate): StreakCheckIn?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCheckIn(checkIn: StreakCheckIn): Long
+
+    @Query("DELETE FROM streak_check_ins WHERE streakId = :streakId")
+    suspend fun deleteAllForStreak(streakId: Long)
+}
+
+@Dao
+interface UsageLogDao {
+    @Query("SELECT * FROM usage_logs WHERE date = :date ORDER BY totalMinutes DESC")
+    fun getLogsForDate(date: LocalDate): Flow<List<UsageLog>>
+
+    @Query("SELECT * FROM usage_logs WHERE date BETWEEN :start AND :end ORDER BY date DESC, totalMinutes DESC")
+    fun getLogsForRange(start: LocalDate, end: LocalDate): Flow<List<UsageLog>>
+
+    @Query("SELECT SUM(totalMinutes) FROM usage_logs WHERE date = :date")
+    suspend fun getTotalMinutesForDate(date: LocalDate): Int?
+
+    @Query("SELECT SUM(blockedCount) FROM usage_logs WHERE date = :date")
+    suspend fun getTotalBlockedForDate(date: LocalDate): Int?
+
+    @Query("SELECT * FROM usage_logs WHERE packageName = :packageName AND date = :date LIMIT 1")
+    suspend fun getLogForAppOnDate(packageName: String, date: LocalDate): UsageLog?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLog(log: UsageLog): Long
+
+    @Update
+    suspend fun updateLog(log: UsageLog)
+}
+
+@Dao
+interface JournalEntryDao {
+    @Query("SELECT * FROM journal_entries ORDER BY timestamp DESC LIMIT :limit")
+    fun getRecentEntries(limit: Int = 100): Flow<List<JournalEntry>>
+
+    @Insert
+    suspend fun insertEntry(entry: JournalEntry): Long
+
+    @Delete
+    suspend fun deleteEntry(entry: JournalEntry)
+}
+
+@Dao
+interface FocusSessionDao {
+    @Query("SELECT * FROM focus_sessions ORDER BY startedAt DESC")
+    fun getAllSessions(): Flow<List<FocusSession>>
+
+    @Query("SELECT * FROM focus_sessions WHERE status = 'ACTIVE' ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getActiveSession(): FocusSession?
+
+    @Insert
+    suspend fun insertSession(session: FocusSession): Long
+
+    @Update
+    suspend fun updateSession(session: FocusSession)
+}

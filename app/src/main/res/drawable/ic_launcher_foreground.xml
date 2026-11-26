@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shield outer contour -->
+    <path
+        android:fillColor="#64FFDA"
+        android:pathData="M54,22L28,33.5V52C28,68.8 39.1,84.4 54,88C68.9,84.4 80,68.8 80,52V33.5L54,22Z" />
+    <!-- Inner dark shield core -->
+    <path
+        android:fillColor="#0D0D1A"
+        android:pathData="M54,28.5L33.5,37.6V52C33.5,65.7 42.3,78.4 54,81.7C65.7,78.4 74.5,65.7 74.5,52V37.6L54,28.5Z" />
+    <!-- Forge flame / focus spark -->
+    <path
+        android:fillColor="#64FFDA"
+        android:pathData="M54,37C50.5,43 45,47.5 45,54.5C45,59.7 49.0,64 54,64C59.0,64 63,59.7 63,54.5C63,47.5 57.5,43 54,37ZM54,59.5C51.5,59.5 49.5,57.5 49.5,54.8C49.5,51.6 52,49 54,45.8C56,49 58.5,51.6 58.5,54.8C58.5,57.5 56.5,59.5 54,59.5Z" />
+</vector>

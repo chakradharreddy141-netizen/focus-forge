@@ -1,0 +1,285 @@
+package com.focusforge.domain.engine
+
+import com.focusforge.data.db.BlockRuleDao
+import com.focusforge.data.db.BlockedSiteDao
+import com.focusforge.data.detectors.ContentDetectors
+import com.focusforge.data.prefs.FocusForgePreferences
+import com.focusforge.data.prefs.FocusForgeSettings
+import com.focusforge.data.usage.UsageStatsRepository
+import com.focusforge.domain.model.*
+import com.focusforge.service.FocusTimerService
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Decides whether a given app, feature, or website URL should be blocked right now.
+ * Ensures feature-only rules & platform modes NEVER falsely block the whole app.
+ */
+@Singleton
+class BlockRuleEngine @Inject constructor(
+    private val blockRuleDao: BlockRuleDao,
+    private val blockedSiteDao: BlockedSiteDao,
+    private val preferences: FocusForgePreferences,
+    private val usageStatsRepository: UsageStatsRepository,
+    private val unlockSessionManager: UnlockSessionManager
+) {
+
+    data class BlockDecision(
+        val appName: String,
+        val packageName: String,
+        val challenge: UnlockChallenge,
+        val holdDurationSec: Int = 5,
+        val isNuclear: Boolean = false,
+        val isStrict: Boolean = false,
+        val isBedtime: Boolean = false,
+        val isFocusLock: Boolean = false,
+        val featureBlocked: FeatureTarget? = null,
+        val blockedSitePattern: String? = null,
+        val customReason: String? = null,
+        val instantBackRedirect: Boolean = false,
+        val redirectToInstagramDm: Boolean = false
+    )
+
+    suspend fun evaluateApp(
+        packageName: String,
+        detectedFeatures: Set<FeatureTarget> = emptySet(),
+        visibleTexts: List<String> = emptyList(),
+        isInstagramDmSafeScreen: Boolean = false
+    ): BlockDecision? {
+        if (unlockSessionManager.isSuppressed(packageName)) return null
+
+        val settings = preferences.getSnapshot()
+        val rules = blockRuleDao.getRulesForPackage(packageName)
+        val nowTime = LocalTime.now()
+        val today = DayOfWeek.from(LocalDate.now())
+        val nowInstant = Instant.now()
+
+        // 1. Evaluate explicit per-app BlockRules
+        for (rule in rules) {
+            if (!rule.isEnabled) continue
+
+            if (rule.isNuclearMode) {
+                val expires = rule.nuclearExpiresAt
+                if (expires == null || nowInstant.isBefore(expires)) {
+                    return BlockDecision(
+                        appName = rule.appName,
+                        packageName = packageName,
+                        challenge = UnlockChallenge.NONE,
+                        isNuclear = true,
+                        isStrict = true,
+                        customReason = "Nuclear Mode active. Zero overrides until timer ends."
+                    )
+                }
+            }
+
+            if (!isWithinSchedule(rule.scheduleStart, rule.scheduleEnd, rule.daysOfWeek, nowTime, today)) {
+                continue
+            }
+
+            when (rule.blockType) {
+                BlockType.FULL_APP -> {
+                    if (!unlockSessionManager.isAppUnlocked(packageName)) {
+                        return BlockDecision(
+                            appName = rule.appName,
+                            packageName = packageName,
+                            challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
+                            holdDurationSec = rule.holdDurationSec,
+                            isStrict = rule.isStrictMode
+                        )
+                    }
+                }
+                BlockType.TIME_BUDGET -> {
+                    val budget = rule.dailyBudgetMinutes ?: 30
+                    val usedToday = usageStatsRepository.getTodayMinutesForPackage(packageName)
+                    if (usedToday >= budget && !unlockSessionManager.isAppUnlocked(packageName)) {
+                        return BlockDecision(
+                            appName = rule.appName,
+                            packageName = packageName,
+                            challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
+                            holdDurationSec = rule.holdDurationSec,
+                            isStrict = rule.isStrictMode,
+                            customReason = "Daily budget reached (${usedToday}m / ${budget}m used today)."
+                        )
+                    }
+                }
+                BlockType.FEATURE_ONLY -> {
+                    val matchedFeature = detectedFeatures.firstOrNull { it in rule.featureTargets }
+                    if (matchedFeature != null &&
+                        !unlockSessionManager.isFeatureUnlocked(packageName, matchedFeature.name)
+                    ) {
+                        val useInstant = settings.instantFeatureBlock && !rule.isStrictMode
+                        return BlockDecision(
+                            appName = rule.appName,
+                            packageName = packageName,
+                            challenge = rule.unlockChallenge,
+                            holdDurationSec = rule.holdDurationSec,
+                            isStrict = rule.isStrictMode,
+                            featureBlocked = matchedFeature,
+                            instantBackRedirect = useInstant
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Focus Session Lock: ONLY full-blocks apps that have FULL_APP or TIME_BUDGET rules
+        //    (so FEATURE_ONLY rules like "block YouTube Shorts only" never lock the whole app)
+        val hasWholeAppRule = rules.any {
+            it.isEnabled && (it.blockType == BlockType.FULL_APP || it.blockType == BlockType.TIME_BUDGET)
+        }
+        if (FocusTimerService.isRunning && settings.focusBlockDistractions && hasWholeAppRule) {
+            val appName = rules.first().appName
+            return BlockDecision(
+                appName = appName,
+                packageName = packageName,
+                challenge = UnlockChallenge.NONE,
+                isFocusLock = true,
+                isStrict = true,
+                customReason = "Focus Session is running. Stay locked in until the timer completes."
+            )
+        }
+
+        // 3. Bedtime Guardian: ONLY applies to FULL_APP / TIME_BUDGET rules
+        if (settings.bedtimeEnabled &&
+            isWithinBedtime(settings, nowTime) &&
+            hasWholeAppRule &&
+            !unlockSessionManager.isAppUnlocked(packageName)
+        ) {
+            return BlockDecision(
+                appName = rules.first().appName,
+                packageName = packageName,
+                challenge = UnlockChallenge.HOLD,
+                holdDurationSec = 15,
+                isBedtime = true,
+                customReason = "Bedtime Guardian is active. Rest your mind."
+            )
+        }
+
+        // 4. Instagram DMs-Only Mode:
+        //    Never exits Instagram!
+        //    - If user is in DMs, allow freely.
+        //    - If user opens Home Feed, auto-redirect straight into DMs tab/button.
+        //    - If user enters Reels / Explore / Stories, snap back / block ONLY that feature.
+        if (settings.instagramDmsOnly && packageName == "com.instagram.android" && !isInstagramDmSafeScreen) {
+            val hardDistraction = detectedFeatures.firstOrNull {
+                it == FeatureTarget.REELS || it == FeatureTarget.EXPLORE || it == FeatureTarget.STORIES
+            }
+            if (hardDistraction != null &&
+                !unlockSessionManager.isFeatureUnlocked(packageName, hardDistraction.name)
+            ) {
+                return BlockDecision(
+                    appName = "Instagram",
+                    packageName = packageName,
+                    challenge = UnlockChallenge.HOLD,
+                    holdDurationSec = 8,
+                    featureBlocked = hardDistraction,
+                    instantBackRedirect = settings.instantFeatureBlock,
+                    redirectToInstagramDm = true,
+                    customReason = "DMs-Only Mode: Reels, Explore & Stories are blocked."
+                )
+            }
+
+            if (FeatureTarget.FEED in detectedFeatures) {
+                return BlockDecision(
+                    appName = "Instagram",
+                    packageName = packageName,
+                    challenge = UnlockChallenge.NONE,
+                    featureBlocked = FeatureTarget.FEED,
+                    instantBackRedirect = true,
+                    redirectToInstagramDm = true,
+                    customReason = "Redirecting to Instagram DMs"
+                )
+            }
+        }
+
+        // 5. YouTube Study Mode:
+        //    - Blocks Shorts & Explore features only (never kicks you out of YouTube Home or Search).
+        //    - Checks Study Whitelist ONLY when actively watching a video player screen.
+        if (settings.youtubeStudyMode && packageName == "com.google.android.youtube") {
+            val alwaysBlocked = detectedFeatures.firstOrNull {
+                it == FeatureTarget.SHORTS || it == FeatureTarget.EXPLORE
+            }
+            if (alwaysBlocked != null &&
+                !unlockSessionManager.isFeatureUnlocked(packageName, alwaysBlocked.name)
+            ) {
+                return BlockDecision(
+                    appName = "YouTube",
+                    packageName = packageName,
+                    challenge = UnlockChallenge.HOLD,
+                    holdDurationSec = 10,
+                    featureBlocked = alwaysBlocked,
+                    instantBackRedirect = settings.instantFeatureBlock,
+                    customReason = "YouTube Study Mode: Shorts & Explore are blocked."
+                )
+            }
+
+            if (FeatureTarget.RECOMMENDATIONS in detectedFeatures &&
+                visibleTexts.isNotEmpty() &&
+                !ContentDetectors.matchesStudyWhitelist(visibleTexts, settings.youtubeWhitelistKeywords) &&
+                !unlockSessionManager.isFeatureUnlocked(packageName, FeatureTarget.RECOMMENDATIONS.name)
+            ) {
+                return BlockDecision(
+                    appName = "YouTube",
+                    packageName = packageName,
+                    challenge = UnlockChallenge.HOLD,
+                    holdDurationSec = 10,
+                    featureBlocked = FeatureTarget.RECOMMENDATIONS,
+                    instantBackRedirect = false,
+                    customReason = "YouTube Study Mode: This video doesn't match your study whitelist."
+                )
+            }
+        }
+
+        return null
+    }
+
+    suspend fun evaluateBrowserUrl(browserPackage: String, rawUrl: String): BlockDecision? {
+        if (unlockSessionManager.isSuppressed(browserPackage)) return null
+        val settings = preferences.getSnapshot()
+        val sites = blockedSiteDao.getEnabledSitesOnce()
+        val matched = ContentDetectors.matchBlockedUrl(rawUrl, sites, settings.adultSiteShieldEnabled)
+            ?: return null
+
+        if (unlockSessionManager.isSiteUnlocked(matched)) return null
+
+        val isStrict = FocusTimerService.isRunning && settings.focusBlockDistractions
+        return BlockDecision(
+            appName = "Browser",
+            packageName = browserPackage,
+            challenge = if (isStrict || settings.adultSiteShieldEnabled) UnlockChallenge.NONE else UnlockChallenge.TYPE_SENTENCE,
+            isStrict = isStrict,
+            isFocusLock = isStrict,
+            blockedSitePattern = matched,
+            customReason = "Blocked website/keyword matched: \"$matched\""
+        )
+    }
+
+    companion object {
+        fun isWithinSchedule(
+            start: LocalTime?,
+            end: LocalTime?,
+            daysOfWeek: Set<DayOfWeek>,
+            now: LocalTime,
+            today: DayOfWeek
+        ): Boolean {
+            if (start == null || end == null) return true
+            if (today !in daysOfWeek) return false
+
+            return if (start <= end) {
+                !now.isBefore(start) && !now.isAfter(end)
+            } else {
+                !now.isBefore(start) || !now.isAfter(end)
+            }
+        }
+
+        fun isWithinBedtime(settings: FocusForgeSettings, now: LocalTime): Boolean {
+            val start = LocalTime.of(settings.bedtimeStartHour, settings.bedtimeStartMinute)
+            val end = LocalTime.of(settings.bedtimeEndHour, settings.bedtimeEndMinute)
+            return isWithinSchedule(start, end, DayOfWeek.entries.toSet(), now, DayOfWeek.MONDAY)
+        }
+    }
+}

@@ -1,0 +1,490 @@
+package com.focusforge.ui.settings
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.service.BlockForegroundService
+import com.focusforge.service.FocusForgeDeviceAdmin
+import com.focusforge.util.RealmeOptimizationHelper
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    onBack: (() -> Unit)? = null,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val s = state.settings
+
+    var a11yGranted by remember { mutableStateOf(RealmeOptimizationHelper.isAccessibilityEnabled(context)) }
+    var overlayGranted by remember { mutableStateOf(RealmeOptimizationHelper.canDrawOverlays(context)) }
+    var usageGranted by remember { mutableStateOf(RealmeOptimizationHelper.hasUsageStatsPermission(context)) }
+    var batteryGranted by remember { mutableStateOf(RealmeOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
+    var adminGranted by remember { mutableStateOf(RealmeOptimizationHelper.isDeviceAdminActive(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                a11yGranted = RealmeOptimizationHelper.isAccessibilityEnabled(context)
+                overlayGranted = RealmeOptimizationHelper.canDrawOverlays(context)
+                usageGranted = RealmeOptimizationHelper.hasUsageStatsPermission(context)
+                batteryGranted = RealmeOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                adminGranted = RealmeOptimizationHelper.isDeviceAdminActive(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let { viewModel.exportToUri(it) }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.importFromUri(it) }
+    }
+
+    Scaffold(
+        topBar = {
+            if (onBack != null) {
+                TopAppBar(
+                    title = { Text("Settings", fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                )
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            state.statusMessage?.let { msg ->
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(msg, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { viewModel.clearMessage() }) { Text("OK") }
+                        }
+                    }
+                }
+            }
+
+            item { SectionHeader("Permissions & Realme P3 Ultra Setup") }
+
+            item {
+                PermissionCard(
+                    icon = Icons.Default.Accessibility,
+                    title = "Accessibility Service",
+                    description = "Detects blocked apps, Reels, Shorts & browser URLs",
+                    isGranted = a11yGranted,
+                    onClick = { RealmeOptimizationHelper.openAccessibilitySettings(context) }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    icon = Icons.Default.Layers,
+                    title = "Display Over Other Apps",
+                    description = "Shows the unlock wall on top of blocked apps",
+                    isGranted = overlayGranted,
+                    onClick = { RealmeOptimizationHelper.openOverlaySettings(context) }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    icon = Icons.Default.BarChart,
+                    title = "Usage Access",
+                    description = "Powers screen time reports & daily app budgets",
+                    isGranted = usageGranted,
+                    onClick = { RealmeOptimizationHelper.openUsageAccessSettings(context) }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    icon = Icons.Default.BatteryChargingFull,
+                    title = "Battery Optimization Exemption",
+                    description = "Prevents Realme UI from killing FocusForge",
+                    isGranted = batteryGranted,
+                    onClick = { RealmeOptimizationHelper.openBatteryOptimizationDialog(context) }
+                )
+            }
+
+            item {
+                val adminComponent = ComponentName(context, FocusForgeDeviceAdmin::class.java)
+                PermissionCard(
+                    icon = Icons.Default.AdminPanelSettings,
+                    title = "Device Admin (Uninstall Protection)",
+                    description = "Blocks impulsive uninstalls while strict mode is active",
+                    isGranted = adminGranted,
+                    onClick = {
+                        context.startActivity(
+                            Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                putExtra(
+                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                    "Prevents bypassing FocusForge via uninstall."
+                                )
+                            }
+                        )
+                    }
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { RealmeOptimizationHelper.openRealmeAutoStartSettings(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Realme Auto-Start")
+                    }
+                    OutlinedButton(
+                        onClick = { RealmeOptimizationHelper.openAppInfoForRestrictedSettings(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Restricted App Info")
+                    }
+                }
+            }
+
+            item {
+                Card {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Background Protection Service", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Launch persistent foreground notification for ColorOS",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(onClick = {
+                            context.startForegroundService(Intent(context, BlockForegroundService::class.java))
+                        }) { Text("Start") }
+                    }
+                }
+            }
+
+            item { SectionHeader("Behavior & Friction") }
+
+            item {
+                Card {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("Unlock Pass Duration", fontWeight = FontWeight.Medium)
+                        Text(
+                            "How long an app stays unlocked after completing a challenge",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf(2, 5, 10, 15, 30)) { mins ->
+                                FilterChip(
+                                    selected = s.unlockGraceMinutes == mins,
+                                    onClick = { viewModel.setUnlockGraceMinutes(mins) },
+                                    label = { Text("${mins}m") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                ToggleCard(
+                    title = "Usage Journal Prompt",
+                    subtitle = "Ask \"Why are you opening this?\" before unlocking",
+                    checked = s.askJournalOnUnlock,
+                    onCheckedChange = { viewModel.setAskJournal(it) }
+                )
+            }
+
+            item {
+                ToggleCard(
+                    title = "Grayscale Overlay Cue",
+                    subtitle = "Desaturates the block screen to reduce visual dopamine",
+                    checked = s.grayscaleOverlayCue,
+                    onCheckedChange = { viewModel.setGrayscaleCue(it) }
+                )
+            }
+
+            item {
+                ToggleCard(
+                    title = "Anti-Tamper Settings Guard",
+                    subtitle = "Blocks force-stop/uninstall attempts while Focus or Nuclear Mode is active",
+                    checked = s.antiTamperGuard,
+                    onCheckedChange = { viewModel.setAntiTamper(it) }
+                )
+            }
+
+            item { SectionHeader("Bedtime Guardian") }
+
+            item {
+                Card {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Bedtime Wind-Down Blocking", fontWeight = FontWeight.Medium)
+                                Text(
+                                    "Active ${"%02d:%02d".format(s.bedtimeStartHour, s.bedtimeStartMinute)} - ${"%02d:%02d".format(s.bedtimeEndHour, s.bedtimeEndMinute)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = s.bedtimeEnabled,
+                                onCheckedChange = { viewModel.setBedtimeEnabled(it) }
+                            )
+                        }
+                        if (s.bedtimeEnabled) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    AssistChip(
+                                        onClick = { viewModel.setBedtimePreset(22, 30, 6, 30) },
+                                        label = { Text("22:30 - 06:30") }
+                                    )
+                                }
+                                item {
+                                    AssistChip(
+                                        onClick = { viewModel.setBedtimePreset(23, 0, 7, 0) },
+                                        label = { Text("23:00 - 07:00") }
+                                    )
+                                }
+                                item {
+                                    AssistChip(
+                                        onClick = { viewModel.setBedtimePreset(0, 0, 7, 30) },
+                                        label = { Text("00:00 - 07:30") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { SectionHeader("Appearance & Wallpapers") }
+
+            item {
+                ToggleCard(
+                    title = "AMOLED Pure Black",
+                    subtitle = "Deep #000000 background to save battery on OLED displays",
+                    checked = s.amoledDarkMode,
+                    onCheckedChange = { viewModel.setAmoledDark(it) }
+                )
+            }
+
+            item {
+                ToggleCard(
+                    title = "Material You Dynamic Colors",
+                    subtitle = "Match accent palette to your phone wallpaper (Android 12+)",
+                    checked = s.dynamicColors,
+                    onCheckedChange = { viewModel.setDynamicColors(it) }
+                )
+            }
+
+            item {
+                ToggleCard(
+                    title = "Auto-Update Streak Wallpaper",
+                    subtitle = "Automatically refresh lock screen wallpaper on daily check-in",
+                    checked = s.autoUpdateWallpaper,
+                    onCheckedChange = { viewModel.setAutoUpdateWallpaper(it) }
+                )
+            }
+
+            item { SectionHeader("Backup & Share Config") }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { exportLauncher.launch("focusforge-backup.json") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Export")
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Import")
+                    }
+                    IconButton(onClick = {
+                        scope.launch {
+                            val json = viewModel.getShareableJson()
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "FocusForge Config")
+                                putExtra(Intent.EXTRA_TEXT, json)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Share FocusForge Config"))
+                        }
+                    }) {
+                        Icon(Icons.Default.Share, contentDescription = "Share JSON")
+                    }
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { viewModel.reopenOnboarding() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Re-run Realme P3 Ultra Setup Guide")
+                }
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("FocusForge v1.0.0") },
+                    supportingContent = { Text("100% Free & Open Source (GPL-3.0) · Zero Internet Permission") },
+                    leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
+@Composable
+private fun ToggleCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Card {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Medium)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+@Composable
+fun PermissionCard(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isGranted)
+                MaterialTheme.colorScheme.surfaceVariant
+            else
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isGranted) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, fontWeight = FontWeight.Medium)
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = if (isGranted) Icons.Default.CheckCircle else Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = if (isGranted) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
