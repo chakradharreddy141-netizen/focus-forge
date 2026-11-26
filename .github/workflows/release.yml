@@ -26,14 +26,41 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Prepare release signing keystore if configured
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "${{ runner.temp }}/release.jks"
+            echo "RELEASE_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build Release APK
+      - name: Build signed Release APK
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
+
+      - name: Package versioned APK
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/app-release.apk "release-assets/FocusForge-${{ github.ref_name }}.apk"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/app-release-unsigned.apk
+          name: "FocusForge ${{ github.ref_name }}"
+          files: release-assets/FocusForge-${{ github.ref_name }}.apk
           generate_release_notes: true
+          body: |
+            Universal, 100% offline digital detox and focus engine for Android 8.0+ (API 26 to Android 15).
+
+            ### Direct Installation
+            1. Download `FocusForge-${{ github.ref_name }}.apk` below and open it on your Android phone.
+            2. If Android 13-15 shows **Restricted setting** when enabling Accessibility, tap **OK**, open **App Info -> 3-dot menu -> Allow restricted settings**, then toggle Accessibility ON. See [SETUP_GUIDE.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/SETUP_GUIDE.md) for OEM battery setup tips.
