@@ -130,7 +130,23 @@ FocusForge/
 
 ## Build & Installation
 
-### Option 1: Build with Gradle CLI
+### Option 1: Install Pre-Built APK (GitHub Releases)
+You can download the latest standalone APK directly from the [GitHub Releases](https://github.com/chakradharreddy141-netizen/focus-forge/releases) page.
+
+> **Note on Google Play Protect ("App blocked to protect your device")**:
+> Android may display a Play Protect warning when installing sideloaded APKs that request the Accessibility Service permission. Because FocusForge runs completely offline and uses Accessibility solely for local feed detection, this is a false-positive triggered by Google's automated sideload scanner.
+>
+> To proceed with installation:
+> 1. Open the **Google Play Store** app on your phone.
+> 2. Tap your **profile icon** in the top-right corner and select **Play Protect**.
+> 3. Tap the **gear icon** (Settings) in the top-right corner.
+> 4. Temporarily toggle off **Scan apps with Play Protect**.
+> 5. Return to the downloaded APK and complete the installation.
+> 6. Re-enable the Play Protect toggle afterwards.
+>
+> Alternatively, you can install the APK directly via computer terminal using ADB (`adb install FocusForge-v1.0.0.apk`), which bypasses the sideload warning.
+
+### Option 2: Build with Gradle CLI
 Requires Android SDK (`compileSdk = 37` platform + Java 17+ / Android Studio 2026.1.4+):
 
 ```bash
@@ -146,7 +162,7 @@ cd focus-forge
 
 The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
 
-### Option 2: Android Studio & Device Walkthrough
+### Option 3: Android Studio & Device Walkthrough
 See [SETUP_GUIDE.md](SETUP_GUIDE.md) for step-by-step instructions covering USB debugging, standalone APK sideloading, unlocking Android 13-15 Restricted Settings for Accessibility, and background battery tuning across Pixel, Samsung, Xiaomi, OnePlus/OPPO/Realme, and Vivo devices.
 
 ### CI/CD Workflows
