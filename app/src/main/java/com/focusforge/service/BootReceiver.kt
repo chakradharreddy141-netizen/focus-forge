@@ -24,6 +24,12 @@ class BootReceiver : BroadcastReceiver() {
             runCatching {
                 context.startForegroundService(Intent(context, BlockForegroundService::class.java))
             }
+            runCatching {
+                context.startForegroundService(
+                    Intent(context, FocusTimerService::class.java)
+                        .setAction(FocusTimerService.ACTION_RESTORE)
+                )
+            }
             ServiceWatchdogWorker.schedule(context)
         }
     }

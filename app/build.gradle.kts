@@ -15,8 +15,8 @@ android {
         applicationId = "com.focusforge"
         minSdk = 26 // Android 8+ for UsageStats reliability
         targetSdk = 35 // Android 15
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -31,6 +31,8 @@ android {
                 keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
             }
         }
+    } else {
+        logger.warn("FocusForge: RELEASE_KEYSTORE_PATH not set; release build will fall back to debug keystore (NOT for public store distribution).")
     }
 
     buildTypes {

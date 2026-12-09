@@ -18,6 +18,7 @@ import javax.inject.Inject
 
 data class StreaksUiState(
     val streaks: List<Streak> = emptyList(),
+    val consistencyByStreak: Map<Long, StreakManager.ConsistencySummary> = emptyMap(),
     val showAddDialog: Boolean = false,
     val showWallpaperStudio: Boolean = false,
     val selectedStreak: Streak? = null,
@@ -39,6 +40,7 @@ class StreaksViewModel @Inject constructor(
     private val _showWallpaperStudio = MutableStateFlow(false)
     private val _selectedStreak = MutableStateFlow<Streak?>(null)
     private val _heatmapData = MutableStateFlow<Map<LocalDate, Boolean>>(emptyMap())
+    private val _consistencyMap = MutableStateFlow<Map<Long, StreakManager.ConsistencySummary>>(emptyMap())
     private val _previewBitmap = MutableStateFlow<Bitmap?>(null)
     private val _wallpaperMessage = MutableStateFlow<String?>(null)
 
@@ -56,14 +58,16 @@ class StreaksViewModel @Inject constructor(
         streakDao.getAllStreaks(),
         preferences.settings,
         dialogState,
+        _consistencyMap,
         _wallpaperMessage
-    ) { streaks, settings, d, msg ->
+    ) { streaks, settings, d, consistencyMap, msg ->
         @Suppress("UNCHECKED_CAST")
         val selectedFromState = (d[2] as Streak?)?.let { sel -> streaks.firstOrNull { it.id == sel.id } }
             ?: streaks.firstOrNull()
 
         StreaksUiState(
             streaks = streaks,
+            consistencyByStreak = consistencyMap,
             showAddDialog = d[0] as Boolean,
             showWallpaperStudio = d[1] as Boolean,
             selectedStreak = selectedFromState,
@@ -81,6 +85,8 @@ class StreaksViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             streakDao.getAllStreaks().collect { list ->
+                val map = list.associate { s -> s.id to streakManager.getConsistencySummary(s.id) }
+                _consistencyMap.value = map
                 val target = _selectedStreak.value?.let { cur -> list.firstOrNull { it.id == cur.id } }
                     ?: list.firstOrNull()
                 if (target != null) {
@@ -122,6 +128,8 @@ class StreaksViewModel @Inject constructor(
     fun checkIn(streakId: Long) {
         viewModelScope.launch {
             streakManager.checkIn(streakId)
+            val summary = streakManager.getConsistencySummary(streakId)
+            _consistencyMap.value = _consistencyMap.value + (streakId to summary)
             _selectedStreak.value?.let {
                 _heatmapData.value = streakManager.getHeatmapData(it)
             }
@@ -131,6 +139,8 @@ class StreaksViewModel @Inject constructor(
     fun resetStreak(streakId: Long) {
         viewModelScope.launch {
             streakManager.resetStreak(streakId)
+            val summary = streakManager.getConsistencySummary(streakId)
+            _consistencyMap.value = _consistencyMap.value + (streakId to summary)
             _selectedStreak.value?.let {
                 _heatmapData.value = streakManager.getHeatmapData(it)
             }

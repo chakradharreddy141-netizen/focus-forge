@@ -1,0 +1,317 @@
+package com.focusforge.ui.blocks
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.focusforge.domain.model.BlockType
+import com.focusforge.domain.model.FeatureTarget
+
+@Composable
+internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewModel) {
+    val featureRulesByPkg = remember(state.rules) {
+        state.rules.filter { it.blockType == BlockType.FEATURE_ONLY && it.isEnabled }
+            .groupBy { it.packageName }
+            .mapValues { (_, list) -> list.flatMap { it.featureTargets }.toSet() }
+    }
+    val fullEnabledPkgs = remember(state.rules) {
+        state.rules.filter { it.blockType == BlockType.FULL_APP && it.isEnabled }
+            .map { it.packageName }
+            .toSet()
+    }
+    val customAppRules = remember(state.rules) {
+        state.rules.filter {
+            it.blockType != BlockType.FEATURE_ONLY || it.packageName !in PlatformPackages
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("When a blocked feature is opened", fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = state.instantFeatureBlock,
+                            onClick = { viewModel.setInstantFeatureBlock(true) },
+                            leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Snap Back (Instant)") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = !state.instantFeatureBlock,
+                            onClick = { viewModel.setInstantFeatureBlock(false) },
+                            leadingIcon = { Icon(Icons.Default.PanTool, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Challenge") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    AnimatedVisibility(visible = !state.instantFeatureBlock) {
+                        Column {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.showFeatureChallengeDialog() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                val summary = describeChallenge(
+                                    state.featureChallengeType,
+                                    state.featureHoldSec,
+                                    state.featureTargetSteps,
+                                    state.featureMathOp,
+                                    state.featureMathDiff
+                                )
+                                Text("Feature Challenge: $summary")
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Note: In-app detectors (Reels, Shorts, Ad-Skip, Study Mode) are best-effort accessibility checks and depend on third-party UI layouts.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 1. Instagram
+        item {
+            val pkg = "com.instagram.android"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            val activeCount = targets.size + (if (state.instagramDmsOnly) 1 else 0) + (if (isFull) 1 else 0)
+
+            PlatformShieldCard("Instagram", "IG", Color(0xFFE1306C), activeCount, true) {
+                FeatureToggleRow(
+                    Icons.Default.Movie, "Block Reels", "Blocks Reels tab & full-screen Reels player",
+                    FeatureTarget.REELS in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.REELS, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Explore, "Block Explore Page", "Blocks Search & Explore discovery grid",
+                    FeatureTarget.EXPLORE in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.EXPLORE, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.AutoStories, "Block Stories", "Blocks full-screen Story & Highlight viewer",
+                    FeatureTarget.STORIES in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.STORIES, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.DynamicFeed, "Block Home Feed", "Blocks endless Home feed scrolling",
+                    FeatureTarget.FEED in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.FEED, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.ChatBubbleOutline, "DMs-Only Mode", "Jumps straight to DMs & blocks Reels/Explore/Stories",
+                    state.instagramDmsOnly, !isFull
+                ) { viewModel.setInstagramDmsOnly(it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Lock, "Block Entire Instagram App", "Locks whole app (customize challenge below in App Walls)",
+                    isFull, isDanger = true
+                ) { viewModel.togglePlatformFullBlock(pkg, "Instagram", it) }
+                PlatformCustomWallLink { viewModel.openCustomWallForPlatform(pkg, "Instagram") }
+            }
+        }
+
+        // 2. YouTube
+        item {
+            val pkg = "com.google.android.youtube"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            val activeCount = targets.size + (if (state.youtubeStudyMode) 1 else 0) +
+                (if (state.youtubeAutoSkipAds) 1 else 0) + (if (isFull) 1 else 0)
+            var whitelistDraft by remember(state.youtubeWhitelistKeywords) { mutableStateOf(state.youtubeWhitelistKeywords) }
+
+            PlatformShieldCard("YouTube", "YT", Color(0xFFFF0000), activeCount, true) {
+                FeatureToggleRow(
+                    Icons.Default.SlowMotionVideo, "Block Shorts", "Blocks Shorts tab & player, keeps normal videos working",
+                    FeatureTarget.SHORTS in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.SHORTS, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.FastForward, "Auto-Skip YouTube Ads",
+                    "Uses Accessibility to tap 'Skip' automatically when skippable ads become ready",
+                    state.youtubeAutoSkipAds, !isFull
+                ) { viewModel.setYoutubeAutoSkipAds(it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Explore, "Block Explore / Trending", "Blocks YouTube Explore discovery tab",
+                    FeatureTarget.EXPLORE in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.EXPLORE, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Comment, "Block Comments", "Closes YouTube comment drawer automatically",
+                    FeatureTarget.COMMENTS in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.COMMENTS, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.School, "YouTube Study Mode", "Blocks Shorts/Explore & non-study videos using whitelist",
+                    state.youtubeStudyMode, !isFull
+                ) { viewModel.setYoutubeStudyMode(it) }
+                if (state.youtubeStudyMode) {
+                    OutlinedTextField(
+                        value = whitelistDraft,
+                        onValueChange = { whitelistDraft = it },
+                        label = { Text("Study keywords (comma-separated)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                        trailingIcon = {
+                            IconButton(onClick = { viewModel.setYoutubeWhitelist(whitelistDraft) }) {
+                                Icon(Icons.Default.Save, contentDescription = "Save whitelist")
+                            }
+                        }
+                    )
+                }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Lock, "Block Entire YouTube App", "Locks whole app (customize challenge below in App Walls)",
+                    isFull, isDanger = true
+                ) { viewModel.togglePlatformFullBlock(pkg, "YouTube", it) }
+                PlatformCustomWallLink { viewModel.openCustomWallForPlatform(pkg, "YouTube") }
+            }
+        }
+
+        // 3. Snapchat
+        item {
+            val pkg = "com.snapchat.android"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            PlatformShieldCard("Snapchat", "SC", Color(0xFFE6C600), targets.size + (if (isFull) 1 else 0), false) {
+                FeatureToggleRow(
+                    Icons.Default.PlayCircle, "Block Spotlight & Discover", "Keeps Snaps & Chat working",
+                    FeatureTarget.FEED in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Snapchat", FeatureTarget.FEED, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Lock, "Block Entire Snapchat App", "Full app lock",
+                    isFull, isDanger = true
+                ) { viewModel.togglePlatformFullBlock(pkg, "Snapchat", it) }
+                PlatformCustomWallLink { viewModel.openCustomWallForPlatform(pkg, "Snapchat") }
+            }
+        }
+
+        // 4. Facebook
+        item {
+            val pkg = "com.facebook.katana"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            PlatformShieldCard("Facebook", "FB", Color(0xFF1877F2), targets.size + (if (isFull) 1 else 0), false) {
+                FeatureToggleRow(
+                    Icons.Default.Movie, "Block Facebook Reels", "Blocks short-form video loops",
+                    FeatureTarget.REELS in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Facebook", FeatureTarget.REELS, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.AutoStories, "Block Facebook Stories", "Blocks full-screen Story viewer",
+                    FeatureTarget.STORIES in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Facebook", FeatureTarget.STORIES, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.DynamicFeed, "Block News Feed", "Blocks infinite scroll timeline",
+                    FeatureTarget.FEED in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Facebook", FeatureTarget.FEED, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Lock, "Block Entire Facebook App", "Full app lock",
+                    isFull, isDanger = true
+                ) { viewModel.togglePlatformFullBlock(pkg, "Facebook", it) }
+                PlatformCustomWallLink { viewModel.openCustomWallForPlatform(pkg, "Facebook") }
+            }
+        }
+
+        // 5. X (Twitter)
+        item {
+            val pkg = "com.twitter.android"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            PlatformShieldCard("X (Twitter)", "X", Color(0xFF475569), targets.size + (if (isFull) 1 else 0), false) {
+                FeatureToggleRow(
+                    Icons.Default.DynamicFeed, "Block For You Feed", "Blocks algorithmic For You tab",
+                    FeatureTarget.FEED in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "X", FeatureTarget.FEED, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Explore, "Block Trending & Explore", "Blocks Search/Trending feeds",
+                    FeatureTarget.EXPLORE in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "X", FeatureTarget.EXPLORE, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Lock, "Block Entire X App", "Full app lock",
+                    isFull, isDanger = true
+                ) { viewModel.togglePlatformFullBlock(pkg, "X", it) }
+                PlatformCustomWallLink { viewModel.openCustomWallForPlatform(pkg, "X") }
+            }
+        }
+
+        // 6. Reddit
+        item {
+            val pkg = "com.reddit.frontpage"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            PlatformShieldCard("Reddit", "R", Color(0xFFFF4500), targets.size + (if (isFull) 1 else 0), false) {
+                FeatureToggleRow(
+                    Icons.Default.Whatshot, "Block Popular & Watch", "Blocks Popular/Watch feeds",
+                    FeatureTarget.FEED in targets, !isFull
+                ) { viewModel.togglePlatformFeature(pkg, "Reddit", FeatureTarget.FEED, it) }
+                HorizontalDivider()
+                FeatureToggleRow(
+                    Icons.Default.Lock, "Block Entire Reddit App", "Full app lock",
+                    isFull, isDanger = true
+                ) { viewModel.togglePlatformFullBlock(pkg, "Reddit", it) }
+                PlatformCustomWallLink { viewModel.openCustomWallForPlatform(pkg, "Reddit") }
+            }
+        }
+
+        // 7. All App Walls & Budgets
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("App Walls & Budgets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { viewModel.showAddRuleDialog() }) { Text("+ Add App") }
+            }
+        }
+
+        if (customAppRules.isEmpty()) {
+            item {
+                Text(
+                    text = "Tap + to add a Math, Steps, Hold wall, daily minute budget, schedule, or Nuclear lock for any app (including YouTube, Instagram, X).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(customAppRules, key = { it.id }) { rule ->
+                BlockRuleCard(
+                    rule = rule,
+                    onToggle = { viewModel.toggleRule(rule) },
+                    onEdit = { viewModel.openEditRuleDialog(rule) },
+                    onNuclear = { viewModel.openNuclearDialog(rule) },
+                    onDelete = { viewModel.deleteRule(rule) }
+                )
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(72.dp)) }
+    }
+}

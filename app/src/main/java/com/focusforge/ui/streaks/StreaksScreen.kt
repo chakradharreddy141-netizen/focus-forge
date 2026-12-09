@@ -112,6 +112,7 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
                 items(state.streaks, key = { it.id }) { streak ->
                     StreakCard(
                         streak = streak,
+                        consistency = state.consistencyByStreak[streak.id],
                         isSelected = state.selectedStreak?.id == streak.id,
                         onSelect = { viewModel.selectStreak(streak) },
                         onCheckIn = { viewModel.checkIn(streak.id) },
@@ -164,6 +165,7 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
 @Composable
 fun StreakCard(
     streak: Streak,
+    consistency: com.focusforge.domain.streak.StreakManager.ConsistencySummary?,
     isSelected: Boolean,
     onSelect: () -> Unit,
     onCheckIn: () -> Unit,
@@ -190,9 +192,12 @@ fun StreakCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = streak.name, fontWeight = FontWeight.SemiBold)
+                    val consistencyText = consistency?.let {
+                        " · 30d: ${it.rolling30DayCount}/30 · All-time: ${it.totalCheckInDays}d"
+                    }.orEmpty()
                     Text(
-                        text = "Best: ${streak.bestCount} days" +
-                            if (streak.showOnWallpaper) " · On Wallpaper" else "",
+                        text = "Best: ${streak.bestCount}d$consistencyText" +
+                            if (streak.showOnWallpaper) " · Wallpaper" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -381,7 +386,7 @@ fun BreathingExercise(onDone: () -> Unit) {
     val quotes = remember {
         listOf(
             "This urge will pass. Cravings are temporary waves.",
-            "You didn't build this streak just to hand it back for 5 minutes of dopamine.",
+            "You didn't build this consistency just to hand it back for 5 minutes of scrolling.",
             "Discipline is choosing between what you want now and what you want most.",
             "Drink a glass of cold water and step away from the phone for 2 minutes.",
             "Your future self is cheering for you right now."
@@ -450,7 +455,7 @@ fun BreathingExercise(onDone: () -> Unit) {
         }
         Spacer(modifier = Modifier.height(14.dp))
         OutlinedButton(onClick = onDone) {
-            Text("Urge Passed — Close")
+            Text("Urge Passed - Close")
         }
     }
 }

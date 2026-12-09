@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focusforge.data.db.BehaviorEventDao
 import com.focusforge.data.db.BlockRuleDao
+import com.focusforge.data.db.DailyProgressLogDao
 import com.focusforge.data.db.DailyStepLogDao
 import com.focusforge.data.db.FocusSessionDao
 import com.focusforge.data.db.JournalEntryDao
@@ -14,6 +15,7 @@ import com.focusforge.data.usage.HealthConnectStepSyncManager
 import com.focusforge.data.usage.UsageStatsRepository
 import com.focusforge.domain.analytics.PersonalityAnalyzer
 import com.focusforge.domain.model.BehaviorEvent
+import com.focusforge.domain.model.DailyProgressLog
 import com.focusforge.domain.model.DailyStepLog
 import com.focusforge.domain.model.FocusSession
 import com.focusforge.domain.model.JournalEntry
@@ -35,8 +37,10 @@ data class HomeUiState(
     val todayScreenTimeMinutes: Int = 0,
     val todayBlockedCount: Int = 0,
     val todaySteps: Int = 0,
+    val rankTitle: String = "Bronze 1",
+    val totalXp: Int = 0,
     val disciplineScore: Int = 75,
-    val archetypeTitle: String = "Fresh Slate",
+    val archetypeTitle: String = "Fresh Day",
     val activeStreaks: List<Streak> = emptyList(),
     val topBlockedApps: List<UsageLog> = emptyList(),
     val bedtimeEnabled: Boolean = false
@@ -51,6 +55,7 @@ class HomeViewModel @Inject constructor(
     private val behaviorEventDao: BehaviorEventDao,
     private val dailyStepLogDao: DailyStepLogDao,
     private val focusSessionDao: FocusSessionDao,
+    private val dailyProgressLogDao: DailyProgressLogDao,
     private val preferences: FocusForgePreferences,
     private val usageStatsRepository: UsageStatsRepository,
     private val healthConnectStepSyncManager: HealthConnectStepSyncManager
@@ -69,9 +74,10 @@ class HomeViewModel @Inject constructor(
         journalEntryDao.getRecentEntries(40),
         behaviorEventDao.getRecentEvents(100),
         dailyStepLogDao.observeForDate(LocalDate.now()),
-        focusSessionDao.getAllSessions()
-    ) { journals, events, stepLog, sessions ->
-        listOf(journals, events, stepLog, sessions)
+        focusSessionDao.getAllSessions(),
+        dailyProgressLogDao.getAllLogs()
+    ) { journals, events, stepLog, sessions, historyLogs ->
+        listOf(journals, events, stepLog, sessions, historyLogs)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(coreSignals, behaviorSignals) { core, beh ->
@@ -92,6 +98,8 @@ class HomeViewModel @Inject constructor(
         val stepLog = beh[2] as DailyStepLog?
         @Suppress("UNCHECKED_CAST")
         val sessions = beh[3] as List<FocusSession>
+        @Suppress("UNCHECKED_CAST")
+        val historyLogs = beh[4] as List<DailyProgressLog>
 
         val today = LocalDate.now()
         val report = PersonalityAnalyzer.analyze(
@@ -102,7 +110,9 @@ class HomeViewModel @Inject constructor(
             behaviorEvents = events,
             stepLogs = listOfNotNull(stepLog),
             focusSessions = sessions,
-            streaks = streaks
+            streaks = streaks,
+            activeRulesCount = rules.size,
+            historicalLogs = historyLogs
         )
 
         HomeUiState(
@@ -112,6 +122,8 @@ class HomeViewModel @Inject constructor(
             todayScreenTimeMinutes = logs.sumOf { it.totalMinutes },
             todayBlockedCount = logs.sumOf { it.blockedCount },
             todaySteps = report.todayTotalSteps,
+            rankTitle = report.rankProgress.currentRank.title,
+            totalXp = report.rankProgress.totalXp,
             disciplineScore = report.disciplineScore,
             archetypeTitle = report.archetypeTitle,
             activeStreaks = streaks,

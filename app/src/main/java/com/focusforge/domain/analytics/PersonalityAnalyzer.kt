@@ -12,7 +12,7 @@ enum class RemedyCategory {
     MOVEMENT,
     LOCK,
     SCHEDULE,
-    MINDFULNESS
+    OFFLINE
 }
 
 data class ReasonThemeSummary(
@@ -40,6 +40,10 @@ data class PersonalityAnalysisReport(
     val disciplineScore: Int,
     val archetypeTitle: String,
     val archetypeSummary: String,
+    val rankProgress: RankProgress,
+    val dailyXp: DailyXpBreakdown,
+    val todayProgressLog: DailyProgressLog,
+    val dayHistory: List<DailyProgressLog>,
     val todayScreenTimeMinutes: Int,
     val sevenDayAvgMinutes: Int,
     val todayTotalSteps: Int,
@@ -62,9 +66,9 @@ data class PersonalityAnalysisReport(
 )
 
 /**
- * Pure Kotlin offline behavioral analyzer. Synthesizes daily screen time, steps,
- * unlock reasons & moods, urge resistance vs give-in ratio, and rule churn
- * (how often rules were blocked/unblocked/cleared) into actionable personality insights.
+ * Pure Kotlin offline behavioral analyzer & day-by-day rank progression engine.
+ * Combines screen time, steps, unlock reasons, urge resistance, rule turnover,
+ * daily quests, and persisted daily history into factual habit insights and 18-tier XP rank.
  */
 object PersonalityAnalyzer {
 
@@ -77,7 +81,10 @@ object PersonalityAnalyzer {
         behaviorEvents: List<BehaviorEvent>,
         stepLogs: List<DailyStepLog>,
         focusSessions: List<FocusSession>,
-        streaks: List<Streak>
+        streaks: List<Streak>,
+        activeRulesCount: Int = 0,
+        offlineQuestNote: String = "",
+        historicalLogs: List<DailyProgressLog> = emptyList()
     ): PersonalityAnalysisReport {
         val todayLogs = usageLogs.filter { it.date == today }
         val weekStart = today.minusDays(6)
@@ -123,7 +130,6 @@ object PersonalityAnalyzer {
             }
             .sumOf { it.completedMinutes }
 
-        // Mood aggregation across journals and unlock events
         val moodCounts = mutableMapOf<JournalMood, Int>()
         todayJournals.forEach { entry ->
             moodCounts[entry.mood] = (moodCounts[entry.mood] ?: 0) + 1
@@ -135,11 +141,9 @@ object PersonalityAnalyzer {
         }
         val topMood = moodCounts.maxByOrNull { it.value }?.key
 
-        // Rule churn / most frequently unlocked or cleared app
         val churnByApp = (addEvents + unblockClearEvents).groupingBy { it.appName }.eachCount()
         val topChurnedApp = churnByApp.maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key
 
-        // Time-of-day temptation window (across today's unlocks + recent 7 days if today is sparse)
         val temptationTimestamps = buildList {
             addAll(todayJournals.map { it.timestamp })
             addAll(unlockEvents.map { it.timestamp })
@@ -149,18 +153,22 @@ object PersonalityAnalyzer {
         }
         val peakWindow = computePeakWindow(temptationTimestamps, zone)
 
-        // Reason keyword clustering
         val reasonTexts = buildList {
             todayJournals.forEach { add(it.reason) }
             unlockEvents.filter { it.detail.isNotBlank() }.forEach { add(it.detail) }
         }
         val reasonThemes = clusterReasons(reasonTexts)
 
-        val hasData = todayScreenMins > 0 || blockedCountToday > 0 || unlockedCount > 0 ||
-            resistedCount > 0 || totalSteps > 0 || unblockClearEvents.isNotEmpty() || focusMinutesToday > 0
+        val effectiveRulesCount = maxOf(activeRulesCount, addEvents.size)
+        val persistedTodayNote = offlineQuestNote.ifBlank {
+            historicalLogs.firstOrNull { it.date == today }?.offlineQuestNote.orEmpty()
+        }
 
-        // Discipline score (0-100)
-        val score = computeDisciplineScore(
+        val hasData = todayScreenMins > 0 || blockedCountToday > 0 || unlockedCount > 0 ||
+            resistedCount > 0 || totalSteps > 0 || unblockClearEvents.isNotEmpty() ||
+            focusMinutesToday > 0 || persistedTodayNote.isNotBlank()
+
+        val score = computeDailyMomentumScore(
             screenMinutes = todayScreenMins,
             blockedCount = blockedCountToday,
             unlockedCount = unlockedCount,
@@ -172,7 +180,7 @@ object PersonalityAnalyzer {
             hasData = hasData
         )
 
-        val (archetypeTitle, archetypeSummary) = classifyArchetype(
+        val (patternTitle, patternSummary) = summarizeDailyPattern(
             score = score,
             topMood = topMood,
             unblockCount = unblockClearEvents.size,
@@ -182,6 +190,38 @@ object PersonalityAnalyzer {
             peakWindow = peakWindow,
             hasData = hasData
         )
+
+        val dailyXp = RankSystem.calculateDailyXp(
+            steps = totalSteps,
+            screenMinutes = todayScreenMins,
+            resistedCount = resistedCount,
+            unlockedCount = unlockedCount,
+            clearedRulesCount = unblockClearEvents.size,
+            activeRulesCount = effectiveRulesCount,
+            focusMinutes = focusMinutesToday,
+            offlineQuestNote = persistedTodayNote
+        )
+
+        val priorDays = historicalLogs.filter { it.date != today }
+        val cumulativeXp = priorDays.sumOf { it.totalXpEarnedToday } + dailyXp.totalXp
+        val rankProgress = RankSystem.rankForXp(cumulativeXp)
+
+        val todayLog = DailyProgressLog(
+            date = today,
+            baseXp = dailyXp.baseXp,
+            questXp = dailyXp.questXp,
+            totalXpEarnedToday = dailyXp.totalXp,
+            completedQuestIds = dailyXp.completedQuestIds,
+            offlineQuestNote = persistedTodayNote,
+            rankTitleAtEnd = rankProgress.currentRank.title,
+            screenMinutes = todayScreenMins,
+            steps = totalSteps,
+            resistedCount = resistedCount,
+            unlockedCount = unlockedCount,
+            focusMinutes = focusMinutesToday
+        )
+
+        val mergedHistory = (listOf(todayLog) + priorDays).sortedByDescending { it.date }
 
         val observations = buildObservations(
             todayScreenMins = todayScreenMins,
@@ -201,7 +241,7 @@ object PersonalityAnalyzer {
             activeStreaks = streaks.count { it.isActive && it.currentCount > 0 }
         )
 
-        val remedies = buildRemedies(
+        val remedies = buildStrategies(
             todayScreenMins = todayScreenMins,
             totalSteps = totalSteps,
             unlockedCount = unlockedCount,
@@ -209,15 +249,20 @@ object PersonalityAnalyzer {
             topChurnedApp = topChurnedApp,
             topMood = topMood,
             peakWindow = peakWindow,
-            focusMinutes = focusMinutesToday
+            focusMinutes = focusMinutesToday,
+            offlineNoteBlank = persistedTodayNote.isBlank()
         )
 
         return PersonalityAnalysisReport(
             date = today,
             isEndOfDayWindow = !nowTime.isBefore(LocalTime.of(20, 0)),
             disciplineScore = score,
-            archetypeTitle = archetypeTitle,
-            archetypeSummary = archetypeSummary,
+            archetypeTitle = patternTitle,
+            archetypeSummary = patternSummary,
+            rankProgress = rankProgress,
+            dailyXp = dailyXp,
+            todayProgressLog = todayLog,
+            dayHistory = mergedHistory,
             todayScreenTimeMinutes = todayScreenMins,
             sevenDayAvgMinutes = sevenDayAvgMins,
             todayTotalSteps = totalSteps,
@@ -240,7 +285,7 @@ object PersonalityAnalyzer {
         )
     }
 
-    private fun computeDisciplineScore(
+    private fun computeDailyMomentumScore(
         screenMinutes: Int,
         blockedCount: Int,
         unlockedCount: Int,
@@ -254,22 +299,19 @@ object PersonalityAnalyzer {
         if (!hasData) return 75
 
         var score = 70
-        // Resistance rewards & unlock penalties
         score += (resistedCount * 4).coerceAtMost(20)
         score -= (unlockedCount * 4).coerceAtMost(28)
-        // Rule-churn (deleting/disabling blocks repeatedly) shows willpower negotiation
         score -= (unblockClearCount * 7).coerceAtMost(28)
-        // Movement & deep work boost
         score += (totalSteps / 1500).coerceAtMost(8)
         score += (focusMinutes / 15).coerceAtMost(12)
-        // Intentional unlocks carry less penalty than habit/boredom/procrastination
+
         val intentional = moodCounts[JournalMood.INTENTIONAL] ?: 0
         val impulsive = (moodCounts[JournalMood.BORED] ?: 0) +
             (moodCounts[JournalMood.HABIT] ?: 0) +
             (moodCounts[JournalMood.PROCRASTINATING] ?: 0)
         score += (intentional * 2).coerceAtMost(6)
         score -= (impulsive * 2).coerceAtMost(10)
-        // Heavy screen time (> 3h) gradually lowers score
+
         if (screenMinutes > 180) {
             score -= ((screenMinutes - 180) / 30 * 3).coerceAtMost(18)
         } else if (screenMinutes in 1..120 && blockedCount > 0) {
@@ -278,7 +320,7 @@ object PersonalityAnalyzer {
         return score.coerceIn(10, 100)
     }
 
-    private fun classifyArchetype(
+    private fun summarizeDailyPattern(
         score: Int,
         topMood: JournalMood?,
         unblockCount: Int,
@@ -289,38 +331,38 @@ object PersonalityAnalyzer {
         hasData: Boolean
     ): Pair<String, String> {
         if (!hasData) {
-            return "Fresh Slate" to "Use FocusForge today to build blocks, log your unlock reasons, and walk steps. Your behavioral profile adapts automatically."
+            return "Fresh Day" to "Daily metrics, steps, focus blocks, and completed quests persist day by day to grow your rank."
         }
         if (unblockCount >= 3) {
-            return "Rule Negotiator" to "You toggled off or deleted rules multiple times today. The friction wall stopped the initial impulse, but later negotiation undid the barrier."
+            return "High Rule Turnover" to "Rules were toggled off or removed $unblockCount times today. Locking top distractions with a timer reduces repeat decisions."
         }
         if (peakWindow.contains("Late Night") && unlockedCount >= 2) {
-            return "Nighttime Drifter" to "Mental fatigue after 10 PM is lowering your guard, leading to late-night unlocks when executive control is depleted."
+            return "Late-Hour Checks" to "Most unlock prompts occurred after 22:00 when tiredness makes automatic phone checks harder to catch."
         }
         if (resistedCount >= unlockedCount && score >= 75) {
-            return "Intentional Builder" to "Strong self-regulation today: you paused at friction gates, kept rules intact, and controlled screen impulses."
+            return "Consistent Boundaries" to "Most friction pauses ended in closing the distraction instead of overriding your rules."
         }
         return when (topMood) {
-            JournalMood.BORED -> "Stimulation Seeker" to "Most unlock checks stem from boredom rather than real utility. Your brain is hunting fast novelty hits."
-            JournalMood.STRESSED, JournalMood.LONELY -> "Stress Escapist" to "Apps are acting as a numbing valve for stress or discomfort instead of real recovery."
-            JournalMood.PROCRASTINATING -> "Friction Avoider" to "Opening distracting apps correlates with avoiding a demanding task right before starting."
-            JournalMood.HABIT -> "Autopilot Tapper" to "Muscle memory opens apps before conscious choice kicks in."
+            JournalMood.BORED -> "Boredom Checks" to "Most unlock notes cited boredom or filler time rather than a specific utility task."
+            JournalMood.STRESSED, JournalMood.LONELY -> "Unwind Seeking" to "Unlocks clustered around stressful or tiring moments looking for a quick break."
+            JournalMood.PROCRASTINATING -> "Pre-Task Detours" to "Unlock checks appeared right before starting focused work or study."
+            JournalMood.HABIT -> "Muscle-Memory Opens" to "Repeated automatic taps opened apps even without a planned goal."
             JournalMood.INTENTIONAL -> if (screenMinutes > 240) {
-                "Over-Committed Surfer" to "Even with intentional starts, sessions are expanding past planned boundaries."
+                "Extended Sessions" to "Unlocks started intentionally, though total time stayed higher than planned."
             } else {
-                "Mindful Operator" to "When you unlocked blocked apps, you stated clear intentions and kept urges contained."
+                "Deliberate Use" to "Unlocks carried clear stated reasons and stayed within controlled bounds."
             }
             null -> if (score >= 70) {
-                "Disciplined Protector" to "Solid boundaries today with low override churn."
+                "Steady Rhythm" to "Solid boundaries today with low rule churn."
             } else {
-                "Distraction-Prone Pattern" to "High screen load or overrides detected today. Stronger friction challenges will help rebuild focus."
+                "Elevated Screen Load" to "Higher screen usage or multiple overrides logged today; try a focus block or offline quest."
             }
         }
     }
 
     private fun computePeakWindow(timestamps: List<Instant>, zone: ZoneId): String {
         if (timestamps.isEmpty()) return "Not enough unlock events yet"
-        val buckets = IntArray(4) // 0=Morning, 1=Afternoon, 2=Evening, 3=Late Night
+        val buckets = IntArray(4)
         timestamps.forEach { ts ->
             val hr = ts.atZone(zone).hour
             when (hr) {
@@ -354,7 +396,7 @@ object PersonalityAnalyzer {
                 listOf("bore", "timepass", "nothing", "scroll", "habit", "mindless", "chill").any { it in lower } ->
                     "Boredom / Autopilot"
                 listOf("stress", "tired", "anx", "sad", "lonely", "break", "relax", "rest").any { it in lower } ->
-                    "Stress Relief / Break"
+                    "Rest / Break Seeking"
                 else -> "General Curiosity"
             }
             buckets.getOrPut(category) { mutableListOf() }.add(clean)
@@ -390,18 +432,18 @@ object PersonalityAnalyzer {
         if (unblockClearCount >= 2) {
             add(
                 BehaviorObservation(
-                    title = "Rule Unblocking & Removal Churn ($unblockClearCount times today)",
-                    detail = "You disabled or deleted blocks $unblockClearCount times (vs $addCount times added)" +
+                    title = "Rule Unblocking & Removal Turnover ($unblockClearCount times today)",
+                    detail = "You disabled or removed shields $unblockClearCount times (vs $addCount added)" +
                         (topChurnedApp?.let { ", centered around $it" } ?: "") +
-                        ". Removing shields mid-day signals willpower negotiation.",
+                        ".",
                     isWarning = true
                 )
             )
         } else if (addCount > 0 && unblockClearCount == 0) {
             add(
                 BehaviorObservation(
-                    title = "Boundaries Held Firm",
-                    detail = "You strengthened $addCount shield rule(s) today and cleared zero rules under impulse.",
+                    title = "Boundaries Held Intact",
+                    detail = "You kept all rules intact today while strengthening $addCount rule(s).",
                     isWarning = false
                 )
             )
@@ -411,7 +453,7 @@ object PersonalityAnalyzer {
             add(
                 BehaviorObservation(
                     title = "Impulse Control Ratio: $resistanceRate% Resisted",
-                    detail = "Stopped at the wall $resistedCount time(s) and completed unlocks $unlockedCount time(s). Peak craving window: $peakWindow.",
+                    detail = "Closed distractions at the wall $resistedCount time(s) vs $unlockedCount unlock(s). Peak check window: $peakWindow.",
                     isWarning = resistanceRate < 45
                 )
             )
@@ -422,8 +464,8 @@ object PersonalityAnalyzer {
             val reasonText = reasonThemes.firstOrNull()?.let { "${it.theme} (${it.count}x)" } ?: "unlogged"
             add(
                 BehaviorObservation(
-                    title = "Primary Trigger: $moodText",
-                    detail = "Most frequent stated unlock intent: $reasonText.",
+                    title = "Most Logged Unlock Context: $moodText",
+                    detail = "Top stated reason theme: $reasonText.",
                     isWarning = topMood in setOf(JournalMood.BORED, JournalMood.PROCRASTINATING, JournalMood.HABIT)
                 )
             )
@@ -432,16 +474,18 @@ object PersonalityAnalyzer {
         if (todayScreenMins > 0) {
             val delta = todayScreenMins - sevenDayAvgMins
             val cmp = if (sevenDayAvgMins > 0) {
-                if (delta > 20) "${delta}m above your 7-day average (${sevenDayAvgMins}m)"
-                else if (delta < -20) "${-delta}m below your 7-day average (${sevenDayAvgMins}m)"
-                else "near your 7-day average (${sevenDayAvgMins}m)"
+                when {
+                    delta > 20 -> "${delta}m above your 7-day average (${sevenDayAvgMins}m)"
+                    delta < -20 -> "${-delta}m below your 7-day average (${sevenDayAvgMins}m)"
+                    else -> "near your 7-day average (${sevenDayAvgMins}m)"
+                }
             } else {
                 "tracked today"
             }
             add(
                 BehaviorObservation(
                     title = "Screen Load: ${todayScreenMins / 60}h ${todayScreenMins % 60}m",
-                    detail = "Your total usage is $cmp, paired with ${focusMinutes}m of structured focus timer sessions.",
+                    detail = "Total screen time is $cmp, paired with ${focusMinutes}m of completed focus sessions.",
                     isWarning = todayScreenMins > 240
                 )
             )
@@ -452,7 +496,7 @@ object PersonalityAnalyzer {
                 BehaviorObservation(
                     title = "Movement & Step Friction: $totalSteps steps",
                     detail = if (challengeSteps > 0) "$totalSteps daily steps logged including $challengeSteps challenge steps walked before unlocking."
-                    else "$totalSteps daily steps tracked locally.",
+                    else "$totalSteps daily steps synced on-device.",
                     isWarning = totalSteps < 2000 && todayScreenMins > 180
                 )
             )
@@ -461,15 +505,15 @@ object PersonalityAnalyzer {
         if (activeStreaks > 0) {
             add(
                 BehaviorObservation(
-                    title = "Momentum: $activeStreaks Active Streak(s)",
-                    detail = "Keeping active streaks protects long-term identity change beyond single-day slip-ups.",
+                    title = "Habit Continuity: $activeStreaks Active Streak(s)",
+                    detail = "Showing up consistently builds durable offline routines.",
                     isWarning = false
                 )
             )
         }
     }
 
-    private fun buildRemedies(
+    private fun buildStrategies(
         todayScreenMins: Int,
         totalSteps: Int,
         unlockedCount: Int,
@@ -477,14 +521,26 @@ object PersonalityAnalyzer {
         topChurnedApp: String?,
         topMood: JournalMood?,
         peakWindow: String,
-        focusMinutes: Int
+        focusMinutes: Int,
+        offlineNoteBlank: Boolean
     ): List<HabitRemedy> = buildList {
+        if (offlineNoteBlank) {
+            add(
+                HabitRemedy(
+                    title = "Claim Today's Offline Quest (+60 XP)",
+                    reason = "Real growth happens off-screen: reading, training, cooking, or talking face to face.",
+                    actionStep = "Step away from the phone for 20 minutes to finish one offline activity, then log it above.",
+                    category = RemedyCategory.OFFLINE
+                )
+            )
+        }
+
         if (unblockClearCount >= 2) {
             add(
                 HabitRemedy(
-                    title = "Stop Mid-Day Rule Bargaining with Nuclear Lock",
-                    reason = "You disabled or deleted blocks $unblockClearCount times today${topChurnedApp?.let { " on $it" } ?: ""}.",
-                    actionStep = "Lock your #1 culprit app with a 2h-4h Nuclear Lock or Strict Schedule before $peakWindow so toggling off isn't an option.",
+                    title = "Reduce Decision Fatigue with Nuclear Lock",
+                    reason = "Toggling rules $unblockClearCount times today${topChurnedApp?.let { " on $it" } ?: ""} drains attention.",
+                    actionStep = "Lock your #1 distracting app with a timed Nuclear Lock or Strict Schedule before $peakWindow.",
                     category = RemedyCategory.LOCK
                 )
             )
@@ -493,9 +549,9 @@ object PersonalityAnalyzer {
         if (topMood == JournalMood.BORED || topMood == JournalMood.HABIT || (totalSteps < 3000 && unlockedCount >= 2)) {
             add(
                 HabitRemedy(
-                    title = "Switch Easy Hold Walls to Walk 30+ Steps Challenge",
-                    reason = "Boredom and autopilot scrolling collapse instantly once physical movement interrupts the dopamine loop.",
-                    actionStep = "Edit your top distraction app in Shields and set Challenge -> Walk 30-50 steps.",
+                    title = "Swap Hold Friction for Walk 30+ Steps",
+                    reason = "Moving physically interrupts automatic opening routines far better than a passive countdown.",
+                    actionStep = "Edit your top distraction app in Shields and set Unlock Challenge -> Walk 30-50 steps.",
                     category = RemedyCategory.MOVEMENT
                 )
             )
@@ -504,9 +560,9 @@ object PersonalityAnalyzer {
         if (topMood == JournalMood.PROCRASTINATING || focusMinutes == 0) {
             add(
                 HabitRemedy(
-                    title = "Run a 10-Minute Low-Stakes Focus Block First",
-                    reason = "Task-avoidance triggers craving spikes right before starting uncomfortable work.",
-                    actionStep = "Open Focus tab -> pick 10m Timer + Brown Noise -> start before touching any feed.",
+                    title = "Start with a 10-Minute Focus Timer",
+                    reason = "Starting a tiny focus timer removes the friction of staring at a large task.",
+                    actionStep = "Open Focus tab, select a 10-minute preset, and keep the distracting apps locked.",
                     category = RemedyCategory.FRICTION
                 )
             )
@@ -515,10 +571,10 @@ object PersonalityAnalyzer {
         if (topMood == JournalMood.STRESSED || topMood == JournalMood.LONELY) {
             add(
                 HabitRemedy(
-                    title = "Replace Screen Numbing with 2-Minute Physiological Reset",
-                    reason = "Social feeds temporarily spike cortisol/comparison after stress, leaving you more drained.",
-                    actionStep = "Tap Panic Rescue in Streaks for a 3-cycle 4-4-4 breath + drink cold water before unlocking.",
-                    category = RemedyCategory.MINDFULNESS
+                    title = "Take a Real Off-Screen Break",
+                    reason = "Fast feeds rarely give the rest you wanted when feeling tired or stressed.",
+                    actionStep = "Drink a glass of water, stretch for 2 minutes, or step outside without carrying your phone.",
+                    category = RemedyCategory.OFFLINE
                 )
             )
         }
@@ -526,9 +582,9 @@ object PersonalityAnalyzer {
         if (peakWindow.contains("Late Night")) {
             add(
                 HabitRemedy(
-                    title = "Protect Sleep with Bedtime Guardian",
-                    reason = "Your unlock attempts cluster in Late Night hours when tiredness eliminates restraint.",
-                    actionStep = "Enable Bedtime Guardian (22:30 - 06:30) in Settings and put the phone across the room.",
+                    title = "Protect Sleep Hours with Bedtime Guardian",
+                    reason = "Recent unlock attempts clustered late at night when fatigue makes healthy limits harder to hold.",
+                    actionStep = "Enable Bedtime Guardian (22:30 - 06:30) in Settings and charge the phone away from the bed.",
                     category = RemedyCategory.SCHEDULE
                 )
             )
@@ -537,9 +593,9 @@ object PersonalityAnalyzer {
         if (todayScreenMins > 210 && size < 4) {
             add(
                 HabitRemedy(
-                    title = "Set a Hard Daily Time Budget (Instead of Only Hold Walls)",
-                    reason = "Individual unlock challenges still add up to long cumulative sessions (${todayScreenMins}m today).",
-                    actionStep = "Switch repeat offenders in Shields -> Block Mode -> Daily Time Budget (30-45m/day) paired with Multiplication Math.",
+                    title = "Pair App Shields with a Daily Time Budget",
+                    reason = "Repeated brief unlocks can still add up across a day (${todayScreenMins}m today).",
+                    actionStep = "Set a Daily Time Budget (30-45m) paired with a Math challenge on repeat apps in Shields.",
                     category = RemedyCategory.FRICTION
                 )
             )
@@ -548,9 +604,9 @@ object PersonalityAnalyzer {
         if (isEmpty()) {
             add(
                 HabitRemedy(
-                    title = "Keep Phone Out of Arm's Reach During First Hour Awake",
-                    reason = "Morning dopamine cues set the baseline craving level for the entire rest of the day.",
-                    actionStep = "Schedule strict morning focus hours (06:30 - 09:30) in your top distraction rules.",
+                    title = "Keep Morning Hours Screen-Light",
+                    reason = "Starting the day off-screen leaves more focus for work, study, and physical energy.",
+                    actionStep = "Try an automated Morning Focus schedule (06:30 - 09:00) on your top distraction rules.",
                     category = RemedyCategory.SCHEDULE
                 )
             )

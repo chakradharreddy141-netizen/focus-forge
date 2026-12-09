@@ -1,7 +1,9 @@
 package com.focusforge.data.backup
 
+import androidx.room.withTransaction
 import com.focusforge.data.db.BlockRuleDao
 import com.focusforge.data.db.BlockedSiteDao
+import com.focusforge.data.db.FocusForgeDatabase
 import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.db.StreakDao
 import com.focusforge.data.prefs.FocusForgePreferences
@@ -18,10 +20,11 @@ import javax.inject.Singleton
 
 /**
  * Pure JSON config export/import using Android's built-in org.json APIs.
- * Lets users back up or share their rules, blocked sites, streaks, and settings without external libs.
+ * Exports rules, blocked sites, streaks, focus plans, and app settings (excludes private journal/usage logs).
  */
 @Singleton
 class ConfigBackupManager @Inject constructor(
+    private val database: FocusForgeDatabase,
     private val blockRuleDao: BlockRuleDao,
     private val blockedSiteDao: BlockedSiteDao,
     private val streakDao: StreakDao,
@@ -33,7 +36,7 @@ class ConfigBackupManager @Inject constructor(
         val rules = blockRuleDao.getAllRulesOnce()
         val sites = blockedSiteDao.getAllSitesOnce()
         val streaks = streakDao.getAllStreaksOnce()
-        val plans = focusPlanDao.getEnabledPlansOnce()
+        val plans = focusPlanDao.getAllPlansOnce()
         val prefs = preferences.getSnapshot()
 
         return serializeToJson(rules, sites, streaks, prefs, plans)
@@ -42,86 +45,157 @@ class ConfigBackupManager @Inject constructor(
     suspend fun importFromJson(jsonString: String): ImportSummary {
         val root = JSONObject(jsonString)
 
+        val parsedPlans = buildList {
+            val plansArr = root.optJSONArray("focus_plans") ?: JSONArray()
+            for (i in 0 until plansArr.length()) {
+                val obj = plansArr.getJSONObject(i)
+                val title = obj.optString("title", "Focus Session").trim()
+                if (title.isEmpty()) continue
+                val daysArr = obj.optJSONArray("days_of_week") ?: JSONArray()
+                val days = buildSet {
+                    for (j in 0 until daysArr.length()) {
+                        runCatching { DayOfWeek.valueOf(daysArr.getString(j)) }.getOrNull()?.let(::add)
+                    }
+                }
+                val pkgsArr = obj.optJSONArray("blocked_packages") ?: JSONArray()
+                val pkgs = buildList {
+                    for (j in 0 until pkgsArr.length()) {
+                        pkgsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+                add(
+                    FocusPlan(
+                        title = title,
+                        emoji = obj.optString("emoji", "🧘"),
+                        isPomodoro = obj.optBoolean("is_pomodoro", false),
+                        durationMinutes = obj.optInt("duration_minutes", 30).coerceIn(1, 240),
+                        startTime = if (obj.has("start_time")) runCatching { LocalTime.parse(obj.getString("start_time")) }.getOrNull() else null,
+                        endTime = if (obj.has("end_time")) runCatching { LocalTime.parse(obj.getString("end_time")) }.getOrNull() else null,
+                        daysOfWeek = days,
+                        blockMode = runCatching { FocusBlockMode.valueOf(obj.optString("block_mode", "FOCUS")) }
+                            .getOrDefault(FocusBlockMode.FOCUS),
+                        blockedPackages = pkgs,
+                        ambientSound = obj.optString("ambient_sound", "NONE"),
+                        isEnabled = obj.optBoolean("is_enabled", true)
+                    )
+                )
+            }
+        }
+
+        val parsedRules = buildList {
+            val rulesArr = root.optJSONArray("block_rules") ?: JSONArray()
+            for (i in 0 until rulesArr.length()) {
+                val obj = rulesArr.getJSONObject(i)
+                val rule = parseRule(obj)
+                if (rule.packageName.isNotBlank()) add(rule)
+            }
+        }
+
+        val parsedSites = buildList {
+            val sitesArr = root.optJSONArray("blocked_sites") ?: JSONArray()
+            for (i in 0 until sitesArr.length()) {
+                val obj = sitesArr.getJSONObject(i)
+                val pattern = obj.getString("pattern").trim()
+                if (pattern.isEmpty()) continue
+                val daysArr = obj.optJSONArray("days_of_week")
+                val days = if (daysArr == null) {
+                    DayOfWeek.entries.toSet()
+                } else {
+                    buildSet {
+                        for (j in 0 until daysArr.length()) {
+                            runCatching { DayOfWeek.valueOf(daysArr.getString(j)) }.getOrNull()?.let(::add)
+                        }
+                    }
+                }
+                add(
+                    BlockedSite(
+                        pattern = pattern,
+                        category = runCatching { SiteCategory.valueOf(obj.optString("category", "CUSTOM")) }
+                            .getOrDefault(SiteCategory.CUSTOM),
+                        unlockChallenge = runCatching { UnlockChallenge.valueOf(obj.optString("unlock_challenge", "HOLD")) }
+                            .getOrDefault(UnlockChallenge.HOLD),
+                        holdDurationSec = obj.optInt("hold_duration_sec", 7).coerceIn(3, 120),
+                        targetSteps = obj.optInt("target_steps", 15).coerceIn(5, 200),
+                        mathOperation = runCatching { MathOperation.valueOf(obj.optString("math_operation", "ADDITION")) }
+                            .getOrDefault(MathOperation.ADDITION),
+                        mathDifficulty = runCatching { ChallengeDifficulty.valueOf(obj.optString("math_difficulty", "MEDIUM")) }
+                            .getOrDefault(ChallengeDifficulty.MEDIUM),
+                        customSentence = obj.optString("custom_sentence", ""),
+                        scheduleStart = if (obj.has("schedule_start")) runCatching { LocalTime.parse(obj.getString("schedule_start")) }.getOrNull() else null,
+                        scheduleEnd = if (obj.has("schedule_end")) runCatching { LocalTime.parse(obj.getString("schedule_end")) }.getOrNull() else null,
+                        daysOfWeek = days.ifEmpty { DayOfWeek.entries.toSet() },
+                        isStrictMode = obj.optBoolean("is_strict_mode", false),
+                        isEnabled = obj.optBoolean("is_enabled", true)
+                    )
+                )
+            }
+        }
+
+        val parsedStreaks = buildList {
+            val streaksArr = root.optJSONArray("streaks") ?: JSONArray()
+            for (i in 0 until streaksArr.length()) {
+                val obj = streaksArr.getJSONObject(i)
+                val name = obj.getString("name").trim()
+                if (name.isEmpty()) continue
+                add(
+                    Streak(
+                        name = name,
+                        emoji = obj.optString("emoji", "🔥"),
+                        startDate = runCatching { LocalDate.parse(obj.getString("start_date")) }
+                            .getOrDefault(LocalDate.now()),
+                        currentCount = obj.optInt("current_count", 0).coerceAtLeast(0),
+                        bestCount = obj.optInt("best_count", 0).coerceAtLeast(0),
+                        lastCheckIn = runCatching { LocalDate.parse(obj.getString("last_check_in")) }
+                            .getOrDefault(LocalDate.now().minusDays(1)),
+                        isActive = obj.optBoolean("is_active", true),
+                        showOnWallpaper = obj.optBoolean("show_on_wallpaper", false)
+                    )
+                )
+            }
+        }
+
+        val settingsObj = root.optJSONObject("settings")
+
         var importedRules = 0
         var importedSites = 0
         var importedStreaks = 0
+        var importedPlans = 0
 
-        val plansArr = root.optJSONArray("focus_plans") ?: JSONArray()
-        for (i in 0 until plansArr.length()) {
-            val obj = plansArr.getJSONObject(i)
-            val daysArr = obj.optJSONArray("days_of_week") ?: JSONArray()
-            val days = buildSet {
-                for (j in 0 until daysArr.length()) {
-                    runCatching { DayOfWeek.valueOf(daysArr.getString(j)) }.getOrNull()?.let(::add)
-                }
+        database.withTransaction {
+            val existingPlans = focusPlanDao.getAllPlansOnce().associateBy { it.title.lowercase() }
+            for (plan in parsedPlans) {
+                val existing = existingPlans[plan.title.lowercase()]
+                focusPlanDao.insertPlan(if (existing != null) plan.copy(id = existing.id) else plan)
+                importedPlans++
             }
-            val pkgsArr = obj.optJSONArray("blocked_packages") ?: JSONArray()
-            val pkgs = buildList {
-                for (j in 0 until pkgsArr.length()) {
-                    pkgsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+
+            val existingRules = blockRuleDao.getAllRulesOnce()
+            for (rule in parsedRules) {
+                val match = existingRules.firstOrNull {
+                    it.packageName == rule.packageName &&
+                        it.blockType == rule.blockType &&
+                        it.featureTargets.toSet() == rule.featureTargets.toSet()
                 }
+                blockRuleDao.insertRule(if (match != null) rule.copy(id = match.id) else rule)
+                importedRules++
             }
-            focusPlanDao.insertPlan(
-                FocusPlan(
-                    title = obj.optString("title", "Focus Session"),
-                    emoji = obj.optString("emoji", "🧘"),
-                    isPomodoro = obj.optBoolean("is_pomodoro", false),
-                    durationMinutes = obj.optInt("duration_minutes", 30),
-                    startTime = if (obj.has("start_time")) runCatching { LocalTime.parse(obj.getString("start_time")) }.getOrNull() else null,
-                    endTime = if (obj.has("end_time")) runCatching { LocalTime.parse(obj.getString("end_time")) }.getOrNull() else null,
-                    daysOfWeek = days,
-                    blockMode = runCatching { FocusBlockMode.valueOf(obj.optString("block_mode", "FOCUS")) }
-                        .getOrDefault(FocusBlockMode.FOCUS),
-                    blockedPackages = pkgs,
-                    ambientSound = obj.optString("ambient_sound", "NONE"),
-                    isEnabled = obj.optBoolean("is_enabled", true)
-                )
-            )
+
+            val existingSites = blockedSiteDao.getAllSitesOnce().associateBy { it.pattern.lowercase() }
+            for (site in parsedSites) {
+                val existing = existingSites[site.pattern.lowercase()]
+                blockedSiteDao.insertSite(if (existing != null) site.copy(id = existing.id) else site)
+                importedSites++
+            }
+
+            val existingStreaks = streakDao.getAllStreaksOnce().associateBy { it.name.lowercase() }
+            for (streak in parsedStreaks) {
+                val existing = existingStreaks[streak.name.lowercase()]
+                streakDao.insertStreak(if (existing != null) streak.copy(id = existing.id) else streak)
+                importedStreaks++
+            }
         }
 
-        val rulesArr = root.optJSONArray("block_rules") ?: JSONArray()
-        for (i in 0 until rulesArr.length()) {
-            val obj = rulesArr.getJSONObject(i)
-            val rule = parseRule(obj)
-            blockRuleDao.insertRule(rule)
-            importedRules++
-        }
-
-        val sitesArr = root.optJSONArray("blocked_sites") ?: JSONArray()
-        for (i in 0 until sitesArr.length()) {
-            val obj = sitesArr.getJSONObject(i)
-            blockedSiteDao.insertSite(
-                BlockedSite(
-                    pattern = obj.getString("pattern"),
-                    category = runCatching { SiteCategory.valueOf(obj.optString("category", "CUSTOM")) }
-                        .getOrDefault(SiteCategory.CUSTOM),
-                    isEnabled = obj.optBoolean("is_enabled", true)
-                )
-            )
-            importedSites++
-        }
-
-        val streaksArr = root.optJSONArray("streaks") ?: JSONArray()
-        for (i in 0 until streaksArr.length()) {
-            val obj = streaksArr.getJSONObject(i)
-            streakDao.insertStreak(
-                Streak(
-                    name = obj.getString("name"),
-                    emoji = obj.optString("emoji", "🔥"),
-                    startDate = runCatching { LocalDate.parse(obj.getString("start_date")) }
-                        .getOrDefault(LocalDate.now()),
-                    currentCount = obj.optInt("current_count", 0),
-                    bestCount = obj.optInt("best_count", 0),
-                    lastCheckIn = runCatching { LocalDate.parse(obj.getString("last_check_in")) }
-                        .getOrDefault(LocalDate.now().minusDays(1)),
-                    isActive = obj.optBoolean("is_active", true),
-                    showOnWallpaper = obj.optBoolean("show_on_wallpaper", false)
-                )
-            )
-            importedStreaks++
-        }
-
-        root.optJSONObject("settings")?.let { s ->
+        settingsObj?.let { s ->
             preferences.setAmoledDarkMode(s.optBoolean("amoled_dark", true))
             preferences.setDynamicColors(s.optBoolean("dynamic_colors", false))
             preferences.setUnlockGraceMinutes(s.optInt("unlock_grace_minutes", 5))
@@ -146,13 +220,19 @@ class ConfigBackupManager @Inject constructor(
                 .getOrNull()?.let { preferences.setWallpaperTemplate(it) }
         }
 
-        return ImportSummary(importedRules, importedSites, importedStreaks)
+        return ImportSummary(
+            rulesCount = importedRules,
+            sitesCount = importedSites,
+            streaksCount = importedStreaks,
+            plansCount = importedPlans
+        )
     }
 
     data class ImportSummary(
         val rulesCount: Int,
         val sitesCount: Int,
-        val streaksCount: Int
+        val streaksCount: Int,
+        val plansCount: Int = 0
     )
 
     companion object {
@@ -195,6 +275,16 @@ class ConfigBackupManager @Inject constructor(
                 sitesArr.put(JSONObject().apply {
                     put("pattern", s.pattern)
                     put("category", s.category.name)
+                    put("unlock_challenge", s.unlockChallenge.name)
+                    put("hold_duration_sec", s.holdDurationSec)
+                    put("target_steps", s.targetSteps)
+                    put("math_operation", s.mathOperation.name)
+                    put("math_difficulty", s.mathDifficulty.name)
+                    put("custom_sentence", s.customSentence)
+                    if (s.scheduleStart != null) put("schedule_start", s.scheduleStart.toString())
+                    if (s.scheduleEnd != null) put("schedule_end", s.scheduleEnd.toString())
+                    put("days_of_week", JSONArray(s.daysOfWeek.map { it.name }))
+                    put("is_strict_mode", s.isStrictMode)
                     put("is_enabled", s.isEnabled)
                 })
             }

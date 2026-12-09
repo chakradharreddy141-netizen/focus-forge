@@ -114,6 +114,18 @@ data class BlockedSite(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val pattern: String,
     val category: SiteCategory = SiteCategory.CUSTOM,
+    val unlockChallenge: UnlockChallenge = UnlockChallenge.HOLD,
+    val holdDurationSec: Int = 7,
+    val targetSteps: Int = 15,
+    val mathOperation: MathOperation = MathOperation.ADDITION,
+    val mathDifficulty: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
+    val customSentence: String = "",
+    val scheduleStart: LocalTime? = null,
+    val scheduleEnd: LocalTime? = null,
+    val daysOfWeek: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
+    val isStrictMode: Boolean = false,
+    val isNuclearMode: Boolean = false,
+    val nuclearExpiresAt: Instant? = null,
     val isEnabled: Boolean = true,
     val createdAt: Instant = Instant.now()
 )
@@ -214,4 +226,20 @@ data class FocusPlan(
     val blockedPackages: List<String> = emptyList(),
     val ambientSound: String = "NONE",
     val isEnabled: Boolean = true
+)
+
+@Entity(tableName = "daily_progress_logs")
+data class DailyProgressLog(
+    @PrimaryKey val date: LocalDate,
+    val baseXp: Int = 0,
+    val questXp: Int = 0,
+    val totalXpEarnedToday: Int = 0,
+    val completedQuestIds: List<String> = emptyList(),
+    val offlineQuestNote: String = "",
+    val rankTitleAtEnd: String = "Bronze 1",
+    val screenMinutes: Int = 0,
+    val steps: Int = 0,
+    val resistedCount: Int = 0,
+    val unlockedCount: Int = 0,
+    val focusMinutes: Int = 0
 )

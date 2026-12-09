@@ -187,6 +187,9 @@ interface FocusPlanDao {
     @Query("SELECT * FROM focus_plans ORDER BY id DESC")
     fun getAllPlans(): Flow<List<FocusPlan>>
 
+    @Query("SELECT * FROM focus_plans ORDER BY id DESC")
+    suspend fun getAllPlansOnce(): List<FocusPlan>
+
     @Query("SELECT * FROM focus_plans WHERE isEnabled = 1 ORDER BY id DESC")
     suspend fun getEnabledPlansOnce(): List<FocusPlan>
 
@@ -198,4 +201,19 @@ interface FocusPlanDao {
 
     @Delete
     suspend fun deletePlan(plan: FocusPlan)
+}
+
+@Dao
+interface DailyProgressLogDao {
+    @Query("SELECT * FROM daily_progress_logs ORDER BY date DESC")
+    fun getAllLogs(): Flow<List<DailyProgressLog>>
+
+    @Query("SELECT * FROM daily_progress_logs ORDER BY date ASC")
+    suspend fun getAllLogsAscOnce(): List<DailyProgressLog>
+
+    @Query("SELECT * FROM daily_progress_logs WHERE date = :date LIMIT 1")
+    suspend fun getForDate(date: LocalDate): DailyProgressLog?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(log: DailyProgressLog)
 }

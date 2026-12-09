@@ -82,6 +82,23 @@ class StreakManager @Inject constructor(
         streakDao.deleteStreak(streak)
     }
 
+    data class ConsistencySummary(
+        val rolling30DayCount: Int,
+        val totalCheckInDays: Int
+    )
+
+    suspend fun getConsistencySummary(streakId: Long): ConsistencySummary {
+        val checkIns = streakCheckInDao.getCheckInsForStreakOnce(streakId)
+        val today = LocalDate.now()
+        val windowStart = today.minusDays(29)
+        val distinctDates = checkIns.map { it.date }.toSet()
+        val rolling30 = distinctDates.count { !it.isBefore(windowStart) && !it.isAfter(today) }
+        return ConsistencySummary(
+            rolling30DayCount = rolling30,
+            totalCheckInDays = distinctDates.size
+        )
+    }
+
     suspend fun getHeatmapData(streak: Streak): Map<LocalDate, Boolean> {
         val checkIns = streakCheckInDao.getCheckInsForStreakOnce(streak.id)
             .map { it.date }

@@ -1,0 +1,176 @@
+package com.focusforge.ui.blocks
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.focusforge.domain.model.ChallengeDifficulty
+import com.focusforge.domain.model.MathOperation
+import com.focusforge.domain.model.UnlockChallenge
+
+internal val PlatformPackages = setOf(
+    "com.instagram.android",
+    "com.google.android.youtube",
+    "com.snapchat.android",
+    "com.facebook.katana",
+    "com.twitter.android",
+    "com.reddit.frontpage"
+)
+
+@Composable
+internal fun PlatformCustomWallLink(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.End
+    ) {
+        TextButton(onClick = onClick) {
+            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Custom Challenge / Time Budget")
+        }
+    }
+}
+
+@Composable
+internal fun PlatformShieldCard(
+    title: String,
+    badgeText: String,
+    badgeColor: Color,
+    activeCount: Int,
+    initiallyExpanded: Boolean,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+
+    Card {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(badgeColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = badgeText, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (activeCount == 0) "Tap to choose features to block"
+                        else "$activeCount shield${if (activeCount > 1) "s" else ""} active",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (activeCount > 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FeatureToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    isDanger: Boolean = false,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                isDanger && checked -> MaterialTheme.colorScheme.error
+                checked -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f)
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
+}
+
+internal fun describeChallenge(
+    challenge: UnlockChallenge,
+    holdSec: Int,
+    targetSteps: Int,
+    mathOp: MathOperation,
+    mathDiff: ChallengeDifficulty
+): String = when (challenge) {
+    UnlockChallenge.HOLD -> "Hold ${holdSec}s"
+    UnlockChallenge.STEPS -> "Walk $targetSteps steps"
+    UnlockChallenge.TYPE_SENTENCE -> "Type prompt"
+    UnlockChallenge.NONE -> "No unlock"
+    UnlockChallenge.MATH -> {
+        val op = when (mathOp) {
+            MathOperation.ADDITION -> "+"
+            MathOperation.SUBTRACTION -> "-"
+            MathOperation.MULTIPLICATION -> "x"
+            MathOperation.MIXED -> "Mixed"
+        }
+        val diff = mathDiff.name.lowercase().replaceFirstChar { it.uppercase() }
+        "Math ($op · $diff)"
+    }
+}

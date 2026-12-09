@@ -87,11 +87,111 @@ class PersonalityAndChallengeTest {
         assertEquals(3, report.unblockOrClearCountToday)
         assertEquals(2, report.blockAdditionsToday)
         assertEquals("YouTube", report.topChurnedApp)
-        assertEquals("Rule Negotiator", report.archetypeTitle)
+        assertEquals("High Rule Turnover", report.archetypeTitle)
         assertTrue(report.peakTemptationWindow.contains("Late Night"))
         assertTrue(report.remedies.any { it.category == RemedyCategory.LOCK })
         assertTrue(report.remedies.any { it.category == RemedyCategory.SCHEDULE })
         assertTrue(report.topReasonThemes.isNotEmpty())
+    }
+
+    @Test
+    fun `usage stats calculator merges consecutive resumes and closes intervals on screen lock`() {
+        val events = listOf(
+            com.focusforge.data.usage.UsageStatsCalculator.RawUsageEvent(
+                packageName = "com.example.video",
+                className = "PlayerActivity",
+                eventType = com.focusforge.data.usage.UsageStatsCalculator.EVENT_ACTIVITY_RESUMED,
+                timestampMs = 0L
+            ),
+            // Consecutive RESUMED inside same activity must preserve the earlier 2m span
+            com.focusforge.data.usage.UsageStatsCalculator.RawUsageEvent(
+                packageName = "com.example.video",
+                className = "PlayerActivity",
+                eventType = com.focusforge.data.usage.UsageStatsCalculator.EVENT_ACTIVITY_RESUMED,
+                timestampMs = 120_000L
+            ),
+            com.focusforge.data.usage.UsageStatsCalculator.RawUsageEvent(
+                packageName = "com.example.video",
+                className = "PlayerActivity",
+                eventType = com.focusforge.data.usage.UsageStatsCalculator.EVENT_ACTIVITY_PAUSED,
+                timestampMs = 240_000L
+            ),
+            // Second session ended abruptly by screen lock 3m later
+            com.focusforge.data.usage.UsageStatsCalculator.RawUsageEvent(
+                packageName = "com.example.video",
+                className = "MainActivity",
+                eventType = com.focusforge.data.usage.UsageStatsCalculator.EVENT_ACTIVITY_RESUMED,
+                timestampMs = 300_000L
+            ),
+            com.focusforge.data.usage.UsageStatsCalculator.RawUsageEvent(
+                packageName = "android",
+                className = null,
+                eventType = com.focusforge.data.usage.UsageStatsCalculator.EVENT_SCREEN_NON_INTERACTIVE,
+                timestampMs = 480_000L
+            )
+        )
+
+        val result = com.focusforge.data.usage.UsageStatsCalculator.calculate(
+            events = events,
+            windowEndMs = 600_000L,
+            attributeOpenToWindowEnd = true,
+            excludedPackage = "com.focusforge"
+        )
+        val usage = result["com.example.video"]!!
+        assertEquals(420_000L, usage.durationMs)
+        assertEquals(7, usage.totalMinutes)
+        assertEquals(2, usage.openCount)
+    }
+
+    @Test
+    fun `rank system progresses across 18 tiers with steeper upper spans quests and persistent day history`() {
+        val ranks = com.focusforge.domain.analytics.RankSystem.RANKS
+        assertEquals(18, ranks.size)
+        assertEquals("Bronze 1", ranks.first().title)
+        assertEquals("Spartan 3", ranks.last().title)
+
+        val bronzeSpan = ranks[1].minTotalXp - ranks[0].minTotalXp
+        val goldSpan = ranks[7].minTotalXp - ranks[6].minTotalXp
+        val spartanSpan = ranks[17].minTotalXp - ranks[16].minTotalXp
+        assertTrue(bronzeSpan < goldSpan)
+        assertTrue(goldSpan < spartanSpan)
+
+        val breakdown = com.focusforge.domain.analytics.RankSystem.calculateDailyXp(
+            steps = 7500,
+            screenMinutes = 120,
+            resistedCount = 4,
+            unlockedCount = 0,
+            clearedRulesCount = 0,
+            activeRulesCount = 3,
+            focusMinutes = 60,
+            offlineQuestNote = "Read 25 pages before sleep"
+        )
+        assertTrue(breakdown.questXp >= 200)
+        assertTrue(breakdown.totalXp > breakdown.baseXp)
+
+        val today = LocalDate.of(2026, 12, 9)
+        val priorDays = listOf(
+            DailyProgressLog(date = today.minusDays(2), totalXpEarnedToday = 260, rankTitleAtEnd = "Bronze 2"),
+            DailyProgressLog(date = today.minusDays(1), totalXpEarnedToday = 280, rankTitleAtEnd = "Silver 1")
+        )
+        val report = PersonalityAnalyzer.analyze(
+            today = today,
+            nowTime = LocalTime.of(21, 0),
+            usageLogs = listOf(UsageLog(packageName = "com.instagram.android", appName = "Instagram", date = today, totalMinutes = 40)),
+            journalEntries = emptyList(),
+            behaviorEvents = listOf(
+                BehaviorEvent(eventType = BehaviorEventType.URGE_RESISTED, packageName = "com.instagram.android", appName = "Instagram")
+            ),
+            stepLogs = listOf(DailyStepLog(date = today, totalSteps = 6500)),
+            focusSessions = listOf(FocusSession(durationMinutes = 45, completedMinutes = 45, status = SessionStatus.COMPLETED)),
+            streaks = emptyList(),
+            activeRulesCount = 2,
+            offlineQuestNote = "Evening outdoor run",
+            historicalLogs = priorDays
+        )
+        assertEquals(3, report.dayHistory.size)
+        assertTrue(report.rankProgress.totalXp > 540)
+        assertTrue(report.rankProgress.currentRank.level >= 4)
     }
 
     @Test

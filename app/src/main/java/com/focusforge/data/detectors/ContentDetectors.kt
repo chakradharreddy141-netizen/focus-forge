@@ -285,6 +285,46 @@ object ContentDetectors {
         "eporner", "hqporner", "porn", "nsfw"
     )
 
+    data class SiteMatch(
+        val matchedPattern: String,
+        val site: BlockedSite? = null,
+        val isAdultShieldMatch: Boolean = false
+    )
+
+    /**
+     * Checks if a browser URL/search string matches an active BlockedSite rule
+     * or the offline adult shield list, returning the matched rule/keyword metadata.
+     */
+    fun matchSiteRule(
+        rawUrl: String,
+        customSites: List<BlockedSite>,
+        adultShieldEnabled: Boolean
+    ): SiteMatch? {
+        val normalized = rawUrl.trim().lowercase()
+        if (normalized.isBlank()) return null
+
+        val orderedSites = customSites
+            .filter { it.isEnabled }
+            .sortedByDescending { it.pattern.trim().length }
+
+        for (site in orderedSites) {
+            val pat = site.pattern.trim().lowercase()
+            if (pat.isNotBlank() && normalized.contains(pat)) {
+                return SiteMatch(matchedPattern = site.pattern, site = site)
+            }
+        }
+
+        if (adultShieldEnabled) {
+            for (keyword in adultShieldKeywords) {
+                if (normalized.contains(keyword)) {
+                    return SiteMatch(matchedPattern = keyword, site = null, isAdultShieldMatch = true)
+                }
+            }
+        }
+
+        return null
+    }
+
     /**
      * Checks if a browser URL/search string matches a user-configured BlockedSite
      * or the offline adult shield list. Returns the matched pattern, or null if allowed.
@@ -293,28 +333,7 @@ object ContentDetectors {
         rawUrl: String,
         customSites: List<BlockedSite>,
         adultShieldEnabled: Boolean
-    ): String? {
-        val normalized = rawUrl.trim().lowercase()
-        if (normalized.isBlank()) return null
-
-        for (site in customSites) {
-            if (!site.isEnabled) continue
-            val pat = site.pattern.trim().lowercase()
-            if (pat.isNotBlank() && normalized.contains(pat)) {
-                return site.pattern
-            }
-        }
-
-        if (adultShieldEnabled) {
-            for (keyword in adultShieldKeywords) {
-                if (normalized.contains(keyword)) {
-                    return keyword
-                }
-            }
-        }
-
-        return null
-    }
+    ): String? = matchSiteRule(rawUrl, customSites, adultShieldEnabled)?.matchedPattern
 
     /**
      * Evaluates whether YouTube visible window text matches any Study Mode whitelist keyword.

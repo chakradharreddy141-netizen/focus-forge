@@ -14,7 +14,7 @@ import android.widget.Toast
 class FocusForgeDeviceAdmin : DeviceAdminReceiver() {
 
     override fun onEnabled(context: Context, intent: Intent) {
-        Log.d("FocusForgeAdmin", "Device admin enabled — uninstall protection active")
+        Log.d("FocusForgeAdmin", "Device admin enabled - uninstall protection active")
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
@@ -22,6 +22,6 @@ class FocusForgeDeviceAdmin : DeviceAdminReceiver() {
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
-        Log.d("FocusForgeAdmin", "Device admin disabled — uninstall protection removed")
+        Log.d("FocusForgeAdmin", "Device admin disabled - uninstall protection removed")
     }
 }

@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import com.focusforge.MainActivity
 import com.focusforge.R
 import com.focusforge.data.db.FocusSessionDao
+import com.focusforge.data.prefs.FocusForgePreferences
 import com.focusforge.domain.engine.UnlockSessionManager
 import com.focusforge.domain.model.FocusBlockMode
 import com.focusforge.domain.model.FocusType
@@ -31,8 +32,8 @@ import javax.inject.Inject
 
 /**
  * Foreground service for Focus / Pomodoro / Stopwatch sessions.
- * Updates Room session completion, revokes active app unlock passes when starting,
- * and handles both countdown and count-up Stopwatch modes cleanly.
+ * Persists running deadline and active plan scope in DataStore so enforcement
+ * survives OS process kills and restores seamlessly on restart.
  */
 @AndroidEntryPoint
 class FocusTimerService : Service() {
@@ -40,9 +41,11 @@ class FocusTimerService : Service() {
     @Inject lateinit var focusSessionDao: FocusSessionDao
     @Inject lateinit var unlockSessionManager: UnlockSessionManager
     @Inject lateinit var ambientSoundEngine: AmbientSoundEngine
+    @Inject lateinit var preferences: FocusForgePreferences
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var tickJob: Job? = null
+    private var targetEndEpochMs: Long = 0L
 
     companion object {
         const val CHANNEL_ID = "focusforge_timer"
@@ -52,6 +55,7 @@ class FocusTimerService : Service() {
         const val ACTION_PAUSE = "com.focusforge.TIMER_PAUSE"
         const val ACTION_RESUME = "com.focusforge.TIMER_RESUME"
         const val ACTION_STOP = "com.focusforge.TIMER_STOP"
+        const val ACTION_RESTORE = "com.focusforge.TIMER_RESTORE"
         const val EXTRA_DURATION_MS = "duration_ms"
         const val EXTRA_FOCUS_TYPE = "focus_type"
         const val EXTRA_PLAN_TITLE = "plan_title"
@@ -72,6 +76,7 @@ class FocusTimerService : Service() {
         var activePlanPackages: Set<String> = emptySet()
             private set
 
+        @Volatile
         var isRunning = false
             private set
     }
@@ -97,12 +102,15 @@ class FocusTimerService : Service() {
                 val packages = intent.getStringArrayListExtra(EXTRA_BLOCKED_PACKAGES)?.toSet() ?: emptySet()
                 val sound = intent.getStringExtra(EXTRA_AMBIENT_SOUND)
                     ?.let { runCatching { AmbientSound.valueOf(it) }.getOrNull() }
-
                 startTimer(durationMs, type, title, mode, packages, sound)
             }
             ACTION_PAUSE -> pauseTimer()
             ACTION_RESUME -> resumeTimer()
             ACTION_STOP -> stopTimer(abandoned = activeFocusType.value != FocusType.STOPWATCH)
+            ACTION_RESTORE, null -> {
+                startForeground(NOTIFICATION_ID, buildNotification("Restoring focus timer..."))
+                restoreFromPrefsIfNeeded()
+            }
         }
         return START_STICKY
     }
@@ -128,10 +136,66 @@ class FocusTimerService : Service() {
         totalMs.value = if (type == FocusType.STOPWATCH) 0L else durationMs
         remainingMs.value = if (type == FocusType.STOPWATCH) 0L else durationMs
         elapsedMs.value = 0L
+        targetEndEpochMs = if (type == FocusType.STOPWATCH) 0L else System.currentTimeMillis() + durationMs
         timerState.value = TimerState.RUNNING
 
+        persistState(
+            endEpochMs = targetEndEpochMs,
+            pausedRemainingMs = 0L
+        )
         startForeground(NOTIFICATION_ID, buildNotification(title?.let { "$it active" } ?: "Session started"))
         runTicker()
+    }
+
+    private fun restoreFromPrefsIfNeeded() {
+        serviceScope.launch {
+            val snap = preferences.getSnapshot()
+            val now = System.currentTimeMillis()
+            val type = runCatching { FocusType.valueOf(snap.activeTimerType) }.getOrDefault(FocusType.POMODORO)
+            val mode = runCatching { FocusBlockMode.valueOf(snap.activeTimerMode) }.getOrDefault(FocusBlockMode.STRICT)
+            val pkgs = snap.activeTimerPackages
+            val title = snap.activeTimerTitle.takeIf { it.isNotBlank() }
+
+            if (snap.activeTimerPausedRemainingMs > 0L) {
+                activeFocusType.value = type
+                activePlanMode.value = mode
+                activePlanTitle.value = title
+                activePlanPackages = pkgs
+                activePlanPackagesFlow.value = pkgs
+                totalMs.value = snap.activeTimerTotalMs
+                remainingMs.value = snap.activeTimerPausedRemainingMs
+                elapsedMs.value = (snap.activeTimerTotalMs - snap.activeTimerPausedRemainingMs).coerceAtLeast(0L)
+                isRunning = false
+                timerState.value = TimerState.PAUSED
+                startForeground(NOTIFICATION_ID, buildNotification("Paused"))
+                return@launch
+            }
+
+            if (snap.activeTimerEndEpochMs > now) {
+                val rem = snap.activeTimerEndEpochMs - now
+                activeFocusType.value = type
+                activePlanMode.value = mode
+                activePlanTitle.value = title
+                activePlanPackages = pkgs
+                activePlanPackagesFlow.value = pkgs
+                totalMs.value = snap.activeTimerTotalMs
+                remainingMs.value = rem
+                elapsedMs.value = (snap.activeTimerTotalMs - rem).coerceAtLeast(0L)
+                targetEndEpochMs = snap.activeTimerEndEpochMs
+                isRunning = true
+                timerState.value = TimerState.RUNNING
+                startForeground(NOTIFICATION_ID, buildNotification(title?.let { "$it active" } ?: "Session restored"))
+                runTicker()
+                return@launch
+            }
+
+            if (snap.activeTimerEndEpochMs in 1L..now) {
+                completeTimer()
+            } else if (timerState.value == TimerState.IDLE) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
     }
 
     private fun runTicker() {
@@ -143,9 +207,14 @@ class FocusTimerService : Service() {
                     elapsedMs.value += 1000L
                     updateNotification("Stopwatch: ${formatTime(elapsedMs.value)}")
                 } else {
-                    val next = (remainingMs.value - 1000L).coerceAtLeast(0L)
+                    val now = System.currentTimeMillis()
+                    val next = if (targetEndEpochMs > 0L) {
+                        (targetEndEpochMs - now).coerceAtLeast(0L)
+                    } else {
+                        (remainingMs.value - 1000L).coerceAtLeast(0L)
+                    }
                     remainingMs.value = next
-                    elapsedMs.value += 1000L
+                    elapsedMs.value = (totalMs.value - next).coerceAtLeast(0L)
                     updateNotification("Remaining: ${formatTime(next)}")
                     if (next == 0L) {
                         completeTimer()
@@ -158,17 +227,49 @@ class FocusTimerService : Service() {
 
     private fun pauseTimer() {
         tickJob?.cancel()
+        isRunning = false
         timerState.value = TimerState.PAUSED
+        persistState(
+            endEpochMs = 0L,
+            pausedRemainingMs = remainingMs.value.coerceAtLeast(1L)
+        )
         updateNotification("Paused")
     }
 
     private fun resumeTimer() {
+        isRunning = true
+        val rem = remainingMs.value
+        targetEndEpochMs = if (activeFocusType.value == FocusType.STOPWATCH) 0L else System.currentTimeMillis() + rem
         timerState.value = TimerState.RUNNING
+        persistState(
+            endEpochMs = targetEndEpochMs,
+            pausedRemainingMs = 0L
+        )
         runTicker()
+    }
+
+    private fun persistState(endEpochMs: Long, pausedRemainingMs: Long) {
+        val total = totalMs.value
+        val typeName = activeFocusType.value.name
+        val title = activePlanTitle.value
+        val modeName = activePlanMode.value.name
+        val pkgs = activePlanPackages
+        serviceScope.launch(Dispatchers.IO) {
+            preferences.setActiveTimerState(
+                endEpochMs = endEpochMs,
+                totalMs = total,
+                pausedRemainingMs = pausedRemainingMs,
+                type = typeName,
+                title = title,
+                mode = modeName,
+                packages = pkgs
+            )
+        }
     }
 
     private suspend fun completeTimer() {
         isRunning = false
+        targetEndEpochMs = 0L
         timerState.value = TimerState.FINISHED
         activePlanTitle.value = null
         activePlanPackages = emptySet()
@@ -177,6 +278,7 @@ class FocusTimerService : Service() {
         vibrateCompletion()
 
         withContext(Dispatchers.IO) {
+            preferences.clearActiveTimerState()
             val active = focusSessionDao.getActiveSession()
             if (active != null) {
                 focusSessionDao.updateSession(
@@ -203,17 +305,19 @@ class FocusTimerService : Service() {
     private fun stopTimer(abandoned: Boolean) {
         tickJob?.cancel()
         isRunning = false
+        targetEndEpochMs = 0L
         ambientSoundEngine.stop()
 
         val completedMins = (elapsedMs.value / 60_000L).toInt()
         serviceScope.launch(Dispatchers.IO) {
+            preferences.clearActiveTimerState()
             val active = focusSessionDao.getActiveSession()
             if (active != null) {
                 val calcElapsed = maxOf(
                     completedMins,
                     Duration.between(active.startedAt, Instant.now()).toMinutes().toInt()
                 )
-                val status = if (!abandoned || calcElapsed >= active.durationMinutes && active.durationMinutes > 0) {
+                val status = if (!abandoned || (calcElapsed >= active.durationMinutes && active.durationMinutes > 0)) {
                     SessionStatus.COMPLETED
                 } else {
                     SessionStatus.ABANDONED

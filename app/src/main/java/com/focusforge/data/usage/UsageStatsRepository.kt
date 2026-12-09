@@ -119,57 +119,36 @@ class UsageStatsRepository @Inject constructor(
 
         val events = usageStatsManager.queryEvents(startMs, endMs) ?: return emptyMap()
         val event = UsageEvents.Event()
-
-        val activeStarts = mutableMapOf<String, Long>()
-        val durationsMs = mutableMapOf<String, Long>()
-        val opens = mutableMapOf<String, Int>()
+        val rawEvents = ArrayList<UsageStatsCalculator.RawUsageEvent>(256)
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val pkg = event.packageName ?: continue
-            if (pkg == context.packageName) continue
-
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    activeStarts[pkg] = event.timeStamp
-                    opens[pkg] = (opens[pkg] ?: 0) + 1
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val start = activeStarts.remove(pkg)
-                    if (start != null && event.timeStamp >= start) {
-                        val delta = event.timeStamp - start
-                        // Guard against stale events spanning unreasonably long without pause
-                        if (delta < 8 * 60 * 60 * 1000L) {
-                            durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + delta
-                        }
-                    }
-                }
-            }
+            rawEvents.add(
+                UsageStatsCalculator.RawUsageEvent(
+                    packageName = pkg,
+                    className = event.className,
+                    eventType = event.eventType,
+                    timestampMs = event.timeStamp
+                )
+            )
         }
 
-        // Attribute any app still in foreground up to endMs (for today)
-        if (date == LocalDate.now()) {
-            for ((pkg, start) in activeStarts) {
-                if (endMs >= start) {
-                    val delta = endMs - start
-                    if (delta < 4 * 60 * 60 * 1000L) {
-                        durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + delta
-                    }
-                }
-            }
-        }
+        val calculated = UsageStatsCalculator.calculate(
+            events = rawEvents,
+            windowEndMs = endMs,
+            attributeOpenToWindowEnd = date == LocalDate.now(),
+            excludedPackage = context.packageName
+        )
 
         val pm = context.packageManager
-        val allPackages = (durationsMs.keys + opens.keys)
-        return allPackages.associateWith { pkg ->
+        return calculated.mapValues { (pkg, summary) ->
             val label = resolveAppName(pm, pkg)
-            val mins = ((durationsMs[pkg] ?: 0L) / 60_000L).toInt()
             AppUsageSummary(
                 packageName = pkg,
                 appName = label,
-                totalMinutes = mins,
-                openCount = opens[pkg] ?: 0
+                totalMinutes = summary.totalMinutes,
+                openCount = summary.openCount
             )
         }
     }

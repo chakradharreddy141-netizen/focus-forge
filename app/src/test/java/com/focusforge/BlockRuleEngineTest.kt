@@ -5,7 +5,11 @@ import com.focusforge.data.prefs.FocusForgeSettings
 import com.focusforge.domain.engine.BlockRuleEngine
 import com.focusforge.domain.engine.UnlockSessionManager
 import com.focusforge.domain.model.BlockedSite
+import com.focusforge.domain.model.ChallengeDifficulty
+import com.focusforge.domain.model.FocusBlockMode
+import com.focusforge.domain.model.MathOperation
 import com.focusforge.domain.model.SiteCategory
+import com.focusforge.domain.model.UnlockChallenge
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.DayOfWeek
@@ -99,5 +103,71 @@ class BlockRuleEngineTest {
         assertTrue(ytDetectors.any { it.feature == com.focusforge.domain.model.FeatureTarget.SHORTS })
         assertTrue(snapDetectors.any { it.feature == com.focusforge.domain.model.FeatureTarget.FEED && "com.snapchat.android:id/spotlight_container" in it.resourceIds })
         assertTrue(fbDetectors.any { it.feature == com.focusforge.domain.model.FeatureTarget.REELS })
+    }
+
+    @Test
+    fun `custom website rules preserve custom challenge even with adult shield enabled`() {
+        val customSite = BlockedSite(
+            pattern = "reddit.com",
+            category = SiteCategory.SOCIAL,
+            unlockChallenge = UnlockChallenge.MATH,
+            mathOperation = MathOperation.MULTIPLICATION,
+            mathDifficulty = ChallengeDifficulty.HARD,
+            targetSteps = 40
+        )
+        val settings = FocusForgeSettings(adultSiteShieldEnabled = true)
+
+        val match = ContentDetectors.matchSiteRule("https://www.reddit.com/r/kotlin", listOf(customSite), adultShieldEnabled = true)
+        assertNotNull(match)
+        assertEquals(customSite, match!!.site)
+        assertFalse(match.isAdultShieldMatch)
+
+        val decision = BlockRuleEngine.decisionForSiteMatch(
+            browserPackage = "com.android.chrome",
+            match = match,
+            settings = settings,
+            isFocusRunning = false,
+            focusMode = FocusBlockMode.FOCUS
+        )
+        assertEquals(UnlockChallenge.MATH, decision.challenge)
+        assertEquals(MathOperation.MULTIPLICATION, decision.mathOperation)
+        assertEquals(ChallengeDifficulty.HARD, decision.mathDifficulty)
+        assertFalse(decision.isStrict)
+
+        // Meanwhile an unconfigured NSFW domain still falls back to strict Adult Shield block
+        val nsfwMatch = ContentDetectors.matchSiteRule("https://example-nsfw-site.test", listOf(customSite), adultShieldEnabled = true)!!
+        assertTrue(nsfwMatch.isAdultShieldMatch)
+        val nsfwDecision = BlockRuleEngine.decisionForSiteMatch(
+            browserPackage = "com.android.chrome",
+            match = nsfwMatch,
+            settings = settings,
+            isFocusRunning = false,
+            focusMode = FocusBlockMode.FOCUS
+        )
+        assertEquals(UnlockChallenge.NONE, nsfwDecision.challenge)
+        assertTrue(nsfwDecision.isStrict)
+    }
+
+    @Test
+    fun `weekday filtered overnight schedule honors anchor day after midnight`() {
+        val start = LocalTime.of(22, 0)
+        val end = LocalTime.of(6, 0)
+        val fridayOnly = setOf(DayOfWeek.FRIDAY)
+
+        // Friday night 23:00 and Saturday 02:00 belong to Friday's overnight schedule
+        assertTrue(BlockRuleEngine.isWithinSchedule(start, end, fridayOnly, LocalTime.of(23, 0), DayOfWeek.FRIDAY))
+        assertTrue(BlockRuleEngine.isWithinSchedule(start, end, fridayOnly, LocalTime.of(2, 0), DayOfWeek.SATURDAY))
+        // Friday 02:00 belonged to Thursday night (inactive) and Saturday 23:00 is Saturday night (inactive)
+        assertFalse(BlockRuleEngine.isWithinSchedule(start, end, fridayOnly, LocalTime.of(2, 0), DayOfWeek.FRIDAY))
+        assertFalse(BlockRuleEngine.isWithinSchedule(start, end, fridayOnly, LocalTime.of(23, 0), DayOfWeek.SATURDAY))
+    }
+
+    @Test
+    fun `emergency and dialer packages are always exempted`() {
+        assertTrue(BlockRuleEngine.isEmergencyOrDialerPackage("com.google.android.dialer"))
+        assertTrue(BlockRuleEngine.isEmergencyOrDialerPackage("com.android.phone"))
+        assertTrue(BlockRuleEngine.isEmergencyOrDialerPackage("com.android.server.telecom"))
+        assertTrue(BlockRuleEngine.isEmergencyOrDialerPackage("com.samsung.android.dialer"))
+        assertFalse(BlockRuleEngine.isEmergencyOrDialerPackage("com.instagram.android"))
     }
 }

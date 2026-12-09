@@ -57,6 +57,7 @@ class BlockRuleEngine @Inject constructor(
         isInstagramDmSafeScreen: Boolean = false,
         resolvedAppName: String? = null
     ): BlockDecision? {
+        if (isEmergencyOrDialerPackage(packageName)) return null
         if (unlockSessionManager.isSuppressed(packageName)) return null
 
         val settings = preferences.getSnapshot()
@@ -153,26 +154,26 @@ class BlockRuleEngine @Inject constructor(
             }
         }
 
-        // 2. Active Focus Timer Session (Digital Silence 3-mode enforcement: Normal / Focus / Strict)
+        // 2. Active Focus Timer Session (live service or persisted deadline fallback after process kill)
         val hasWholeAppRule = rules.any {
             it.isEnabled && (it.blockType == BlockType.FULL_APP || it.blockType == BlockType.TIME_BUDGET)
         }
-        val activePlanPkgs = FocusTimerService.activePlanPackages
-        val inActiveTimerTarget = if (activePlanPkgs.isNotEmpty()) {
-            packageName in activePlanPkgs
-        } else {
-            settings.focusBlockDistractions && hasWholeAppRule
-        }
-        if (FocusTimerService.isRunning && inActiveTimerTarget) {
-            val mode = FocusTimerService.activePlanMode.value
-            if (mode == FocusBlockMode.STRICT || !unlockSessionManager.isAppUnlocked(packageName)) {
+        val activeFocus = resolveActiveFocusState(settings, nowInstant)
+        if (activeFocus != null) {
+            val inActiveTimerTarget = if (activeFocus.packages.isNotEmpty()) {
+                packageName in activeFocus.packages
+            } else {
+                settings.focusBlockDistractions && hasWholeAppRule
+            }
+            if (inActiveTimerTarget &&
+                (activeFocus.mode == FocusBlockMode.STRICT || !unlockSessionManager.isAppUnlocked(packageName))
+            ) {
                 val appLabel = rules.firstOrNull()?.appName ?: resolvedAppName ?: packageName
-                val sessionTitle = FocusTimerService.activePlanTitle.value ?: "Focus Session"
                 return decisionForFocusMode(
                     appName = appLabel,
                     packageName = packageName,
-                    sessionTitle = sessionTitle,
-                    mode = mode
+                    sessionTitle = activeFocus.title,
+                    mode = activeFocus.mode
                 )
             }
         }
@@ -309,28 +310,96 @@ class BlockRuleEngine @Inject constructor(
         return null
     }
 
-    suspend fun evaluateBrowserUrl(browserPackage: String, rawUrl: String): BlockDecision? {
+    suspend fun evaluateBrowserUrl(
+        browserPackage: String,
+        rawUrl: String,
+        nowTime: LocalTime = LocalTime.now(),
+        today: DayOfWeek = DayOfWeek.from(LocalDate.now()),
+        nowInstant: Instant = Instant.now()
+    ): BlockDecision? {
         if (unlockSessionManager.isSuppressed(browserPackage)) return null
         val settings = preferences.getSnapshot()
         val sites = blockedSiteDao.getEnabledSitesOnce()
-        val matched = ContentDetectors.matchBlockedUrl(rawUrl, sites, settings.adultSiteShieldEnabled)
+        val activeSites = sites.filter { site ->
+            val nuclearActive = site.isNuclearMode &&
+                (site.nuclearExpiresAt == null || nowInstant.isBefore(site.nuclearExpiresAt))
+            nuclearActive || isWithinSchedule(site.scheduleStart, site.scheduleEnd, site.daysOfWeek, nowTime, today)
+        }
+        val match = ContentDetectors.matchSiteRule(rawUrl, activeSites, settings.adultSiteShieldEnabled)
             ?: return null
 
-        if (unlockSessionManager.isSiteUnlocked(matched)) return null
+        val site = match.site
+        val nuclearActive = site?.isNuclearMode == true &&
+            (site.nuclearExpiresAt == null || nowInstant.isBefore(site.nuclearExpiresAt))
 
-        val isStrict = FocusTimerService.isRunning && settings.focusBlockDistractions
-        return BlockDecision(
-            appName = "Browser",
-            packageName = browserPackage,
-            challenge = if (isStrict || settings.adultSiteShieldEnabled) UnlockChallenge.NONE else UnlockChallenge.TYPE_SENTENCE,
-            isStrict = isStrict,
-            isFocusLock = isStrict,
-            blockedSitePattern = matched,
-            customReason = "Blocked website/keyword matched: \"$matched\""
+        if (!nuclearActive && unlockSessionManager.isSiteUnlocked(match.matchedPattern)) {
+            return null
+        }
+
+        val activeFocus = resolveActiveFocusState(settings, nowInstant)
+        return decisionForSiteMatch(
+            browserPackage = browserPackage,
+            match = match,
+            settings = settings,
+            isFocusRunning = activeFocus != null,
+            focusMode = activeFocus?.mode ?: FocusBlockMode.STRICT,
+            nowInstant = nowInstant
         )
     }
 
+    private data class ActiveFocusState(
+        val title: String,
+        val mode: FocusBlockMode,
+        val packages: Set<String>
+    )
+
+    private fun resolveActiveFocusState(
+        settings: FocusForgeSettings,
+        nowInstant: Instant
+    ): ActiveFocusState? {
+        if (FocusTimerService.isRunning) {
+            return ActiveFocusState(
+                title = FocusTimerService.activePlanTitle.value ?: "Focus Session",
+                mode = FocusTimerService.activePlanMode.value,
+                packages = FocusTimerService.activePlanPackages
+            )
+        }
+        if (settings.activeTimerPausedRemainingMs == 0L &&
+            settings.activeTimerEndEpochMs > nowInstant.toEpochMilli()
+        ) {
+            val mode = runCatching { FocusBlockMode.valueOf(settings.activeTimerMode) }
+                .getOrDefault(FocusBlockMode.STRICT)
+            return ActiveFocusState(
+                title = settings.activeTimerTitle.ifBlank { "Focus Session" },
+                mode = mode,
+                packages = settings.activeTimerPackages
+            )
+        }
+        return null
+    }
+
     companion object {
+        private val EMERGENCY_SAFE_PACKAGES = setOf(
+            "com.android.phone",
+            "com.android.server.telecom",
+            "com.android.dialer",
+            "com.google.android.dialer",
+            "com.samsung.android.dialer",
+            "com.oneplus.dialer",
+            "com.oplus.dialer",
+            "com.android.contacts",
+            "com.android.emergency",
+            "com.google.android.apps.safetyhub"
+        )
+
+        fun isEmergencyOrDialerPackage(packageName: String): Boolean {
+            if (packageName in EMERGENCY_SAFE_PACKAGES) return true
+            val lower = packageName.lowercase()
+            return lower.endsWith(".dialer") ||
+                lower.endsWith(".telecom") ||
+                lower == "com.android.incallui"
+        }
+
         fun isWithinSchedule(
             start: LocalTime?,
             end: LocalTime?,
@@ -339,12 +408,14 @@ class BlockRuleEngine @Inject constructor(
             today: DayOfWeek
         ): Boolean {
             if (start == null || end == null) return true
-            if (today !in daysOfWeek) return false
+            val activeDays = daysOfWeek.ifEmpty { DayOfWeek.entries.toSet() }
 
             return if (start <= end) {
-                !now.isBefore(start) && !now.isAfter(end)
+                today in activeDays && !now.isBefore(start) && !now.isAfter(end)
             } else {
-                !now.isBefore(start) || !now.isAfter(end)
+                // Overnight wrap: pre-midnight portion belongs to today; post-midnight portion belongs to yesterday.
+                (!now.isBefore(start) && today in activeDays) ||
+                    (!now.isAfter(end) && today.minus(1) in activeDays)
             }
         }
 
@@ -385,6 +456,74 @@ class BlockRuleEngine @Inject constructor(
                 isFocusLock = true,
                 isStrict = true,
                 customReason = "$sessionTitle (Strict Mode): Locked until session ends."
+            )
+        }
+
+        fun decisionForSiteMatch(
+            browserPackage: String,
+            match: ContentDetectors.SiteMatch,
+            settings: FocusForgeSettings,
+            isFocusRunning: Boolean,
+            focusMode: FocusBlockMode,
+            nowInstant: Instant = Instant.now()
+        ): BlockDecision {
+            val site = match.site
+            if (site == null || match.isAdultShieldMatch) {
+                val isFocusStrict = isFocusRunning && settings.focusBlockDistractions
+                return BlockDecision(
+                    appName = "Browser",
+                    packageName = browserPackage,
+                    challenge = UnlockChallenge.NONE,
+                    isStrict = true,
+                    isFocusLock = isFocusStrict,
+                    blockedSitePattern = match.matchedPattern,
+                    customReason = "Adult & NSFW Shield blocked: \"${match.matchedPattern}\""
+                )
+            }
+
+            val nuclearActive = site.isNuclearMode &&
+                (site.nuclearExpiresAt == null || nowInstant.isBefore(site.nuclearExpiresAt))
+            if (nuclearActive) {
+                return BlockDecision(
+                    appName = site.pattern,
+                    packageName = browserPackage,
+                    challenge = UnlockChallenge.NONE,
+                    isNuclear = true,
+                    isStrict = true,
+                    blockedSitePattern = site.pattern,
+                    customReason = "Nuclear Mode active on \"${site.pattern}\"."
+                )
+            }
+
+            val isFocusStrict = isFocusRunning && settings.focusBlockDistractions && focusMode == FocusBlockMode.STRICT
+            if (site.isStrictMode || isFocusStrict) {
+                return BlockDecision(
+                    appName = site.pattern,
+                    packageName = browserPackage,
+                    challenge = UnlockChallenge.NONE,
+                    isStrict = true,
+                    isFocusLock = isFocusStrict,
+                    blockedSitePattern = site.pattern,
+                    customReason = if (isFocusStrict) {
+                        "Focus Session is running. \"${site.pattern}\" stays locked until the timer completes."
+                    } else {
+                        "Strict Mode active on \"${site.pattern}\"."
+                    }
+                )
+            }
+
+            return BlockDecision(
+                appName = site.pattern,
+                packageName = browserPackage,
+                challenge = site.unlockChallenge,
+                holdDurationSec = site.holdDurationSec,
+                targetSteps = site.targetSteps,
+                mathOperation = site.mathOperation,
+                mathDifficulty = site.mathDifficulty,
+                customSentence = site.customSentence,
+                isStrict = false,
+                blockedSitePattern = site.pattern,
+                customReason = "Website shield matched: \"${site.pattern}\""
             )
         }
 

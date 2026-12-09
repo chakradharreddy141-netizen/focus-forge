@@ -89,6 +89,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferences.setAntiTamperGuard(enabled) }
     }
 
+    fun setStrictLockHours(hours: Int) {
+        viewModelScope.launch {
+            val targetMs = if (hours <= 0) 0L else System.currentTimeMillis() + hours * 3_600_000L
+            preferences.setStrictLockUntil(targetMs)
+            _statusMessage.value = if (hours <= 0) {
+                "Timed Strict Lockout cleared."
+            } else {
+                "Timed Strict Lockout active for ${hours}h (requires Anti-Tamper Guard)."
+            }
+        }
+    }
+
     fun setAutoUpdateWallpaper(enabled: Boolean) {
         viewModelScope.launch { preferences.setAutoUpdateWallpaper(enabled) }
     }
@@ -128,7 +140,7 @@ class SettingsViewModel @Inject constructor(
                 } ?: error("Empty file")
                 backupManager.importFromJson(json)
             }.onSuccess { summary ->
-                _statusMessage.value = "Imported ${summary.rulesCount} rules, ${summary.sitesCount} sites, ${summary.streaksCount} streaks."
+                _statusMessage.value = "Imported ${summary.rulesCount} rules, ${summary.sitesCount} sites, ${summary.streaksCount} streaks, ${summary.plansCount} plans."
             }.onFailure {
                 _statusMessage.value = "Import failed: ${it.localizedMessage}"
             }

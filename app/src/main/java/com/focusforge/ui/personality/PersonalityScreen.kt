@@ -99,6 +99,7 @@ fun PersonalityDashboardContent(
     ) {
         viewModel.refreshAnalysis()
     }
+    var showOfflineQuestDialog by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     if (report == null) {
@@ -106,6 +107,17 @@ fun PersonalityDashboardContent(
             CircularProgressIndicator()
         }
         return
+    }
+
+    if (showOfflineQuestDialog) {
+        OfflineQuestDialog(
+            initialNote = report.todayProgressLog.offlineQuestNote,
+            onDismiss = { showOfflineQuestDialog = false },
+            onSave = { note ->
+                viewModel.claimOfflineQuest(note)
+                showOfflineQuestDialog = false
+            }
+        )
     }
 
     LazyColumn(
@@ -240,9 +252,18 @@ fun PersonalityDashboardContent(
             }
         }
 
-        // Discipline Score & Archetype Card
+        // 18-Tier Rank Hero Card (Bronze 1 -> Spartan 3)
         item {
-            DisciplineHeroCard(report = report)
+            RankProgressHeroCard(report = report)
+        }
+
+        // Daily Rank-Up Quests Card
+        item {
+            QuestsCard(
+                quests = report.dailyXp.quests,
+                offlineNote = report.todayProgressLog.offlineQuestNote,
+                onOpenOfflineQuestDialog = { showOfflineQuestDialog = true }
+            )
         }
 
         // Telemetry Summary Row (Steps, Screen Time, Resistance, Rule Churn)
@@ -365,10 +386,10 @@ fun PersonalityDashboardContent(
             ObservationCard(obs)
         }
 
-        // Personalized Habit Remedies
+        // Personalized Habit Strategies
         item {
             Text(
-                text = "Remedies & Action Plan",
+                text = "Focus Strategies & Quests",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -380,11 +401,18 @@ fun PersonalityDashboardContent(
                     when (remedy.category) {
                         RemedyCategory.LOCK, RemedyCategory.MOVEMENT -> onNavigateToBlocks()
                         RemedyCategory.FRICTION -> onNavigateToFocus()
-                        RemedyCategory.MINDFULNESS -> onNavigateToStreaks()
+                        RemedyCategory.OFFLINE -> showOfflineQuestDialog = true
                         RemedyCategory.SCHEDULE -> onNavigateToSettings()
                     }
                 }
             )
+        }
+
+        // Day-by-Day Persistent Memory Logbook
+        if (report.dayHistory.isNotEmpty()) {
+            item {
+                DayByDayHistoryCard(history = report.dayHistory)
+            }
         }
 
         // Recent Behavioral Activity Timeline
@@ -402,70 +430,6 @@ fun PersonalityDashboardContent(
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
-    }
-}
-
-@Composable
-private fun DisciplineHeroCard(report: PersonalityAnalysisReport) {
-    val scoreColor = when {
-        report.disciplineScore >= 80 -> Color(0xFF4ADE80)
-        report.disciplineScore >= 60 -> Color(0xFFFFAB40)
-        else -> Color(0xFFFF6B6B)
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "PATTERN: ${report.archetypeTitle.uppercase()}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Discipline Score",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text(
-                    text = "${report.disciplineScore}/100",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = scoreColor
-                )
-            }
-            LinearProgressIndicator(
-                progress = { report.disciplineScore / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp),
-                color = scoreColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-            Text(
-                text = report.archetypeSummary,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                text = "Peak vulnerability window: ${report.peakTemptationWindow}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -537,7 +501,7 @@ private fun RemedyCard(
     val actionLabel = when (remedy.category) {
         RemedyCategory.LOCK, RemedyCategory.MOVEMENT -> "Configure in Shields"
         RemedyCategory.FRICTION -> "Open Focus Timer"
-        RemedyCategory.MINDFULNESS -> "Open Panic Rescue"
+        RemedyCategory.OFFLINE -> "Log Offline Quest (+60 XP)"
         RemedyCategory.SCHEDULE -> "Open Settings"
     }
 

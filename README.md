@@ -57,19 +57,20 @@ Inspects active browser URL bars locally across major Android browsers (configur
 - Samsung Internet (`com.sec.android.app.sbrowser`)
 - Stock / ColorOS HeyTap Browser (`com.heytap.browser`)
 
-### 5. Habit Streaks & Auto Lock-Screen Wallpaper
-- **Unlimited Habit Trackers**: Daily check-ins paired with a GitHub-style calendar activity heatmap (`StreaksScreen`).
+### 5. Habit Streaks, Consistency & Auto Lock-Screen Wallpaper
+- **Unlimited Habit Trackers & Rolling Consistency**: Daily check-ins paired with a GitHub-style calendar heatmap (`StreaksScreen`), showing both consecutive streaks and rolling 30-day / all-time check-in counts so a single missed day never erases cumulative progress.
 - **Dynamic Streak Wallpaper Generator**: [`StreakWallpaperGenerator.kt`](app/src/main/java/com/focusforge/wallpaper/StreakWallpaperGenerator.kt) renders custom lock-screen/home-screen wallpapers directly via Android `Canvas` and `WallpaperManager` across four built-in themes: `TEAL_FORGE`, `MINIMAL_AMOLED`, `DARK_SLATE`, and `BOLD_TYPOGRAPHIC`.
 
-### 6. Protection, Analytics & Backup
-- **Screen Time Analytics**: Uses `UsageStatsManager` to track real app usage, 7-day history, and daily budget enforcement (`StatsScreen`).
-- **Personality Development & Offline Behavior Insights**: Analyzes daily steps, screen time, urge resistance vs give-in ratio, unlock moods/reasons, peak temptation hours, and rule unlock/removal churn into actionable habit remedies (`PersonalityScreen`), defaulting to a calm Daily Reflection cadence with optional real-time updates.
-- **Bedtime Guardian**: Scheduled overnight wind-down protection window.
+### 6. 18-Tier Discipline Ranks, Quests, Protection & Backup
+- **Screen Time Analytics**: Uses `UsageStatsManager` to track merged foreground intervals, 7-day history, and daily budget enforcement (`StatsScreen`).
+- **18-Tier Rank Progression & Quests**: Persists daily metrics, focus sessions, steps, and real-world offline wins day by day (`daily_progress_logs`) to progress from **Bronze 1..3** through **Silver**, **Gold**, **Platinum**, **Diamond**, and **Spartan 1..3** (`RankSystem`, `PersonalityScreen`), with harder XP thresholds at upper ranks and daily quests to advance faster.
+- **Bedtime Guardian**: Scheduled overnight wind-down protection window wrapping accurately across midnight.
 - **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.
-- **Anti-Tamper & Nuclear Lock**: Optional time-locked strict mode (`strictLockUntilEpochMs`), Device Admin uninstall guard (`FocusForgeDeviceAdmin`), and settings tamper protection (`antiTamperGuard`).
+- **Anti-Tamper, Dialer Safety & Nuclear Lock**: Optional timed strict lockout (`strictLockUntilEpochMs`), Device Admin uninstall prompt (`FocusForgeDeviceAdmin`), and deliberate 45-second Hold override protection for Settings access (`antiTamperGuard`). Emergency and dialer apps are never blocked.
+- **Best-Effort Accessibility Notes**: Selective in-app detectors (Reels, Shorts, YouTube Study Mode, Ad-Skip) and browser URL bar inspection rely on Accessibility view hierarchies of third-party apps and may require selector updates in [`detectors.json`](app/src/main/assets/detectors.json) after major upstream app redesigns.
 - **Home Screen Widget**: Shows today's screen time, blocked count, and active streak (`FocusForgeWidgetProvider`).
-- **Offline JSON Backup & Restore**: Export and import all block rules, blocked websites, streaks, and preferences via [`ConfigBackupManager.kt`](app/src/main/java/com/focusforge/data/backup/ConfigBackupManager.kt).
-- **Multi-OEM Reliability**: Includes `BootReceiver`, WorkManager `ServiceWatchdogWorker`, and `DeviceOptimizationHelper` battery/auto-start routing across Google Pixel, Samsung One UI, Xiaomi HyperOS/MIUI, OnePlus/OPPO/Realme (OxygenOS/ColorOS/Realme UI), and Vivo/iQOO.
+- **Offline JSON Backup & Restore**: Atomically exports and imports block rules, blocked websites (including custom per-site challenges/schedules), streaks, focus plans, and app preferences inside a database transaction via [`ConfigBackupManager.kt`](app/src/main/java/com/focusforge/data/backup/ConfigBackupManager.kt). Private unlock journals, usage stats, and day-by-day progress logs stay exclusively on device.
+- **Multi-OEM Reliability**: Includes `BootReceiver`, WorkManager `ServiceWatchdogWorker`, persisted active Focus Timer recovery, and `DeviceOptimizationHelper` battery/auto-start routing across Google Pixel, Samsung One UI, Xiaomi HyperOS/MIUI, OnePlus/OPPO/Realme (OxygenOS/ColorOS/Realme UI), and Vivo/iQOO.
 
 ---
 
@@ -107,16 +108,16 @@ FocusForge/
 │   ├── build.yml                    # Runs unit tests and uploads debug APK on push/PR
 │   └── release.yml                  # Publishes unsigned release APK on v* tags
 ├── app/
-│   ├── schemas/                     # Exported Room database schemas
+│   ├── schemas/                     # Exported Room database schemas (v1 through v5)
 │   └── src/
 │       ├── main/
-│       │   ├── assets/detectors.json
+│       │   ├── assets/detectors.json # Single source of truth for feature & browser selectors
 │       │   └── java/com/focusforge/
-│       │       ├── data/            # Room DB, DAOs, DataStore prefs, UsageStats, backup, detectors
+│       │       ├── data/            # Room DB, DAOs, DataStore prefs, UsageStats, Health Connect, backup
 │       │       ├── di/              # Hilt dependency modules
-│       │       ├── domain/          # BlockRuleEngine, ChallengeProblemGenerator, PersonalityAnalyzer, UnlockSessionManager, StreakManager, AmbientSoundEngine
-│       │       ├── service/         # AccessibilityService, ForegroundServices, DeviceAdmin, BootReceiver
-│       │       ├── ui/              # Home, Blocks, Focus, Streaks, Stats, Personality, Settings, Onboarding, Overlay
+│       │       ├── domain/          # BlockRuleEngine, RankSystem, PersonalityAnalyzer, StreakManager, AmbientSoundEngine
+│       │       ├── service/         # AccessibilityService & NodeMatcher, ForegroundServices, DeviceAdmin, BootReceiver
+│       │       ├── ui/              # Modular Compose screens (Home, Blocks, Focus, Streaks, Stats, Personality, Settings, Onboarding, Overlay)
 │       │       ├── util/            # Multi-OEM battery and auto-start helpers
 │       │       ├── wallpaper/       # Canvas-based streak wallpaper renderer
 │       │       ├── widget/          # Home screen AppWidget provider
@@ -124,7 +125,6 @@ FocusForge/
 │       └── test/java/com/focusforge/
 │           ├── BlockRuleEngineTest.kt
 │           └── PersonalityAndChallengeTest.kt
-├── detectors/detectors.json         # Reference detector schema catalog
 ├── gradle/                          # Version catalog & wrapper
 ├── LICENSE                          # GNU GPL v3.0
 └── SETUP_GUIDE.md                   # Universal Android USB / APK setup walkthrough
@@ -135,23 +135,13 @@ FocusForge/
 ## Build & Installation
 
 ### Option 1: Install Pre-Built APK (GitHub Releases)
-You can download the latest standalone APK directly from the [GitHub Releases](https://github.com/chakradharreddy141-netizen/focus-forge/releases) page.
+You can download standalone release builds from the [GitHub Releases](https://github.com/chakradharreddy141-netizen/focus-forge/releases) page or compile directly from source below.
 
-> **Note on Google Play Protect ("App blocked to protect your device")**:
-> Android may display a Play Protect warning when installing sideloaded APKs that request the Accessibility Service permission. Because FocusForge runs completely offline and uses Accessibility solely for local feed detection, this is a false-positive triggered by Google's automated sideload scanner.
->
-> To proceed with installation:
-> 1. Open the **Google Play Store** app on your phone.
-> 2. Tap your **profile icon** in the top-right corner and select **Play Protect**.
-> 3. Tap the **gear icon** (Settings) in the top-right corner.
-> 4. Temporarily toggle off **Scan apps with Play Protect**.
-> 5. Return to the downloaded APK and complete the installation.
-> 6. Re-enable the Play Protect toggle afterwards.
->
-> Alternatively, you can install the APK directly via computer terminal using ADB (`adb install FocusForge-v1.0.0.apk`), which bypasses the sideload warning.
+> **Note on Google Play Protect Warnings**:
+> Standalone APKs requesting Android Accessibility access may trigger an automated Play Protect prompt when sideloaded outside Google Play. Do **not** disable Google Play Protect system-wide. Instead, build and install locally from source via Android Studio or `./gradlew assembleDebug` / `adb install app/build/outputs/apk/debug/app-debug.apk`. Maintainers distributing signed release APKs publicly can also submit builds through the [Google Play Protect Developer Appeal Form](https://support.google.com/googleplay/android-developer/contact/protectappeals).
 
 ### Option 2: Build with Gradle CLI
-Requires Android SDK (`compileSdk = 37` platform + Java 17+ / Android Studio 2026.1.4+):
+Requires Android SDK (`compileSdk = 37`, `targetSdk = 35`) and JDK 17+:
 
 ```bash
 git clone https://github.com/chakradharreddy141-netizen/focus-forge.git

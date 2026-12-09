@@ -28,15 +28,11 @@ On Windows PowerShell, run `.\gradlew.bat assembleDebug`. The APK is generated a
 
 ## Part 2: Sideloading, First-Run Permissions & Restricted Settings (Android 13-15)
 
-### Handling Google Play Protect ("App blocked to protect your device")
-When installing a standalone `.apk` that requests the Accessibility Service (which FocusForge uses for local feed detection), Google Play Protect may block installation on certain Android devices. Because FocusForge has zero internet access and cannot transmit data, this is an automated heuristic block.
+### Handling Google Play Protect Warnings Safely
+When installing a standalone `.apk` that requests the Accessibility Service permission (used by FocusForge for local feed and URL inspection), Google Play Protect may display a warning prompt on unverified sideloaded packages. Do **not** disable Google Play Protect system-wide on your device. Instead:
 
-To proceed:
-1. Open **Google Play Store -> Profile icon -> Play Protect**.
-2. Tap the **Settings gear icon** in the top-right corner.
-3. Temporarily turn off **Scan apps with Play Protect**.
-4. Install the FocusForge APK, then re-enable the Play Protect setting.
-Alternatively, installing via USB using `adb install FocusForge-v1.0.0.apk` skips this check automatically.
+- **Option 1 (Recommended): Build and install from source** via Android Studio or `./gradlew assembleDebug` / `adb install app/build/outputs/apk/debug/app-debug.apk`.
+- **Option 2 (Maintainer / Release Verification)**: Sign release builds with your own release keystore (`RELEASE_KEYSTORE_PATH`) and, for public distributed APKs flagged falsely by automated scanners, submit the signed APK via the [Google Play Protect Developer Appeal Form](https://support.google.com/googleplay/android-developer/contact/protectappeals).
 
 ### Enabling Accessibility & Restricted Settings
 

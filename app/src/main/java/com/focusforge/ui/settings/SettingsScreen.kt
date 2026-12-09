@@ -323,7 +323,7 @@ fun SettingsScreen(
             item {
                 ToggleCard(
                     title = "Grayscale Overlay Cue",
-                    subtitle = "Desaturates the block screen to reduce visual dopamine",
+                    subtitle = "Desaturates the block screen for a calmer visual pause",
                     checked = s.grayscaleOverlayCue,
                     onCheckedChange = { viewModel.setGrayscaleCue(it) }
                 )
@@ -332,10 +332,47 @@ fun SettingsScreen(
             item {
                 ToggleCard(
                     title = "Anti-Tamper Settings Guard",
-                    subtitle = "Blocks force-stop/uninstall attempts while Focus or Nuclear Mode is active",
+                    subtitle = "Requires a deliberate 45s Hold before accessing Settings force-stop/uninstall while Focus or Nuclear Mode is active",
                     checked = s.antiTamperGuard,
                     onCheckedChange = { viewModel.setAntiTamper(it) }
                 )
+            }
+
+            if (s.antiTamperGuard) {
+                item {
+                    val remainingMs = (s.strictLockUntilEpochMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                    val remainingMins = (remainingMs / 60_000L).toInt()
+                    Card {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("Timed Strict Lockout (Settings Access)", fontWeight = FontWeight.Medium)
+                            Text(
+                                text = if (remainingMs > 0L) "Locked for $remainingMins more minute(s)."
+                                else "Optional finite lock blocking FocusForge force-stop/uninstall until the timer expires.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = remainingMs == 0L,
+                                        onClick = { viewModel.setStrictLockHours(0) },
+                                        enabled = remainingMs == 0L,
+                                        label = { Text("Off") }
+                                    )
+                                }
+                                items(listOf(1, 4, 8)) { hrs ->
+                                    FilterChip(
+                                        selected = remainingMs in ((hrs - 1) * 3_600_000L + 1L)..(hrs * 3_600_000L),
+                                        onClick = { viewModel.setStrictLockHours(hrs) },
+                                        enabled = remainingMs == 0L,
+                                        label = { Text("${hrs}h Lock") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item { SectionHeader("Bedtime Guardian") }
@@ -413,7 +450,14 @@ fun SettingsScreen(
                 )
             }
 
-            item { SectionHeader("Backup & Share Config") }
+            item {
+                SectionHeader("Backup & Share Config")
+                Text(
+                    text = "Includes rules, sites, streaks, focus plans & settings (excludes private journal & usage history).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             item {
                 Row(

@@ -10,7 +10,14 @@ import com.focusforge.data.usage.HealthConnectStepSyncManager
 import com.focusforge.data.usage.UsageStatsRepository
 import com.focusforge.domain.analytics.PersonalityAnalysisReport
 import com.focusforge.domain.analytics.PersonalityAnalyzer
+import com.focusforge.domain.analytics.RankSystem
 import com.focusforge.domain.model.BehaviorEvent
+import com.focusforge.domain.model.DailyProgressLog
+import com.focusforge.domain.model.DailyStepLog
+import com.focusforge.domain.model.FocusSession
+import com.focusforge.domain.model.JournalEntry
+import com.focusforge.domain.model.Streak
+import com.focusforge.domain.model.UsageLog
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.util.DeviceOptimizationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,6 +47,8 @@ class PersonalityViewModel @Inject constructor(
     private val dailyStepLogDao: DailyStepLogDao,
     private val focusSessionDao: FocusSessionDao,
     private val streakDao: StreakDao,
+    private val blockRuleDao: BlockRuleDao,
+    private val dailyProgressLogDao: DailyProgressLogDao,
     private val preferences: FocusForgePreferences,
     private val usageStatsRepository: UsageStatsRepository,
     val healthConnectStepSyncManager: HealthConnectStepSyncManager
@@ -59,6 +68,15 @@ class PersonalityViewModel @Inject constructor(
         listOf(usageLogs, journals, events, stepLogs, sessions)
     }
 
+    private val progressionInputs = combine(
+        streakDao.getAllStreaks(),
+        blockRuleDao.getEnabledRules(),
+        dailyProgressLogDao.getAllLogs(),
+        preferences.settings
+    ) { streaks, rules, history, settings ->
+        listOf(streaks, rules, history, settings)
+    }
+
     private val syncFlags = combine(
         _isRefreshing,
         _permissionTick,
@@ -69,20 +87,27 @@ class PersonalityViewModel @Inject constructor(
 
     val uiState: StateFlow<PersonalityUiState> = combine(
         dbInputs,
-        streakDao.getAllStreaks(),
-        preferences.settings,
+        progressionInputs,
         syncFlags
-    ) { dbArr, streaks, settings, flags ->
+    ) { dbArr, progArr, flags ->
         @Suppress("UNCHECKED_CAST")
-        val usageLogs = dbArr[0] as List<com.focusforge.domain.model.UsageLog>
+        val usageLogs = dbArr[0] as List<UsageLog>
         @Suppress("UNCHECKED_CAST")
-        val journals = dbArr[1] as List<com.focusforge.domain.model.JournalEntry>
+        val journals = dbArr[1] as List<JournalEntry>
         @Suppress("UNCHECKED_CAST")
         val events = dbArr[2] as List<BehaviorEvent>
         @Suppress("UNCHECKED_CAST")
-        val stepLogs = dbArr[3] as List<com.focusforge.domain.model.DailyStepLog>
+        val stepLogs = dbArr[3] as List<DailyStepLog>
         @Suppress("UNCHECKED_CAST")
-        val sessions = dbArr[4] as List<com.focusforge.domain.model.FocusSession>
+        val sessions = dbArr[4] as List<FocusSession>
+
+        @Suppress("UNCHECKED_CAST")
+        val streaks = progArr[0] as List<Streak>
+        @Suppress("UNCHECKED_CAST")
+        val activeRules = progArr[1] as List<com.focusforge.domain.model.BlockRule>
+        @Suppress("UNCHECKED_CAST")
+        val historyLogs = progArr[2] as List<DailyProgressLog>
+        val settings = progArr[3] as com.focusforge.data.prefs.FocusForgeSettings
 
         val today = LocalDate.now()
         val report = PersonalityAnalyzer.analyze(
@@ -93,7 +118,9 @@ class PersonalityViewModel @Inject constructor(
             behaviorEvents = events,
             stepLogs = stepLogs,
             focusSessions = sessions,
-            streaks = streaks
+            streaks = streaks,
+            activeRulesCount = activeRules.size,
+            historicalLogs = historyLogs
         )
 
         PersonalityUiState(
@@ -112,12 +139,55 @@ class PersonalityViewModel @Inject constructor(
     )
 
     init {
+        viewModelScope.launch {
+            uiState.mapNotNull { it.report?.todayProgressLog }.distinctUntilChanged().collect { todayLog ->
+                val existing = dailyProgressLogDao.getForDate(todayLog.date)
+                if (existing != todayLog) {
+                    dailyProgressLogDao.upsert(todayLog)
+                }
+            }
+        }
         refreshAnalysis()
     }
 
     fun setAnalysisCadenceDaily(daily: Boolean) {
         viewModelScope.launch {
             preferences.setAnalysisCadenceDaily(daily)
+        }
+    }
+
+    fun claimOfflineQuest(note: String) {
+        val clean = note.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val currentReport = uiState.value.report
+            val existing = dailyProgressLogDao.getForDate(today)
+            val baseLog = currentReport?.todayProgressLog ?: existing ?: DailyProgressLog(date = today)
+            val updatedBreakdown = RankSystem.calculateDailyXp(
+                steps = baseLog.steps,
+                screenMinutes = baseLog.screenMinutes,
+                resistedCount = baseLog.resistedCount,
+                unlockedCount = baseLog.unlockedCount,
+                clearedRulesCount = currentReport?.unblockOrClearCountToday ?: 0,
+                activeRulesCount = maxOf(currentReport?.blockAdditionsToday ?: 0, 1),
+                focusMinutes = baseLog.focusMinutes,
+                offlineQuestNote = clean
+            )
+            val priorXp = dailyProgressLogDao.getAllLogsAscOnce()
+                .filter { it.date != today }
+                .sumOf { it.totalXpEarnedToday }
+            val newRank = RankSystem.rankForXp(priorXp + updatedBreakdown.totalXp)
+            dailyProgressLogDao.upsert(
+                baseLog.copy(
+                    baseXp = updatedBreakdown.baseXp,
+                    questXp = updatedBreakdown.questXp,
+                    totalXpEarnedToday = updatedBreakdown.totalXp,
+                    completedQuestIds = updatedBreakdown.completedQuestIds,
+                    offlineQuestNote = clean,
+                    rankTitleAtEnd = newRank.currentRank.title
+                )
+            )
         }
     }
 

@@ -145,11 +145,11 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Personality Development",
+                            text = "Discipline Rank · ${state.rankTitle}",
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Score ${state.disciplineScore}/100 · ${state.archetypeTitle} · ${state.todaySteps} steps",
+                            text = "${state.totalXp} XP · ${state.archetypeTitle} · ${state.todaySteps} steps",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                         )
@@ -215,7 +215,7 @@ fun ServiceStatusCard(isRunning: Boolean, onClick: () -> Unit) {
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isRunning) "Protection Active" else "Protection Off — Tap to Enable",
+                    text = if (isRunning) "Protection Active" else "Protection Off - Tap to Enable",
                     fontWeight = FontWeight.SemiBold,
                     color = if (isRunning)
                         MaterialTheme.colorScheme.onPrimaryContainer

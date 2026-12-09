@@ -34,8 +34,10 @@ data class BlocksUiState(
     val preselectedApp: InstalledApp? = null,
     val editingRule: BlockRule? = null,
     val showAddSiteDialog: Boolean = false,
+    val editingSite: BlockedSite? = null,
     val showFeatureChallengeDialog: Boolean = false,
     val nuclearTargetRule: BlockRule? = null,
+    val nuclearTargetSite: BlockedSite? = null,
     val instagramDmsOnly: Boolean = false,
     val youtubeStudyMode: Boolean = false,
     val youtubeAutoSkipAds: Boolean = false,
@@ -65,8 +67,10 @@ class BlocksViewModel @Inject constructor(
     private val _preselectedApp = MutableStateFlow<InstalledApp?>(null)
     private val _editingRule = MutableStateFlow<BlockRule?>(null)
     private val _showAddSiteDialog = MutableStateFlow(false)
+    private val _editingSite = MutableStateFlow<BlockedSite?>(null)
     private val _showFeatureChallengeDialog = MutableStateFlow(false)
     private val _nuclearTargetRule = MutableStateFlow<BlockRule?>(null)
+    private val _nuclearTargetSite = MutableStateFlow<BlockedSite?>(null)
     private val _installedApps = MutableStateFlow<List<InstalledApp>>(emptyList())
     private val _statusBanner = MutableStateFlow<String?>(null)
 
@@ -74,18 +78,26 @@ class BlocksViewModel @Inject constructor(
         val showAddRule: Boolean,
         val preselectedApp: InstalledApp?,
         val editingRule: BlockRule?,
-        val showAddSite: Boolean,
+        val siteDialogs: Triple<Boolean, BlockedSite?, BlockedSite?>,
         val showFeatureChallenge: Boolean,
         val nuclearTargetRule: BlockRule?,
         val installedApps: List<InstalledApp>,
         val banner: String?
     )
 
+    private val siteDialogsFlow = combine(
+        _showAddSiteDialog,
+        _editingSite,
+        _nuclearTargetSite
+    ) { addSite, editSite, nuclearSite ->
+        Triple(addSite, editSite, nuclearSite)
+    }
+
     private val dialogState = combine(
         _showAddRuleDialog,
         _preselectedApp,
         _editingRule,
-        _showAddSiteDialog,
+        siteDialogsFlow,
         _showFeatureChallengeDialog,
         _nuclearTargetRule,
         _installedApps,
@@ -96,7 +108,7 @@ class BlocksViewModel @Inject constructor(
             showAddRule = arr[0] as Boolean,
             preselectedApp = arr[1] as InstalledApp?,
             editingRule = arr[2] as BlockRule?,
-            showAddSite = arr[3] as Boolean,
+            siteDialogs = arr[3] as Triple<Boolean, BlockedSite?, BlockedSite?>,
             showFeatureChallenge = arr[4] as Boolean,
             nuclearTargetRule = arr[5] as BlockRule?,
             installedApps = arr[6] as List<InstalledApp>,
@@ -117,9 +129,11 @@ class BlocksViewModel @Inject constructor(
             showAddRuleDialog = d.showAddRule,
             preselectedApp = d.preselectedApp,
             editingRule = d.editingRule,
-            showAddSiteDialog = d.showAddSite,
+            showAddSiteDialog = d.siteDialogs.first,
+            editingSite = d.siteDialogs.second,
             showFeatureChallengeDialog = d.showFeatureChallenge,
             nuclearTargetRule = d.nuclearTargetRule,
+            nuclearTargetSite = d.siteDialogs.third,
             instagramDmsOnly = settings.instagramDmsOnly,
             youtubeStudyMode = settings.youtubeStudyMode,
             youtubeAutoSkipAds = settings.youtubeAutoSkipAds,
@@ -218,12 +232,26 @@ class BlocksViewModel @Inject constructor(
     }
 
     fun closeEditRuleDialog() { _editingRule.value = null }
-    fun showAddSiteDialog() { _showAddSiteDialog.value = true }
+    fun showAddSiteDialog() {
+        _editingSite.value = null
+        _showAddSiteDialog.value = true
+    }
     fun hideAddSiteDialog() { _showAddSiteDialog.value = false }
+    fun openEditSiteDialog(site: BlockedSite) {
+        if (isSiteLocked(site)) {
+            _statusBanner.value = "Cannot edit ${site.pattern} while Nuclear lock is active."
+            return
+        }
+        _showAddSiteDialog.value = false
+        _editingSite.value = site
+    }
+    fun closeEditSiteDialog() { _editingSite.value = null }
     fun showFeatureChallengeDialog() { _showFeatureChallengeDialog.value = true }
     fun hideFeatureChallengeDialog() { _showFeatureChallengeDialog.value = false }
     fun openNuclearDialog(rule: BlockRule) { _nuclearTargetRule.value = rule }
     fun closeNuclearDialog() { _nuclearTargetRule.value = null }
+    fun openNuclearSiteDialog(site: BlockedSite) { _nuclearTargetSite.value = site }
+    fun closeNuclearSiteDialog() { _nuclearTargetSite.value = null }
     fun clearBanner() { _statusBanner.value = null }
 
     /**
@@ -556,12 +584,119 @@ class BlocksViewModel @Inject constructor(
         }
     }
 
-    fun addBlockedSite(pattern: String, category: SiteCategory) {
+    fun addBlockedSite(
+        pattern: String,
+        category: SiteCategory,
+        challenge: UnlockChallenge,
+        holdDurationSec: Int,
+        targetSteps: Int,
+        mathOperation: MathOperation,
+        mathDifficulty: ChallengeDifficulty,
+        customSentence: String,
+        scheduleStart: LocalTime?,
+        scheduleEnd: LocalTime?,
+        daysOfWeek: Set<DayOfWeek>,
+        isStrictMode: Boolean
+    ) {
         val clean = pattern.trim().lowercase()
         if (clean.isBlank()) return
         viewModelScope.launch {
-            blockedSiteDao.insertSite(BlockedSite(pattern = clean, category = category))
+            val existing = blockedSiteDao.getAllSitesOnce().firstOrNull {
+                it.pattern.trim().lowercase() == clean
+            }
+            if (existing != null && isSiteLocked(existing)) {
+                _statusBanner.value = "Cannot replace ${existing.pattern} while Nuclear lock is active."
+                _showAddSiteDialog.value = false
+                return@launch
+            }
+            if (existing != null) {
+                blockedSiteDao.updateSite(
+                    existing.copy(
+                        pattern = clean,
+                        category = category,
+                        unlockChallenge = challenge,
+                        holdDurationSec = holdDurationSec,
+                        targetSteps = targetSteps,
+                        mathOperation = mathOperation,
+                        mathDifficulty = mathDifficulty,
+                        customSentence = customSentence.trim(),
+                        scheduleStart = scheduleStart,
+                        scheduleEnd = scheduleEnd,
+                        daysOfWeek = daysOfWeek,
+                        isStrictMode = isStrictMode,
+                        isEnabled = true
+                    )
+                )
+            } else {
+                blockedSiteDao.insertSite(
+                    BlockedSite(
+                        pattern = clean,
+                        category = category,
+                        unlockChallenge = challenge,
+                        holdDurationSec = holdDurationSec,
+                        targetSteps = targetSteps,
+                        mathOperation = mathOperation,
+                        mathDifficulty = mathDifficulty,
+                        customSentence = customSentence.trim(),
+                        scheduleStart = scheduleStart,
+                        scheduleEnd = scheduleEnd,
+                        daysOfWeek = daysOfWeek,
+                        isStrictMode = isStrictMode,
+                        isEnabled = true
+                    )
+                )
+            }
             _showAddSiteDialog.value = false
+            ensureForegroundService()
+            recordBehaviorEvent(
+                type = BehaviorEventType.BLOCK_ADDED,
+                packageName = "website:$clean",
+                appName = clean,
+                detail = "SITE:${challenge.name}"
+            )
+        }
+    }
+
+    fun updateBlockedSite(
+        existing: BlockedSite,
+        pattern: String,
+        category: SiteCategory,
+        challenge: UnlockChallenge,
+        holdDurationSec: Int,
+        targetSteps: Int,
+        mathOperation: MathOperation,
+        mathDifficulty: ChallengeDifficulty,
+        customSentence: String,
+        scheduleStart: LocalTime?,
+        scheduleEnd: LocalTime?,
+        daysOfWeek: Set<DayOfWeek>,
+        isStrictMode: Boolean
+    ) {
+        if (isSiteLocked(existing)) {
+            _statusBanner.value = "Cannot edit ${existing.pattern} while Nuclear lock is active."
+            _editingSite.value = null
+            return
+        }
+        val clean = pattern.trim().lowercase().ifBlank { existing.pattern }
+        viewModelScope.launch {
+            blockedSiteDao.updateSite(
+                existing.copy(
+                    pattern = clean,
+                    category = category,
+                    unlockChallenge = challenge,
+                    holdDurationSec = holdDurationSec,
+                    targetSteps = targetSteps,
+                    mathOperation = mathOperation,
+                    mathDifficulty = mathDifficulty,
+                    customSentence = customSentence.trim(),
+                    scheduleStart = scheduleStart,
+                    scheduleEnd = scheduleEnd,
+                    daysOfWeek = daysOfWeek,
+                    isStrictMode = isStrictMode
+                )
+            )
+            _editingSite.value = null
+            ensureForegroundService()
         }
     }
 
@@ -574,21 +709,67 @@ class BlocksViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val existing = blockedSiteDao.getAllSitesOnce().map { it.pattern.lowercase() }.toSet()
-            presets.filter { it !in existing }.forEach {
-                blockedSiteDao.insertSite(BlockedSite(pattern = it, category = category))
+            presets.filter { it !in existing }.forEach { pat ->
+                blockedSiteDao.insertSite(
+                    BlockedSite(
+                        pattern = pat,
+                        category = category,
+                        unlockChallenge = if (category == SiteCategory.ADULT) UnlockChallenge.NONE else UnlockChallenge.HOLD,
+                        holdDurationSec = 7,
+                        isStrictMode = category == SiteCategory.ADULT
+                    )
+                )
             }
+            ensureForegroundService()
         }
     }
 
     fun toggleSite(site: BlockedSite) {
+        if (isSiteLocked(site)) {
+            _statusBanner.value = "${site.pattern} is locked by Nuclear Mode."
+            return
+        }
+        val nextEnabled = !site.isEnabled
         viewModelScope.launch {
-            blockedSiteDao.updateSite(site.copy(isEnabled = !site.isEnabled))
+            blockedSiteDao.updateSite(site.copy(isEnabled = nextEnabled))
+            recordBehaviorEvent(
+                type = if (nextEnabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+                packageName = "website:${site.pattern}",
+                appName = site.pattern,
+                detail = "SITE"
+            )
         }
     }
 
     fun deleteSite(site: BlockedSite) {
+        if (isSiteLocked(site)) {
+            _statusBanner.value = "Cannot delete ${site.pattern} while Nuclear lock is active."
+            return
+        }
         viewModelScope.launch {
             blockedSiteDao.deleteSite(site)
+            recordBehaviorEvent(
+                type = BehaviorEventType.BLOCK_REMOVED,
+                packageName = "website:${site.pattern}",
+                appName = site.pattern,
+                detail = "SITE cleared"
+            )
+        }
+    }
+
+    fun activateNuclearModeForSite(site: BlockedSite, hours: Int) {
+        viewModelScope.launch {
+            val expiresAt = Instant.now().plusSeconds(hours * 3600L)
+            blockedSiteDao.updateSite(
+                site.copy(
+                    isEnabled = true,
+                    isNuclearMode = true,
+                    nuclearExpiresAt = expiresAt
+                )
+            )
+            unlockSessionManager.revokeAll()
+            _nuclearTargetSite.value = null
+            _statusBanner.value = "Nuclear Mode active for ${site.pattern} (${hours}h)."
         }
     }
 
@@ -663,6 +844,15 @@ class BlocksViewModel @Inject constructor(
         if (!rule.isEnabled) return false
         if (rule.isNuclearMode) {
             val exp = rule.nuclearExpiresAt
+            if (exp == null || Instant.now().isBefore(exp)) return true
+        }
+        return false
+    }
+
+    private fun isSiteLocked(site: BlockedSite): Boolean {
+        if (!site.isEnabled) return false
+        if (site.isNuclearMode) {
+            val exp = site.nuclearExpiresAt
             if (exp == null || Instant.now().isBefore(exp)) return true
         }
         return false

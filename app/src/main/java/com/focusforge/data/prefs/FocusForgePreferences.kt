@@ -55,8 +55,18 @@ data class FocusForgeSettings(
     val featureMathDiff: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
     val featureCustomSentence: String = "",
     val lastStepCounterRaw: Float = -1f,
-    val lastStepCounterDate: String = ""
-)
+    val lastStepCounterDate: String = "",
+    val activeTimerEndEpochMs: Long = 0L,
+    val activeTimerTotalMs: Long = 0L,
+    val activeTimerPausedRemainingMs: Long = 0L,
+    val activeTimerType: String = "POMODORO",
+    val activeTimerTitle: String = "",
+    val activeTimerMode: String = "STRICT",
+    val activeTimerPackagesCsv: String = ""
+) {
+    val activeTimerPackages: Set<String>
+        get() = activeTimerPackagesCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+}
 
 @Singleton
 class FocusForgePreferences @Inject constructor(
@@ -95,6 +105,13 @@ class FocusForgePreferences @Inject constructor(
         val FEATURE_CUSTOM_SENTENCE = stringPreferencesKey("feature_custom_sentence")
         val LAST_STEP_COUNTER_RAW = floatPreferencesKey("last_step_counter_raw")
         val LAST_STEP_COUNTER_DATE = stringPreferencesKey("last_step_counter_date")
+        val ACTIVE_TIMER_END_EPOCH = longPreferencesKey("active_timer_end_epoch")
+        val ACTIVE_TIMER_TOTAL_MS = longPreferencesKey("active_timer_total_ms")
+        val ACTIVE_TIMER_PAUSED_MS = longPreferencesKey("active_timer_paused_ms")
+        val ACTIVE_TIMER_TYPE = stringPreferencesKey("active_timer_type")
+        val ACTIVE_TIMER_TITLE = stringPreferencesKey("active_timer_title")
+        val ACTIVE_TIMER_MODE = stringPreferencesKey("active_timer_mode")
+        val ACTIVE_TIMER_PACKAGES = stringPreferencesKey("active_timer_packages")
     }
 
     val settings: Flow<FocusForgeSettings> = context.dataStore.data.map { prefs ->
@@ -139,7 +156,14 @@ class FocusForgePreferences @Inject constructor(
                 ?: ChallengeDifficulty.MEDIUM,
             featureCustomSentence = prefs[Keys.FEATURE_CUSTOM_SENTENCE] ?: "",
             lastStepCounterRaw = prefs[Keys.LAST_STEP_COUNTER_RAW] ?: -1f,
-            lastStepCounterDate = prefs[Keys.LAST_STEP_COUNTER_DATE] ?: ""
+            lastStepCounterDate = prefs[Keys.LAST_STEP_COUNTER_DATE] ?: "",
+            activeTimerEndEpochMs = prefs[Keys.ACTIVE_TIMER_END_EPOCH] ?: 0L,
+            activeTimerTotalMs = prefs[Keys.ACTIVE_TIMER_TOTAL_MS] ?: 0L,
+            activeTimerPausedRemainingMs = prefs[Keys.ACTIVE_TIMER_PAUSED_MS] ?: 0L,
+            activeTimerType = prefs[Keys.ACTIVE_TIMER_TYPE] ?: "POMODORO",
+            activeTimerTitle = prefs[Keys.ACTIVE_TIMER_TITLE] ?: "",
+            activeTimerMode = prefs[Keys.ACTIVE_TIMER_MODE] ?: "STRICT",
+            activeTimerPackagesCsv = prefs[Keys.ACTIVE_TIMER_PACKAGES] ?: ""
         )
     }
 
@@ -193,5 +217,33 @@ class FocusForgePreferences @Inject constructor(
     suspend fun setStepCounterState(rawValue: Float, dateStr: String) = update {
         it[Keys.LAST_STEP_COUNTER_RAW] = rawValue
         it[Keys.LAST_STEP_COUNTER_DATE] = dateStr
+    }
+
+    suspend fun setActiveTimerState(
+        endEpochMs: Long,
+        totalMs: Long,
+        pausedRemainingMs: Long,
+        type: String,
+        title: String?,
+        mode: String,
+        packages: Set<String>
+    ) = update {
+        it[Keys.ACTIVE_TIMER_END_EPOCH] = endEpochMs
+        it[Keys.ACTIVE_TIMER_TOTAL_MS] = totalMs
+        it[Keys.ACTIVE_TIMER_PAUSED_MS] = pausedRemainingMs
+        it[Keys.ACTIVE_TIMER_TYPE] = type
+        it[Keys.ACTIVE_TIMER_TITLE] = title.orEmpty()
+        it[Keys.ACTIVE_TIMER_MODE] = mode
+        it[Keys.ACTIVE_TIMER_PACKAGES] = packages.joinToString(",")
+    }
+
+    suspend fun clearActiveTimerState() = update {
+        it[Keys.ACTIVE_TIMER_END_EPOCH] = 0L
+        it[Keys.ACTIVE_TIMER_TOTAL_MS] = 0L
+        it[Keys.ACTIVE_TIMER_PAUSED_MS] = 0L
+        it[Keys.ACTIVE_TIMER_TYPE] = "POMODORO"
+        it[Keys.ACTIVE_TIMER_TITLE] = ""
+        it[Keys.ACTIVE_TIMER_MODE] = "STRICT"
+        it[Keys.ACTIVE_TIMER_PACKAGES] = ""
     }
 }

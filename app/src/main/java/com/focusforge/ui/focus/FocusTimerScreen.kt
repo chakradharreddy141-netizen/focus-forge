@@ -1,15 +1,10 @@
 package com.focusforge.ui.focus
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -17,11 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -30,15 +21,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.focusforge.domain.model.*
+import com.focusforge.domain.model.FocusBlockMode
+import com.focusforge.domain.model.FocusPlan
+import com.focusforge.domain.model.FocusType
 import com.focusforge.domain.timer.AmbientSound
 import com.focusforge.service.FocusTimerService.TimerState
-import java.time.DayOfWeek
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.roundToInt
 
 @Composable
 fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
@@ -89,7 +79,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // Mode selector (Pomodoro / Timer / Stopwatch)
             item {
                 FocusTypeSelector(
                     selected = state.focusType,
@@ -98,12 +87,9 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 )
             }
 
-            // Calm Focus Intensity Mode (Normal / Focus / Strict) inspired by Digital Silence
             if (state.timerState == TimerState.IDLE || state.timerState == TimerState.FINISHED) {
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("Session Block Intensity", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -115,9 +101,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                     FilterChip(
                                         selected = state.quickBlockMode == mode,
                                         onClick = { viewModel.setQuickBlockMode(mode) },
-                                        label = {
-                                            Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
-                                        },
+                                        label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -137,7 +121,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // Circular timer dial + calm feedback loop pill
             item {
                 TimerCircle(
                     focusType = state.focusType,
@@ -149,7 +132,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 )
             }
 
-            // Positive Calm Feedback Banner
             if (state.timerState == TimerState.RUNNING || state.todayResistedCount > 0) {
                 item {
                     Surface(
@@ -181,19 +163,14 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // Duration presets (hidden for stopwatch or while running)
             if ((state.timerState == TimerState.IDLE || state.timerState == TimerState.FINISHED) &&
                 state.focusType != FocusType.STOPWATCH
             ) {
                 item {
-                    DurationPicker(
-                        selectedMinutes = state.selectedMinutes,
-                        onSelect = { viewModel.setMinutes(it) }
-                    )
+                    DurationPicker(selectedMinutes = state.selectedMinutes, onSelect = { viewModel.setMinutes(it) })
                 }
             }
 
-            // Play / Pause / Stop buttons
             item {
                 TimerControls(
                     timerState = state.timerState,
@@ -204,7 +181,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 )
             }
 
-            // Data Stream Today (Calm Progress Curve inspired by Digital Silence Screen 4)
             item {
                 FocusDataStreamCard(
                     points = state.dataStreamPoints,
@@ -213,21 +189,14 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 )
             }
 
-            // Next Sessions / Scheduled Digital Silence Routines
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Next Sessions",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    TextButton(onClick = { viewModel.openNewPlanDialog() }) {
-                        Text("+ New Routine")
-                    }
+                    Text("Next Sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { viewModel.openNewPlanDialog() }) { Text("+ New Routine") }
                 }
             }
 
@@ -247,9 +216,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan(
-                                                "Reading Hours", "📖", 30, FocusBlockMode.FOCUS, AmbientSound.RAIN
-                                            )
+                                            viewModel.createStarterPlan("Reading Hours", "📖", 30, FocusBlockMode.FOCUS, AmbientSound.RAIN)
                                         },
                                         label = { Text("📖 Reading (30m)") }
                                     )
@@ -257,9 +224,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan(
-                                                "Project Work", "💻", 45, FocusBlockMode.STRICT, AmbientSound.BROWN_NOISE
-                                            )
+                                            viewModel.createStarterPlan("Project Work", "💻", 45, FocusBlockMode.STRICT, AmbientSound.BROWN_NOISE)
                                         },
                                         label = { Text("💻 Deep Work (45m)") }
                                     )
@@ -267,9 +232,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan(
-                                                "Meditation", "🧘", 15, FocusBlockMode.NORMAL, AmbientSound.FOCUS_DRONE
-                                            )
+                                            viewModel.createStarterPlan("Meditation", "🧘", 15, FocusBlockMode.NORMAL, AmbientSound.FOCUS_DRONE)
                                         },
                                         label = { Text("🧘 Meditation (15m)") }
                                     )
@@ -290,7 +253,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // Quick App Blocking During Unplanned Sessions
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -299,11 +261,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Guard All Configured Rules While Active", fontWeight = FontWeight.SemiBold)
@@ -321,16 +279,11 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // Offline Ambient Sounds
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Calm Ambient Audio", fontWeight = FontWeight.SemiBold)
                         }
@@ -360,7 +313,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // Session history
             if (state.sessionHistory.isNotEmpty()) {
                 item {
                     Text(
@@ -455,15 +407,8 @@ private fun FocusDataStreamCard(
                 fillPath.lineTo(size.width, size.height)
                 fillPath.close()
 
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(listOf(fillTop, fillBottom))
-                )
-                drawPath(
-                    path = linePath,
-                    color = lineColor,
-                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                )
+                drawPath(path = fillPath, brush = Brush.verticalGradient(listOf(fillTop, fillBottom)))
+                drawPath(path = linePath, color = lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -534,521 +479,4 @@ private fun FocusPlanCard(
             }
         }
     }
-}
-
-@Composable
-fun FocusPlanEditorDialog(
-    existing: FocusPlan?,
-    installedApps: List<FocusSelectableApp>,
-    onDismiss: () -> Unit,
-    onSave: (String, String, Boolean, Int, LocalTime?, LocalTime?, Set<DayOfWeek>, FocusBlockMode, List<String>, AmbientSound) -> Unit
-) {
-    var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "Reading Hours") }
-    var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "📖") }
-    var isPomodoro by remember(existing?.id) { mutableStateOf(existing?.isPomodoro ?: false) }
-    var durationMinutes by remember(existing?.id) { mutableIntStateOf(existing?.durationMinutes ?: 30) }
-    var useSchedule by remember(existing?.id) { mutableStateOf(existing?.startTime != null && existing.endTime != null) }
-    var startHour by remember(existing?.id) { mutableIntStateOf(existing?.startTime?.hour ?: 21) }
-    var startMinute by remember(existing?.id) { mutableIntStateOf(existing?.startTime?.minute ?: 30) }
-    var endHour by remember(existing?.id) { mutableIntStateOf(existing?.endTime?.hour ?: 22) }
-    var endMinute by remember(existing?.id) { mutableIntStateOf(existing?.endTime?.minute ?: 0) }
-    var days by remember(existing?.id) {
-        mutableStateOf(existing?.daysOfWeek?.takeIf { it.isNotEmpty() } ?: DayOfWeek.entries.toSet())
-    }
-    var blockMode by remember(existing?.id) { mutableStateOf(existing?.blockMode ?: FocusBlockMode.FOCUS) }
-    var selectedPkgs by remember(existing?.id) {
-        mutableStateOf(
-            existing?.blockedPackages?.toSet()
-                ?: installedApps.filter { it.category == AppIntentCategory.DISTRACTING }.map { it.packageName }.toSet()
-        )
-    }
-    var ambientSound by remember(existing?.id) {
-        mutableStateOf(
-            existing?.ambientSound?.let { s -> runCatching { AmbientSound.valueOf(s) }.getOrNull() }
-                ?: AmbientSound.NONE
-        )
-    }
-    var appFilter by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New Focus Session" else "Edit ${existing.title}") },
-        text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 480.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Session intention") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("📖" to "Reading", "💻" to "Project", "🧘" to "Meditation", "🏋️" to "Workout")) { (ic, name) ->
-                            FilterChip(
-                                selected = emoji == ic,
-                                onClick = {
-                                    emoji = ic
-                                    if (existing == null) title = name
-                                },
-                                label = { Text("$ic $name") }
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    Text("Timing", fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !isPomodoro && !useSchedule,
-                            onClick = { isPomodoro = false; useSchedule = false },
-                            label = { Text("Timer") }
-                        )
-                        FilterChip(
-                            selected = isPomodoro,
-                            onClick = { isPomodoro = true; useSchedule = false; durationMinutes = 25 },
-                            label = { Text("Pomodoro") }
-                        )
-                        FilterChip(
-                            selected = useSchedule,
-                            onClick = { useSchedule = true; isPomodoro = false },
-                            label = { Text("Schedule Window") }
-                        )
-                    }
-                }
-
-                if (!useSchedule) {
-                    item {
-                        Text("Duration: ${durationMinutes}m")
-                        Slider(
-                            value = durationMinutes.toFloat(),
-                            onValueChange = { durationMinutes = (it / 5f).roundToInt() * 5 },
-                            valueRange = 5f..120f
-                        )
-                    }
-                } else {
-                    item {
-                        Text("Window: ${"%02d:%02d".format(startHour, startMinute)} to ${"%02d:%02d".format(endHour, endMinute)}")
-                        Slider(
-                            value = (startHour * 2 + if (startMinute >= 30) 1 else 0).toFloat(),
-                            onValueChange = {
-                                val slot = it.roundToInt().coerceIn(0, 47)
-                                startHour = slot / 2
-                                startMinute = if (slot % 2 == 1) 30 else 0
-                            },
-                            valueRange = 0f..47f
-                        )
-                        Slider(
-                            value = (endHour * 2 + if (endMinute >= 30) 1 else 0).toFloat(),
-                            onValueChange = {
-                                val slot = it.roundToInt().coerceIn(0, 47)
-                                endHour = slot / 2
-                                endMinute = if (slot % 2 == 1) 30 else 0
-                            },
-                            valueRange = 0f..47f
-                        )
-                        Text("Repeat on", style = MaterialTheme.typography.labelLarge)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(DayOfWeek.entries) { d ->
-                                val selected = d in days
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                        .clickable {
-                                            days = if (selected) days - d else days + d
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = d.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Text("Select Block Mode", fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FocusBlockMode.entries.forEach { m ->
-                            FilterChip(
-                                selected = blockMode == m,
-                                onClick = { blockMode = m },
-                                label = { Text(m.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Text(
-                        text = when (blockMode) {
-                            FocusBlockMode.NORMAL -> "Normal: short 5s reminder pause without locking you out"
-                            FocusBlockMode.FOCUS -> "Focus: balanced 15s intentional pause"
-                            FocusBlockMode.STRICT -> "Strict: blocks interruptions completely until session completes"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                item {
-                    Text("Ambient Music (Optional)", fontWeight = FontWeight.SemiBold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(AmbientSound.entries) { sound ->
-                            FilterChip(
-                                selected = ambientSound == sound,
-                                onClick = { ambientSound = sound },
-                                label = { Text(sound.label) }
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    Text("Apps to Guard (${selectedPkgs.size})", fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(
-                        value = appFilter,
-                        onValueChange = { appFilter = it },
-                        label = { Text("Search apps") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                val filteredApps = installedApps.filter {
-                    appFilter.isBlank() || it.appName.contains(appFilter, ignoreCase = true)
-                }
-                items(filteredApps, key = { it.packageName }) { app ->
-                    val checked = app.packageName in selectedPkgs
-                    val (tagText, tagColor) = when (app.category) {
-                        AppIntentCategory.DISTRACTING -> "Distracting" to Color(0xFFFF6B6B)
-                        AppIntentCategory.NEUTRAL -> "Neutral" to Color(0xFF60A5FA)
-                        AppIntentCategory.ESSENTIAL -> "Essential" to Color(0xFF4ADE80)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = {
-                                selectedPkgs = if (it) selectedPkgs + app.packageName else selectedPkgs - app.packageName
-                            }
-                        )
-                        Text(app.appName, modifier = Modifier.weight(1f))
-                        Surface(
-                            color = tagColor.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = tagText,
-                                color = tagColor,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        title,
-                        emoji,
-                        isPomodoro,
-                        durationMinutes,
-                        if (useSchedule) LocalTime.of(startHour, startMinute) else null,
-                        if (useSchedule) LocalTime.of(endHour, endMinute) else null,
-                        days.ifEmpty { DayOfWeek.entries.toSet() },
-                        blockMode,
-                        selectedPkgs.toList(),
-                        ambientSound
-                    )
-                }
-            ) {
-                Text("Save Session")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
-fun FocusTypeSelector(selected: FocusType, onSelect: (FocusType) -> Unit, enabled: Boolean) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FocusType.entries.forEach { type ->
-            FilterChip(
-                selected = selected == type,
-                onClick = { if (enabled) onSelect(type) },
-                label = {
-                    Text(
-                        when (type) {
-                            FocusType.POMODORO -> "Pomodoro"
-                            FocusType.TIMER -> "Timer"
-                            FocusType.STOPWATCH -> "Stopwatch"
-                        }
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = when (type) {
-                            FocusType.POMODORO -> Icons.Default.Timer
-                            FocusType.TIMER -> Icons.Default.HourglassTop
-                            FocusType.STOPWATCH -> Icons.Default.Speed
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-fun TimerCircle(
-    focusType: FocusType,
-    remainingMs: Long,
-    elapsedMs: Long,
-    totalMs: Long,
-    selectedMinutes: Int,
-    timerState: TimerState
-) {
-    val progress = when {
-        timerState == TimerState.IDLE -> 1f
-        focusType == FocusType.STOPWATCH -> ((elapsedMs % 60_000L) / 60_000f)
-        totalMs > 0 -> (remainingMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
-        else -> 1f
-    }
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress,
-        animationSpec = tween(250),
-        label = "timerProgress"
-    )
-
-    Box(
-        modifier = Modifier
-            .size(220.dp)
-            .padding(10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 11.dp.toPx()
-            val diameter = size.minDimension - strokeWidth
-            val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
-
-            drawArc(
-                color = trackColor,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = Size(diameter, diameter),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-
-            drawArc(
-                color = primaryColor,
-                startAngle = -90f,
-                sweepAngle = 360f * animatedProgress,
-                useCenter = false,
-                topLeft = topLeft,
-                size = Size(diameter, diameter),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val displayMs = when {
-                timerState == TimerState.IDLE -> selectedMinutes * 60_000L
-                focusType == FocusType.STOPWATCH -> elapsedMs
-                else -> remainingMs
-            }
-            Text(
-                text = formatTimerDisplay(displayMs),
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Light,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (timerState == TimerState.RUNNING && focusType != FocusType.STOPWATCH) {
-                val endsAt = LocalTime.now().plusSeconds(remainingMs / 1000L)
-                Text(
-                    text = "Ends at ${endsAt.format(DateTimeFormatter.ofPattern("HH:mm"))}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (timerState == TimerState.PAUSED) {
-                Text(
-                    text = "PAUSED",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else if (timerState == TimerState.FINISHED) {
-                Text(
-                    text = "COMPLETE",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun DurationPicker(selectedMinutes: Int, onSelect: (Int) -> Unit) {
-    val presets = listOf(5, 10, 15, 25, 30, 45, 60, 90, 120)
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Duration",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(presets) { minutes ->
-                FilterChip(
-                    selected = selectedMinutes == minutes,
-                    onClick = { onSelect(minutes) },
-                    label = {
-                        Text(
-                            if (minutes < 60) "${minutes}m"
-                            else "${minutes / 60}h${if (minutes % 60 > 0) " ${minutes % 60}m" else ""}"
-                        )
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun TimerControls(
-    timerState: TimerState,
-    onStart: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onStop: () -> Unit
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        when (timerState) {
-            TimerState.IDLE, TimerState.FINISHED -> {
-                FilledTonalButton(
-                    onClick = onStart,
-                    modifier = Modifier
-                        .height(50.dp)
-                        .fillMaxWidth(0.65f)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Start Session", fontWeight = FontWeight.SemiBold)
-                }
-            }
-            TimerState.RUNNING -> {
-                OutlinedButton(onClick = onPause, modifier = Modifier.height(50.dp)) {
-                    Icon(Icons.Default.Pause, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Pause")
-                }
-                FilledTonalButton(
-                    onClick = onStop,
-                    modifier = Modifier.height(50.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Stop")
-                }
-            }
-            TimerState.PAUSED -> {
-                FilledTonalButton(onClick = onResume, modifier = Modifier.height(50.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Resume")
-                }
-                OutlinedButton(onClick = onStop, modifier = Modifier.height(50.dp)) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Stop")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SessionHistoryItem(session: FocusSession) {
-    ListItem(
-        headlineContent = {
-            Text(
-                when (session.type) {
-                    FocusType.POMODORO -> "Pomodoro"
-                    FocusType.TIMER -> "Timer"
-                    FocusType.STOPWATCH -> "Stopwatch"
-                }
-            )
-        },
-        supportingContent = {
-            val targetLabel = if (session.type == FocusType.STOPWATCH) "Open session" else "${session.durationMinutes}m goal"
-            Text("$targetLabel · ${session.completedMinutes}m completed")
-        },
-        leadingContent = {
-            Icon(
-                imageVector = when (session.status) {
-                    SessionStatus.COMPLETED -> Icons.Default.CheckCircle
-                    SessionStatus.ABANDONED -> Icons.Default.Cancel
-                    SessionStatus.ACTIVE -> Icons.Default.Timer
-                },
-                contentDescription = null,
-                tint = when (session.status) {
-                    SessionStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                    SessionStatus.ABANDONED -> MaterialTheme.colorScheme.error
-                    SessionStatus.ACTIVE -> MaterialTheme.colorScheme.tertiary
-                }
-            )
-        }
-    )
-}
-
-private fun formatTimerDisplay(ms: Long): String {
-    val totalSec = ms / 1000
-    val hrs = totalSec / 3600
-    val min = (totalSec % 3600) / 60
-    val sec = totalSec % 60
-    return if (hrs > 0) "%d:%02d:%02d".format(hrs, min, sec) else "%02d:%02d".format(min, sec)
 }
