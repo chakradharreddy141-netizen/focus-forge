@@ -31,6 +31,14 @@ object DatabaseModule {
         }
     }
 
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `focus_plans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `emoji` TEXT NOT NULL, `isPomodoro` INTEGER NOT NULL, `durationMinutes` INTEGER NOT NULL, `startTime` TEXT, `endTime` TEXT, `daysOfWeek` TEXT NOT NULL, `blockMode` TEXT NOT NULL, `blockedPackages` TEXT NOT NULL, `ambientSound` TEXT NOT NULL, `isEnabled` INTEGER NOT NULL)"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FocusForgeDatabase =
@@ -39,7 +47,7 @@ object DatabaseModule {
             FocusForgeDatabase::class.java,
             "focusforge.db"
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
@@ -69,4 +77,7 @@ object DatabaseModule {
 
     @Provides
     fun provideDailyStepLogDao(db: FocusForgeDatabase): DailyStepLogDao = db.dailyStepLogDao()
+
+    @Provides
+    fun provideFocusPlanDao(db: FocusForgeDatabase): FocusPlanDao = db.focusPlanDao()
 }

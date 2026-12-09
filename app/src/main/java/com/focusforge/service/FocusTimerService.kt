@@ -17,8 +17,10 @@ import com.focusforge.MainActivity
 import com.focusforge.R
 import com.focusforge.data.db.FocusSessionDao
 import com.focusforge.domain.engine.UnlockSessionManager
+import com.focusforge.domain.model.FocusBlockMode
 import com.focusforge.domain.model.FocusType
 import com.focusforge.domain.model.SessionStatus
+import com.focusforge.domain.timer.AmbientSound
 import com.focusforge.domain.timer.AmbientSoundEngine
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
@@ -52,12 +54,23 @@ class FocusTimerService : Service() {
         const val ACTION_STOP = "com.focusforge.TIMER_STOP"
         const val EXTRA_DURATION_MS = "duration_ms"
         const val EXTRA_FOCUS_TYPE = "focus_type"
+        const val EXTRA_PLAN_TITLE = "plan_title"
+        const val EXTRA_BLOCK_MODE = "block_mode"
+        const val EXTRA_BLOCKED_PACKAGES = "blocked_packages"
+        const val EXTRA_AMBIENT_SOUND = "ambient_sound"
 
         val timerState = MutableStateFlow(TimerState.IDLE)
         val remainingMs = MutableStateFlow(0L)
         val elapsedMs = MutableStateFlow(0L)
         val totalMs = MutableStateFlow(0L)
         val activeFocusType = MutableStateFlow(FocusType.POMODORO)
+        val activePlanTitle = MutableStateFlow<String?>(null)
+        val activePlanMode = MutableStateFlow(FocusBlockMode.STRICT)
+        val activePlanPackagesFlow = MutableStateFlow<Set<String>>(emptySet())
+
+        @Volatile
+        var activePlanPackages: Set<String> = emptySet()
+            private set
 
         var isRunning = false
             private set
@@ -77,7 +90,15 @@ class FocusTimerService : Service() {
                 val type = intent.getStringExtra(EXTRA_FOCUS_TYPE)
                     ?.let { runCatching { FocusType.valueOf(it) }.getOrNull() }
                     ?: FocusType.POMODORO
-                startTimer(durationMs, type)
+                val title = intent.getStringExtra(EXTRA_PLAN_TITLE)?.takeIf { it.isNotBlank() }
+                val mode = intent.getStringExtra(EXTRA_BLOCK_MODE)
+                    ?.let { runCatching { FocusBlockMode.valueOf(it) }.getOrNull() }
+                    ?: FocusBlockMode.STRICT
+                val packages = intent.getStringArrayListExtra(EXTRA_BLOCKED_PACKAGES)?.toSet() ?: emptySet()
+                val sound = intent.getStringExtra(EXTRA_AMBIENT_SOUND)
+                    ?.let { runCatching { AmbientSound.valueOf(it) }.getOrNull() }
+
+                startTimer(durationMs, type, title, mode, packages, sound)
             }
             ACTION_PAUSE -> pauseTimer()
             ACTION_RESUME -> resumeTimer()
@@ -86,16 +107,30 @@ class FocusTimerService : Service() {
         return START_STICKY
     }
 
-    private fun startTimer(durationMs: Long, type: FocusType) {
+    private fun startTimer(
+        durationMs: Long,
+        type: FocusType,
+        title: String? = null,
+        mode: FocusBlockMode = FocusBlockMode.STRICT,
+        packages: Set<String> = emptySet(),
+        sound: AmbientSound? = null
+    ) {
         unlockSessionManager.revokeAll()
         isRunning = true
         activeFocusType.value = type
+        activePlanTitle.value = title
+        activePlanMode.value = mode
+        activePlanPackages = packages
+        activePlanPackagesFlow.value = packages
+        if (sound != null && sound != AmbientSound.NONE) {
+            ambientSoundEngine.selectSound(sound)
+        }
         totalMs.value = if (type == FocusType.STOPWATCH) 0L else durationMs
         remainingMs.value = if (type == FocusType.STOPWATCH) 0L else durationMs
         elapsedMs.value = 0L
         timerState.value = TimerState.RUNNING
 
-        startForeground(NOTIFICATION_ID, buildNotification("Session started"))
+        startForeground(NOTIFICATION_ID, buildNotification(title?.let { "$it active" } ?: "Session started"))
         runTicker()
     }
 
@@ -135,6 +170,9 @@ class FocusTimerService : Service() {
     private suspend fun completeTimer() {
         isRunning = false
         timerState.value = TimerState.FINISHED
+        activePlanTitle.value = null
+        activePlanPackages = emptySet()
+        activePlanPackagesFlow.value = emptySet()
         ambientSoundEngine.stop()
         vibrateCompletion()
 
@@ -193,6 +231,9 @@ class FocusTimerService : Service() {
         remainingMs.value = 0L
         elapsedMs.value = 0L
         totalMs.value = 0L
+        activePlanTitle.value = null
+        activePlanPackages = emptySet()
+        activePlanPackagesFlow.value = emptySet()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

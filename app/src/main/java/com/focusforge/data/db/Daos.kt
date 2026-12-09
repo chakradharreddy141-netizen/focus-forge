@@ -181,3 +181,21 @@ interface DailyStepLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(log: DailyStepLog)
 }
+
+@Dao
+interface FocusPlanDao {
+    @Query("SELECT * FROM focus_plans ORDER BY id DESC")
+    fun getAllPlans(): Flow<List<FocusPlan>>
+
+    @Query("SELECT * FROM focus_plans WHERE isEnabled = 1 ORDER BY id DESC")
+    suspend fun getEnabledPlansOnce(): List<FocusPlan>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlan(plan: FocusPlan): Long
+
+    @Update
+    suspend fun updatePlan(plan: FocusPlan)
+
+    @Delete
+    suspend fun deletePlan(plan: FocusPlan)
+}

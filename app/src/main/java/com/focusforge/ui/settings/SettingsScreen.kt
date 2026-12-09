@@ -4,9 +4,12 @@ import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.health.connect.client.PermissionController
+import com.focusforge.data.usage.HealthConnectStepSyncManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,6 +64,12 @@ fun SettingsScreen(
                 context.startForegroundService(Intent(context, BlockForegroundService::class.java))
             }
         }
+    }
+
+    val healthConnectLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract()
+    ) {
+        viewModel.refreshHealthConnect()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -181,6 +190,32 @@ fun SettingsScreen(
                                 DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context)
                             } else {
                                 activityRecLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (state.healthConnectStatus != HealthConnectStepSyncManager.Status.UNAVAILABLE) {
+                item {
+                    val needsUpdate = state.healthConnectStatus == HealthConnectStepSyncManager.Status.PROVIDER_UPDATE_REQUIRED
+                    PermissionCard(
+                        icon = Icons.Default.Sync,
+                        title = if (needsUpdate) "Health Connect (Update Required)" else "Health Connect Step Sync",
+                        description = "Reads daily total steps on-device to match Google Fit & wearables",
+                        isGranted = state.hasHealthConnectSteps,
+                        onClick = {
+                            if (needsUpdate) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("market://details?id=com.google.android.apps.healthdata")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            } else {
+                                healthConnectLauncher.launch(viewModel.healthConnectStepSyncManager.requiredPermissions)
                             }
                         }
                     )

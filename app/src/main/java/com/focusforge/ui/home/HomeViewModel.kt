@@ -10,6 +10,7 @@ import com.focusforge.data.db.JournalEntryDao
 import com.focusforge.data.db.StreakDao
 import com.focusforge.data.db.UsageLogDao
 import com.focusforge.data.prefs.FocusForgePreferences
+import com.focusforge.data.usage.HealthConnectStepSyncManager
 import com.focusforge.data.usage.UsageStatsRepository
 import com.focusforge.domain.analytics.PersonalityAnalyzer
 import com.focusforge.domain.model.BehaviorEvent
@@ -51,7 +52,8 @@ class HomeViewModel @Inject constructor(
     private val dailyStepLogDao: DailyStepLogDao,
     private val focusSessionDao: FocusSessionDao,
     private val preferences: FocusForgePreferences,
-    private val usageStatsRepository: UsageStatsRepository
+    private val usageStatsRepository: UsageStatsRepository,
+    private val healthConnectStepSyncManager: HealthConnectStepSyncManager
 ) : ViewModel() {
 
     private val coreSignals = combine(
@@ -125,6 +127,7 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             usageStatsRepository.syncToday()
+            healthConnectStepSyncManager.syncRecentDays(2)
         }
     }
 }

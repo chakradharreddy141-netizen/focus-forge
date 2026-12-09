@@ -15,8 +15,8 @@ android {
         applicationId = "com.focusforge"
         minSdk = 26 // Android 8+ for UsageStats reliability
         targetSdk = 35 // Android 15
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -117,6 +117,9 @@ dependencies {
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
+
+    // Health Connect (local offline step sync)
+    implementation(libs.androidx.health.connect)
 
     // Unit testing
     testImplementation(libs.junit)

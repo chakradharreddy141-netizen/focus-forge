@@ -32,6 +32,13 @@
     <!-- Step tracking for Walk X Steps challenge & daily step wellness insights -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <!-- Offline on-device Health Connect read permission for accurate daily steps (matches Google Fit / wearables) -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
+
     <application
         android:name=".FocusForgeApp"
         android:allowBackup="true"
@@ -52,6 +59,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Health Connect privacy rationale & permissions explanation (Android 8-15) -->
+        <activity
+            android:name=".ui.onboarding.PermissionsRationaleActivity"
+            android:exported="true"
+            android:theme="@style/Theme.FocusForge">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".ui.onboarding.PermissionsRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Accessibility Service - core of app, content, and browser URL blocking -->
         <service

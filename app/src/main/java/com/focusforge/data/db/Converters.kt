@@ -113,4 +113,30 @@ class Converters {
     @TypeConverter
     fun toNullableJournalMood(value: String?): JournalMood? =
         value?.let { runCatching { JournalMood.valueOf(it) }.getOrNull() }
+
+    @TypeConverter
+    fun fromFocusBlockMode(value: FocusBlockMode): String = value.name
+
+    @TypeConverter
+    fun toFocusBlockMode(value: String): FocusBlockMode =
+        runCatching { FocusBlockMode.valueOf(value) }.getOrDefault(FocusBlockMode.FOCUS)
+
+    @TypeConverter
+    fun fromStringList(value: List<String>): String =
+        org.json.JSONArray(value).toString()
+
+    @TypeConverter
+    fun toStringList(value: String): List<String> {
+        if (value.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(value)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        }.getOrElse {
+            value.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        }
+    }
 }

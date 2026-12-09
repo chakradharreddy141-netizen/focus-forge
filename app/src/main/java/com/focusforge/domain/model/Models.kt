@@ -187,3 +187,31 @@ data class DailyStepLog(
     val totalSteps: Int = 0,
     val challengeSteps: Int = 0
 )
+
+enum class FocusBlockMode {
+    NORMAL,
+    FOCUS,
+    STRICT
+}
+
+enum class AppIntentCategory {
+    DISTRACTING,
+    NEUTRAL,
+    ESSENTIAL
+}
+
+@Entity(tableName = "focus_plans")
+data class FocusPlan(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val emoji: String = "🧘",
+    val isPomodoro: Boolean = false,
+    val durationMinutes: Int = 30,
+    val startTime: LocalTime? = null,
+    val endTime: LocalTime? = null,
+    val daysOfWeek: Set<DayOfWeek> = emptySet(),
+    val blockMode: FocusBlockMode = FocusBlockMode.FOCUS,
+    val blockedPackages: List<String> = emptyList(),
+    val ambientSound: String = "NONE",
+    val isEnabled: Boolean = true
+)

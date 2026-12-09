@@ -2,6 +2,7 @@ package com.focusforge.data.backup
 
 import com.focusforge.data.db.BlockRuleDao
 import com.focusforge.data.db.BlockedSiteDao
+import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.db.StreakDao
 import com.focusforge.data.prefs.FocusForgePreferences
 import com.focusforge.data.prefs.WallpaperTemplate
@@ -24,6 +25,7 @@ class ConfigBackupManager @Inject constructor(
     private val blockRuleDao: BlockRuleDao,
     private val blockedSiteDao: BlockedSiteDao,
     private val streakDao: StreakDao,
+    private val focusPlanDao: FocusPlanDao,
     private val preferences: FocusForgePreferences
 ) {
 
@@ -31,9 +33,10 @@ class ConfigBackupManager @Inject constructor(
         val rules = blockRuleDao.getAllRulesOnce()
         val sites = blockedSiteDao.getAllSitesOnce()
         val streaks = streakDao.getAllStreaksOnce()
+        val plans = focusPlanDao.getEnabledPlansOnce()
         val prefs = preferences.getSnapshot()
 
-        return serializeToJson(rules, sites, streaks, prefs)
+        return serializeToJson(rules, sites, streaks, prefs, plans)
     }
 
     suspend fun importFromJson(jsonString: String): ImportSummary {
@@ -42,6 +45,39 @@ class ConfigBackupManager @Inject constructor(
         var importedRules = 0
         var importedSites = 0
         var importedStreaks = 0
+
+        val plansArr = root.optJSONArray("focus_plans") ?: JSONArray()
+        for (i in 0 until plansArr.length()) {
+            val obj = plansArr.getJSONObject(i)
+            val daysArr = obj.optJSONArray("days_of_week") ?: JSONArray()
+            val days = buildSet {
+                for (j in 0 until daysArr.length()) {
+                    runCatching { DayOfWeek.valueOf(daysArr.getString(j)) }.getOrNull()?.let(::add)
+                }
+            }
+            val pkgsArr = obj.optJSONArray("blocked_packages") ?: JSONArray()
+            val pkgs = buildList {
+                for (j in 0 until pkgsArr.length()) {
+                    pkgsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            focusPlanDao.insertPlan(
+                FocusPlan(
+                    title = obj.optString("title", "Focus Session"),
+                    emoji = obj.optString("emoji", "🧘"),
+                    isPomodoro = obj.optBoolean("is_pomodoro", false),
+                    durationMinutes = obj.optInt("duration_minutes", 30),
+                    startTime = if (obj.has("start_time")) runCatching { LocalTime.parse(obj.getString("start_time")) }.getOrNull() else null,
+                    endTime = if (obj.has("end_time")) runCatching { LocalTime.parse(obj.getString("end_time")) }.getOrNull() else null,
+                    daysOfWeek = days,
+                    blockMode = runCatching { FocusBlockMode.valueOf(obj.optString("block_mode", "FOCUS")) }
+                        .getOrDefault(FocusBlockMode.FOCUS),
+                    blockedPackages = pkgs,
+                    ambientSound = obj.optString("ambient_sound", "NONE"),
+                    isEnabled = obj.optBoolean("is_enabled", true)
+                )
+            )
+        }
 
         val rulesArr = root.optJSONArray("block_rules") ?: JSONArray()
         for (i in 0 until rulesArr.length()) {
@@ -124,7 +160,8 @@ class ConfigBackupManager @Inject constructor(
             rules: List<BlockRule>,
             sites: List<BlockedSite>,
             streaks: List<Streak>,
-            prefs: com.focusforge.data.prefs.FocusForgeSettings
+            prefs: com.focusforge.data.prefs.FocusForgeSettings,
+            plans: List<FocusPlan> = emptyList()
         ): String {
             val root = JSONObject()
             root.put("schema_version", 1)
@@ -177,6 +214,24 @@ class ConfigBackupManager @Inject constructor(
                 })
             }
             root.put("streaks", streaksArr)
+
+            val plansArr = JSONArray()
+            for (p in plans) {
+                plansArr.put(JSONObject().apply {
+                    put("title", p.title)
+                    put("emoji", p.emoji)
+                    put("is_pomodoro", p.isPomodoro)
+                    put("duration_minutes", p.durationMinutes)
+                    if (p.startTime != null) put("start_time", p.startTime.toString())
+                    if (p.endTime != null) put("end_time", p.endTime.toString())
+                    put("days_of_week", JSONArray(p.daysOfWeek.map { it.name }))
+                    put("block_mode", p.blockMode.name)
+                    put("blocked_packages", JSONArray(p.blockedPackages))
+                    put("ambient_sound", p.ambientSound)
+                    put("is_enabled", p.isEnabled)
+                })
+            }
+            root.put("focus_plans", plansArr)
 
             root.put("settings", JSONObject().apply {
                 put("amoled_dark", prefs.amoledDarkMode)

@@ -4,20 +4,34 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.focusforge.data.db.BehaviorEventDao
+import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.db.FocusSessionDao
+import com.focusforge.data.db.UsageLogDao
 import com.focusforge.data.prefs.FocusForgePreferences
-import com.focusforge.domain.model.FocusSession
-import com.focusforge.domain.model.FocusType
+import com.focusforge.domain.engine.BlockRuleEngine
+import com.focusforge.domain.model.*
 import com.focusforge.domain.timer.AmbientSound
 import com.focusforge.domain.timer.AmbientSoundEngine
 import com.focusforge.service.FocusTimerService
 import com.focusforge.service.FocusTimerService.TimerState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import javax.inject.Inject
+
+data class FocusSelectableApp(
+    val packageName: String,
+    val appName: String,
+    val category: AppIntentCategory
+)
 
 data class FocusUiState(
     val timerState: TimerState = TimerState.IDLE,
@@ -26,30 +40,79 @@ data class FocusUiState(
     val totalMs: Long = 0L,
     val selectedMinutes: Int = 25,
     val focusType: FocusType = FocusType.POMODORO,
+    val quickBlockMode: FocusBlockMode = FocusBlockMode.FOCUS,
+    val activePlanTitle: String? = null,
+    val activePlanMode: FocusBlockMode = FocusBlockMode.STRICT,
+    val activeShieldedPackagesCount: Int = 0,
     val blockDistractionsDuringFocus: Boolean = true,
     val activeSound: AmbientSound = AmbientSound.NONE,
     val soundVolume: Float = 0.45f,
-    val sessionHistory: List<FocusSession> = emptyList()
+    val sessionHistory: List<FocusSession> = emptyList(),
+    val plans: List<FocusPlan> = emptyList(),
+    val installedApps: List<FocusSelectableApp> = emptyList(),
+    val dataStreamPoints: List<Int> = emptyList(),
+    val todayResistedCount: Int = 0,
+    val todayBlockedAttempts: Int = 0,
+    val showPlanDialog: Boolean = false,
+    val editingPlan: FocusPlan? = null
 )
 
 @HiltViewModel
 class FocusTimerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val focusSessionDao: FocusSessionDao,
+    private val focusPlanDao: FocusPlanDao,
+    private val behaviorEventDao: BehaviorEventDao,
+    private val usageLogDao: UsageLogDao,
     private val preferences: FocusForgePreferences,
     private val ambientSoundEngine: AmbientSoundEngine
 ) : ViewModel() {
 
     private val _selectedMinutes = MutableStateFlow(25)
     private val _focusType = MutableStateFlow(FocusType.POMODORO)
+    private val _quickBlockMode = MutableStateFlow(FocusBlockMode.FOCUS)
+    private val _installedApps = MutableStateFlow<List<FocusSelectableApp>>(emptyList())
+    private val _showPlanDialog = MutableStateFlow(false)
+    private val _editingPlan = MutableStateFlow<FocusPlan?>(null)
+
+    private data class TimerSnapshot(
+        val timerState: TimerState,
+        val remainingMs: Long,
+        val elapsedMs: Long,
+        val totalMs: Long,
+        val activePlanTitle: String?
+    )
+
+    private data class ServiceExtraSnapshot(
+        val activePlanMode: FocusBlockMode,
+        val activePlanPackages: Set<String>,
+        val quickBlockMode: FocusBlockMode,
+        val installedApps: List<FocusSelectableApp>,
+        val dialogPair: Pair<Boolean, FocusPlan?>
+    )
 
     private val timerFlows = combine(
         FocusTimerService.timerState,
         FocusTimerService.remainingMs,
         FocusTimerService.elapsedMs,
-        FocusTimerService.totalMs
-    ) { state, rem, elapsed, total ->
-        listOf(state, rem, elapsed, total)
+        FocusTimerService.totalMs,
+        FocusTimerService.activePlanTitle
+    ) { state, rem, elapsed, total, title ->
+        TimerSnapshot(state, rem, elapsed, total, title)
+    }
+
+    private val dialogFlow = combine(_showPlanDialog, _editingPlan) { show, editing ->
+        show to editing
+    }
+
+    private val serviceExtras = combine(
+        FocusTimerService.activePlanMode,
+        FocusTimerService.activePlanPackagesFlow,
+        _quickBlockMode,
+        _installedApps,
+        dialogFlow
+    ) { mode, pkgs, quickMode, apps, dialog ->
+        ServiceExtraSnapshot(mode, pkgs, quickMode, apps, dialog)
     }
 
     private val configFlows = combine(
@@ -62,28 +125,128 @@ class FocusTimerViewModel @Inject constructor(
         listOf(mins, type, settings.focusBlockDistractions, sound, vol)
     }
 
+    private val dataFlows = combine(
+        focusSessionDao.getAllSessions(),
+        focusPlanDao.getAllPlans(),
+        behaviorEventDao.getRecentEvents(150),
+        usageLogDao.getLogsForDate(LocalDate.now())
+    ) { sessions, plans, events, todayLogs ->
+        listOf(sessions, plans, events, todayLogs)
+    }
+
     val uiState: StateFlow<FocusUiState> = combine(
         timerFlows,
+        serviceExtras,
         configFlows,
-        focusSessionDao.getAllSessions()
-    ) { t, c, history ->
+        dataFlows
+    ) { t, ext, c, d ->
+        val activePkgs = ext.activePlanPackages
+        @Suppress("UNCHECKED_CAST")
+        val sessions = d[0] as List<FocusSession>
+        @Suppress("UNCHECKED_CAST")
+        val plans = d[1] as List<FocusPlan>
+        @Suppress("UNCHECKED_CAST")
+        val events = d[2] as List<BehaviorEvent>
+        @Suppress("UNCHECKED_CAST")
+        val todayLogs = d[3] as List<UsageLog>
+
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val todayEvents = events.filter { it.timestamp.atZone(zone).toLocalDate() == today }
+        val resisted = todayEvents.count { it.eventType == BehaviorEventType.URGE_RESISTED }
+        val unlocked = todayEvents.count { it.eventType == BehaviorEventType.APP_UNLOCKED }
+        val blockedAttempts = maxOf(todayLogs.sumOf { it.blockedCount }, resisted + unlocked)
+
+        // Build 8 calm 3-hour time buckets across today (00-03 .. 21-24) representing focus stability / deflection pulse
+        val buckets = IntArray(8)
+        todayEvents.forEach { ev ->
+            val hr = ev.timestamp.atZone(zone).hour
+            val idx = (hr / 3).coerceIn(0, 7)
+            when (ev.eventType) {
+                BehaviorEventType.URGE_RESISTED -> buckets[idx] += 2
+                BehaviorEventType.APP_UNLOCKED -> buckets[idx] = (buckets[idx] - 1).coerceAtLeast(0)
+                BehaviorEventType.BLOCK_ADDED, BehaviorEventType.BLOCK_ENABLED -> buckets[idx] += 1
+                else -> Unit
+            }
+        }
+        sessions.filter {
+            it.status == SessionStatus.COMPLETED && it.startedAt.atZone(zone).toLocalDate() == today
+        }.forEach { sess ->
+            val idx = (sess.startedAt.atZone(zone).hour / 3).coerceIn(0, 7)
+            buckets[idx] += 3
+        }
+
         FocusUiState(
-            timerState = t[0] as TimerState,
-            remainingMs = t[1] as Long,
-            elapsedMs = t[2] as Long,
-            totalMs = t[3] as Long,
+            timerState = t.timerState,
+            remainingMs = t.remainingMs,
+            elapsedMs = t.elapsedMs,
+            totalMs = t.totalMs,
             selectedMinutes = c[0] as Int,
             focusType = c[1] as FocusType,
+            quickBlockMode = ext.quickBlockMode,
+            activePlanTitle = t.activePlanTitle,
+            activePlanMode = ext.activePlanMode,
+            activeShieldedPackagesCount = activePkgs.size,
             blockDistractionsDuringFocus = c[2] as Boolean,
             activeSound = c[3] as AmbientSound,
             soundVolume = c[4] as Float,
-            sessionHistory = history
+            sessionHistory = sessions,
+            plans = plans,
+            installedApps = ext.installedApps,
+            dataStreamPoints = buckets.toList(),
+            todayResistedCount = resisted,
+            todayBlockedAttempts = blockedAttempts,
+            showPlanDialog = ext.dialogPair.first,
+            editingPlan = ext.dialogPair.second
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = FocusUiState()
     )
+
+    init {
+        loadApps()
+    }
+
+    private fun loadApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pm = context.packageManager
+            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = pm.queryIntentActivities(mainIntent, 0)
+            val map = linkedMapOf<String, FocusSelectableApp>()
+            resolved.forEach { info ->
+                val pkg = info.activityInfo?.packageName ?: return@forEach
+                if (pkg == context.packageName) return@forEach
+                val label = info.loadLabel(pm)?.toString() ?: pkg
+                map[pkg] = FocusSelectableApp(
+                    packageName = pkg,
+                    appName = label,
+                    category = BlockRuleEngine.classifyAppIntent(pkg, label)
+                )
+            }
+            val knownPlatforms = listOf(
+                "com.google.android.youtube" to "YouTube",
+                "com.instagram.android" to "Instagram",
+                "com.twitter.android" to "X",
+                "com.facebook.katana" to "Facebook",
+                "com.snapchat.android" to "Snapchat",
+                "com.reddit.frontpage" to "Reddit"
+            )
+            for ((pkg, name) in knownPlatforms) {
+                if (pkg !in map) {
+                    runCatching {
+                        val info = pm.getApplicationInfo(pkg, 0)
+                        val label = pm.getApplicationLabel(info)?.toString() ?: name
+                        map[pkg] = FocusSelectableApp(pkg, label, AppIntentCategory.DISTRACTING)
+                    }
+                }
+            }
+            _installedApps.value = map.values.sortedWith(
+                compareBy<FocusSelectableApp> { it.category.ordinal }.thenBy { it.appName.lowercase() }
+            )
+        }
+    }
 
     fun setMinutes(minutes: Int) {
         _selectedMinutes.value = minutes
@@ -96,6 +259,10 @@ class FocusTimerViewModel @Inject constructor(
             FocusType.TIMER -> 45
             FocusType.STOPWATCH -> 0
         }
+    }
+
+    fun setQuickBlockMode(mode: FocusBlockMode) {
+        _quickBlockMode.value = mode
     }
 
     fun setBlockDistractions(enabled: Boolean) {
@@ -112,15 +279,129 @@ class FocusTimerViewModel @Inject constructor(
         ambientSoundEngine.setVolume(vol)
     }
 
+    fun openNewPlanDialog() {
+        _editingPlan.value = null
+        _showPlanDialog.value = true
+    }
+
+    fun openEditPlanDialog(plan: FocusPlan) {
+        _editingPlan.value = plan
+        _showPlanDialog.value = true
+    }
+
+    fun closePlanDialog() {
+        _showPlanDialog.value = false
+        _editingPlan.value = null
+    }
+
+    fun savePlan(
+        existing: FocusPlan?,
+        title: String,
+        emoji: String,
+        isPomodoro: Boolean,
+        durationMinutes: Int,
+        startTime: LocalTime?,
+        endTime: LocalTime?,
+        daysOfWeek: Set<DayOfWeek>,
+        blockMode: FocusBlockMode,
+        blockedPackages: List<String>,
+        ambientSound: AmbientSound
+    ) {
+        val cleanTitle = title.trim().ifBlank { "Silence Session" }
+        viewModelScope.launch {
+            val plan = FocusPlan(
+                id = existing?.id ?: 0,
+                title = cleanTitle,
+                emoji = emoji,
+                isPomodoro = isPomodoro,
+                durationMinutes = durationMinutes.coerceIn(5, 180),
+                startTime = startTime,
+                endTime = endTime,
+                daysOfWeek = daysOfWeek,
+                blockMode = blockMode,
+                blockedPackages = blockedPackages,
+                ambientSound = ambientSound.name,
+                isEnabled = existing?.isEnabled ?: true
+            )
+            if (existing != null) focusPlanDao.updatePlan(plan) else focusPlanDao.insertPlan(plan)
+            closePlanDialog()
+        }
+    }
+
+    fun createStarterPlan(title: String, emoji: String, minutes: Int, mode: FocusBlockMode, sound: AmbientSound) {
+        viewModelScope.launch {
+            val distractingDefaults = _installedApps.value
+                .filter { it.category == AppIntentCategory.DISTRACTING }
+                .map { it.packageName }
+            focusPlanDao.insertPlan(
+                FocusPlan(
+                    title = title,
+                    emoji = emoji,
+                    isPomodoro = minutes == 25,
+                    durationMinutes = minutes,
+                    startTime = null,
+                    endTime = null,
+                    daysOfWeek = emptySet(),
+                    blockMode = mode,
+                    blockedPackages = distractingDefaults,
+                    ambientSound = sound.name,
+                    isEnabled = true
+                )
+            )
+        }
+    }
+
+    fun togglePlanEnabled(plan: FocusPlan) {
+        viewModelScope.launch {
+            focusPlanDao.updatePlan(plan.copy(isEnabled = !plan.isEnabled))
+        }
+    }
+
+    fun deletePlan(plan: FocusPlan) {
+        viewModelScope.launch {
+            focusPlanDao.deletePlan(plan)
+        }
+    }
+
+    fun startPlan(plan: FocusPlan) {
+        val type = if (plan.isPomodoro) FocusType.POMODORO else FocusType.TIMER
+        val sound = runCatching { AmbientSound.valueOf(plan.ambientSound) }.getOrDefault(AmbientSound.NONE)
+        val durationMin = if (plan.startTime != null && plan.endTime != null) {
+            val startMin = plan.startTime.hour * 60 + plan.startTime.minute
+            val endMin = plan.endTime.hour * 60 + plan.endTime.minute
+            val diff = if (endMin > startMin) endMin - startMin else (24 * 60 - startMin + endMin)
+            diff.coerceIn(5, 240)
+        } else {
+            plan.durationMinutes
+        }
+        _focusType.value = type
+        _selectedMinutes.value = durationMin
+        _quickBlockMode.value = plan.blockMode
+        launchServiceStart(
+            durationMs = durationMin * 60_000L,
+            type = type,
+            title = "${plan.emoji} ${plan.title}",
+            mode = plan.blockMode,
+            packages = plan.blockedPackages,
+            sound = sound
+        )
+        viewModelScope.launch {
+            focusSessionDao.insertSession(
+                FocusSession(type = type, durationMinutes = durationMin, startedAt = Instant.now())
+            )
+        }
+    }
+
     fun startTimer() {
         val durationMs = _selectedMinutes.value * 60 * 1000L
-        val intent = Intent(context, FocusTimerService::class.java).apply {
-            action = FocusTimerService.ACTION_START
-            putExtra(FocusTimerService.EXTRA_DURATION_MS, durationMs)
-            putExtra(FocusTimerService.EXTRA_FOCUS_TYPE, _focusType.value.name)
-        }
-        context.startForegroundService(intent)
-
+        launchServiceStart(
+            durationMs = durationMs,
+            type = _focusType.value,
+            title = null,
+            mode = _quickBlockMode.value,
+            packages = emptyList(),
+            sound = ambientSoundEngine.activeSound.value
+        )
         viewModelScope.launch {
             focusSessionDao.insertSession(
                 FocusSession(
@@ -130,6 +411,26 @@ class FocusTimerViewModel @Inject constructor(
                 )
             )
         }
+    }
+
+    private fun launchServiceStart(
+        durationMs: Long,
+        type: FocusType,
+        title: String?,
+        mode: FocusBlockMode,
+        packages: List<String>,
+        sound: AmbientSound
+    ) {
+        val intent = Intent(context, FocusTimerService::class.java).apply {
+            action = FocusTimerService.ACTION_START
+            putExtra(FocusTimerService.EXTRA_DURATION_MS, durationMs)
+            putExtra(FocusTimerService.EXTRA_FOCUS_TYPE, type.name)
+            if (title != null) putExtra(FocusTimerService.EXTRA_PLAN_TITLE, title)
+            putExtra(FocusTimerService.EXTRA_BLOCK_MODE, mode.name)
+            putStringArrayListExtra(FocusTimerService.EXTRA_BLOCKED_PACKAGES, ArrayList(packages))
+            putExtra(FocusTimerService.EXTRA_AMBIENT_SOUND, sound.name)
+        }
+        context.startForegroundService(intent)
     }
 
     fun pauseTimer() {

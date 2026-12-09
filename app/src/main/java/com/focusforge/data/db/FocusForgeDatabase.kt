@@ -15,9 +15,10 @@ import com.focusforge.domain.model.*
         JournalEntry::class,
         FocusSession::class,
         BehaviorEvent::class,
-        DailyStepLog::class
+        DailyStepLog::class,
+        FocusPlan::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -31,4 +32,5 @@ abstract class FocusForgeDatabase : RoomDatabase() {
     abstract fun focusSessionDao(): FocusSessionDao
     abstract fun behaviorEventDao(): BehaviorEventDao
     abstract fun dailyStepLogDao(): DailyStepLogDao
+    abstract fun focusPlanDao(): FocusPlanDao
 }

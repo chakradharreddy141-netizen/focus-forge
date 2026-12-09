@@ -306,11 +306,17 @@ class BlockAccessibilityService : AccessibilityService() {
             }
         }
 
+        val resolvedLabel = runCatching {
+            val info = packageManager.getApplicationInfo(snapshot.packageName, 0)
+            packageManager.getApplicationLabel(info)?.toString()
+        }.getOrNull()
+
         val appDecision = blockRuleEngine.evaluateApp(
             packageName = snapshot.packageName,
             detectedFeatures = snapshot.detectedFeatures,
             visibleTexts = snapshot.visibleTexts,
-            isInstagramDmSafeScreen = snapshot.isInstagramDmSafe
+            isInstagramDmSafeScreen = snapshot.isInstagramDmSafe,
+            resolvedAppName = resolvedLabel
         )
         if (appDecision != null) {
             triggerDecision(appDecision)

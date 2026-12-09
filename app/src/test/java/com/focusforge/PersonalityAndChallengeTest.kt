@@ -2,6 +2,7 @@ package com.focusforge
 
 import com.focusforge.domain.analytics.PersonalityAnalyzer
 import com.focusforge.domain.analytics.RemedyCategory
+import com.focusforge.domain.engine.BlockRuleEngine
 import com.focusforge.domain.engine.ChallengeProblemGenerator
 import com.focusforge.domain.model.*
 import org.junit.Assert.*
@@ -91,5 +92,28 @@ class PersonalityAndChallengeTest {
         assertTrue(report.remedies.any { it.category == RemedyCategory.LOCK })
         assertTrue(report.remedies.any { it.category == RemedyCategory.SCHEDULE })
         assertTrue(report.topReasonThemes.isNotEmpty())
+    }
+
+    @Test
+    fun `digital silence app classifier and focus modes map accurately`() {
+        assertEquals(AppIntentCategory.DISTRACTING, BlockRuleEngine.classifyAppIntent("com.instagram.android", "Instagram"))
+        assertEquals(AppIntentCategory.ESSENTIAL, BlockRuleEngine.classifyAppIntent("com.google.android.dialer", "Phone"))
+        assertEquals(AppIntentCategory.NEUTRAL, BlockRuleEngine.classifyAppIntent("com.example.notes", "Notes"))
+
+        val normal = BlockRuleEngine.decisionForFocusMode("YouTube", "com.google.android.youtube", "Reading", FocusBlockMode.NORMAL)
+        assertEquals(UnlockChallenge.HOLD, normal.challenge)
+        assertEquals(5, normal.holdDurationSec)
+        assertFalse(normal.isStrict)
+
+        val focus = BlockRuleEngine.decisionForFocusMode("YouTube", "com.google.android.youtube", "Reading", FocusBlockMode.FOCUS)
+        assertEquals(UnlockChallenge.HOLD, focus.challenge)
+        assertEquals(15, focus.holdDurationSec)
+        assertTrue(focus.isFocusLock)
+        assertFalse(focus.isStrict)
+
+        val strict = BlockRuleEngine.decisionForFocusMode("YouTube", "com.google.android.youtube", "Reading", FocusBlockMode.STRICT)
+        assertEquals(UnlockChallenge.NONE, strict.challenge)
+        assertTrue(strict.isFocusLock)
+        assertTrue(strict.isStrict)
     }
 }

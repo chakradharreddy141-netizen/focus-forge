@@ -2,6 +2,7 @@ package com.focusforge.domain.engine
 
 import com.focusforge.data.db.BlockRuleDao
 import com.focusforge.data.db.BlockedSiteDao
+import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.detectors.ContentDetectors
 import com.focusforge.data.prefs.FocusForgePreferences
 import com.focusforge.data.prefs.FocusForgeSettings
@@ -23,6 +24,7 @@ import javax.inject.Singleton
 class BlockRuleEngine @Inject constructor(
     private val blockRuleDao: BlockRuleDao,
     private val blockedSiteDao: BlockedSiteDao,
+    private val focusPlanDao: FocusPlanDao,
     private val preferences: FocusForgePreferences,
     private val usageStatsRepository: UsageStatsRepository,
     private val unlockSessionManager: UnlockSessionManager
@@ -52,7 +54,8 @@ class BlockRuleEngine @Inject constructor(
         packageName: String,
         detectedFeatures: Set<FeatureTarget> = emptySet(),
         visibleTexts: List<String> = emptyList(),
-        isInstagramDmSafeScreen: Boolean = false
+        isInstagramDmSafeScreen: Boolean = false,
+        resolvedAppName: String? = null
     ): BlockDecision? {
         if (unlockSessionManager.isSuppressed(packageName)) return null
 
@@ -150,21 +153,54 @@ class BlockRuleEngine @Inject constructor(
             }
         }
 
-        // 2. Focus Session Lock: ONLY full-blocks apps that have FULL_APP or TIME_BUDGET rules
-        //    (so FEATURE_ONLY rules like "block YouTube Shorts only" never lock the whole app)
+        // 2. Active Focus Timer Session (Digital Silence 3-mode enforcement: Normal / Focus / Strict)
         val hasWholeAppRule = rules.any {
             it.isEnabled && (it.blockType == BlockType.FULL_APP || it.blockType == BlockType.TIME_BUDGET)
         }
-        if (FocusTimerService.isRunning && settings.focusBlockDistractions && hasWholeAppRule) {
-            val appName = rules.first().appName
-            return BlockDecision(
-                appName = appName,
-                packageName = packageName,
-                challenge = UnlockChallenge.NONE,
-                isFocusLock = true,
-                isStrict = true,
-                customReason = "Focus Session is running. Stay locked in until the timer completes."
-            )
+        val activePlanPkgs = FocusTimerService.activePlanPackages
+        val inActiveTimerTarget = if (activePlanPkgs.isNotEmpty()) {
+            packageName in activePlanPkgs
+        } else {
+            settings.focusBlockDistractions && hasWholeAppRule
+        }
+        if (FocusTimerService.isRunning && inActiveTimerTarget) {
+            val mode = FocusTimerService.activePlanMode.value
+            if (mode == FocusBlockMode.STRICT || !unlockSessionManager.isAppUnlocked(packageName)) {
+                val appLabel = rules.firstOrNull()?.appName ?: resolvedAppName ?: packageName
+                val sessionTitle = FocusTimerService.activePlanTitle.value ?: "Focus Session"
+                return decisionForFocusMode(
+                    appName = appLabel,
+                    packageName = packageName,
+                    sessionTitle = sessionTitle,
+                    mode = mode
+                )
+            }
+        }
+
+        // 2b. Scheduled Digital Silence FocusPlans matching current day & time window
+        val activeScheduledPlan = focusPlanDao.getEnabledPlansOnce().firstOrNull { plan ->
+            plan.startTime != null &&
+                plan.endTime != null &&
+                packageName in plan.blockedPackages &&
+                isWithinSchedule(
+                    plan.startTime,
+                    plan.endTime,
+                    plan.daysOfWeek.ifEmpty { DayOfWeek.entries.toSet() },
+                    nowTime,
+                    today
+                )
+        }
+        if (activeScheduledPlan != null) {
+            val mode = activeScheduledPlan.blockMode
+            if (mode == FocusBlockMode.STRICT || !unlockSessionManager.isAppUnlocked(packageName)) {
+                val appLabel = rules.firstOrNull()?.appName ?: resolvedAppName ?: packageName
+                return decisionForFocusMode(
+                    appName = appLabel,
+                    packageName = packageName,
+                    sessionTitle = activeScheduledPlan.title,
+                    mode = mode
+                )
+            }
         }
 
         // 3. Bedtime Guardian: ONLY applies to FULL_APP / TIME_BUDGET rules
@@ -316,6 +352,60 @@ class BlockRuleEngine @Inject constructor(
             val start = LocalTime.of(settings.bedtimeStartHour, settings.bedtimeStartMinute)
             val end = LocalTime.of(settings.bedtimeEndHour, settings.bedtimeEndMinute)
             return isWithinSchedule(start, end, DayOfWeek.entries.toSet(), now, DayOfWeek.MONDAY)
+        }
+
+        fun decisionForFocusMode(
+            appName: String,
+            packageName: String,
+            sessionTitle: String,
+            mode: FocusBlockMode
+        ): BlockDecision = when (mode) {
+            FocusBlockMode.NORMAL -> BlockDecision(
+                appName = appName,
+                packageName = packageName,
+                challenge = UnlockChallenge.HOLD,
+                holdDurationSec = 5,
+                isFocusLock = false,
+                isStrict = false,
+                customReason = "$sessionTitle (Normal Mode): Pause 5s if you really need this."
+            )
+            FocusBlockMode.FOCUS -> BlockDecision(
+                appName = appName,
+                packageName = packageName,
+                challenge = UnlockChallenge.HOLD,
+                holdDurationSec = 15,
+                isFocusLock = true,
+                isStrict = false,
+                customReason = "$sessionTitle (Focus Mode): Guarding your quiet space."
+            )
+            FocusBlockMode.STRICT -> BlockDecision(
+                appName = appName,
+                packageName = packageName,
+                challenge = UnlockChallenge.NONE,
+                isFocusLock = true,
+                isStrict = true,
+                customReason = "$sessionTitle (Strict Mode): Locked until session ends."
+            )
+        }
+
+        fun classifyAppIntent(packageName: String, appName: String): AppIntentCategory {
+            val lowerPkg = packageName.lowercase()
+            val lowerName = appName.lowercase()
+            val distractingMarkers = listOf(
+                "youtube", "instagram", "twitter", "facebook", "snapchat", "reddit",
+                "tiktok", "netflix", "primevideo", "hotstar", "spotify", "twitch",
+                "pinterest", "discord", "game", "pubg", "bgmi", "freefire", "clash"
+            )
+            val essentialMarkers = listOf(
+                "dialer", "phone", "contacts", "messaging", "mms", "clock", "alarm",
+                "deskclock", "calculator", "camera", "calendar", "settings", "emergency",
+                "health", "fit", "upi", "pay", "bank", "maps"
+            )
+            return when {
+                distractingMarkers.any { it in lowerPkg || it in lowerName } -> AppIntentCategory.DISTRACTING
+                essentialMarkers.any { it in lowerPkg || it in lowerName } -> AppIntentCategory.ESSENTIAL
+                else -> AppIntentCategory.NEUTRAL
+            }
         }
     }
 }

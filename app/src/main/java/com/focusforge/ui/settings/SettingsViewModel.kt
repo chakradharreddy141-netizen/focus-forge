@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.focusforge.data.backup.ConfigBackupManager
 import com.focusforge.data.prefs.FocusForgePreferences
 import com.focusforge.data.prefs.FocusForgeSettings
+import com.focusforge.data.usage.HealthConnectStepSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
@@ -15,28 +16,52 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val settings: FocusForgeSettings = FocusForgeSettings(),
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val hasHealthConnectSteps: Boolean = false,
+    val healthConnectStatus: HealthConnectStepSyncManager.Status = HealthConnectStepSyncManager.Status.UNAVAILABLE
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: FocusForgePreferences,
-    private val backupManager: ConfigBackupManager
+    private val backupManager: ConfigBackupManager,
+    val healthConnectStepSyncManager: HealthConnectStepSyncManager
 ) : ViewModel() {
 
     private val _statusMessage = MutableStateFlow<String?>(null)
+    private val _hcGranted = MutableStateFlow(false)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         preferences.settings,
-        _statusMessage
-    ) { s, msg ->
-        SettingsUiState(settings = s, statusMessage = msg)
+        _statusMessage,
+        _hcGranted
+    ) { s, msg, hc ->
+        SettingsUiState(
+            settings = s,
+            statusMessage = msg,
+            hasHealthConnectSteps = hc,
+            healthConnectStatus = healthConnectStepSyncManager.getStatus()
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SettingsUiState()
     )
+
+    init {
+        refreshHealthConnect()
+    }
+
+    fun refreshHealthConnect() {
+        viewModelScope.launch {
+            val granted = healthConnectStepSyncManager.hasStepReadPermission()
+            _hcGranted.value = granted
+            if (granted) {
+                healthConnectStepSyncManager.syncRecentDays(7)
+            }
+        }
+    }
 
     fun clearMessage() { _statusMessage.value = null }
 

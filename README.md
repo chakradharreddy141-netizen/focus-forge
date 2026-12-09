@@ -42,9 +42,9 @@ When a restricted app or time-capped feature triggers a gate (`BlockOverlayActiv
 - **Strict / No-Unlock**: Immediate enforcement with zero override option.
 - **Mindful Unlock Journal**: Mood check-in (`BORED`, `STRESSED`, `HABIT`, `INTENTIONAL`, `LONELY`, `PROCRASTINATING`) plus quick reason presets logged locally before timed passes start.
 
-### 3. Focus Timer & Procedural Ambient Audio Engine
-- **Three Timer Modes**: Pomodoro intervals, custom Countdown Timer, and Count-up Stopwatch powered by `FocusTimerService`.
-- **Focus Session App Lock**: Automatically blocks distracting apps while an active focus session is running.
+### 3. Focus Sessions ("Digital Silence" UX), Timers & Ambient Audio
+- **Calm Focus Routines**: Schedule or launch named sessions (such as *Reading Hours*, *Project Work*, or *Meditation*) with `M-S` repeat days, **Normal / Focus / Strict** intensity modes, and categorized app pickers (`Distracting`, `Neutral`, `Essential`).
+- **Three Timer Modes & Live Data Stream**: Pomodoro intervals, custom Countdown Timer, and Count-up Stopwatch powered by `FocusTimerService` alongside a live daily focus stability curve (`Data Stream Today`).
 - **Built-In Offline Audio Synthesizer**: [`AmbientSoundEngine.kt`](app/src/main/java/com/focusforge/domain/timer/AmbientSoundEngine.kt) generates procedural audio streams directly in memory with zero bundled MP3 bloat or streaming calls: **Rain**, **Brown Noise**, **White Noise**, and **40Hz Focus Drone**.
 
 ### 4. Browser Website Shield
@@ -89,6 +89,7 @@ FocusForge requests only device-local permissions needed for enforcement, clearl
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents OEM battery managers from killing the protection service. | No |
 | `SET_WALLPAPER` | Applies locally rendered habit-streak wallpapers. | No |
 | `ACTIVITY_RECOGNITION` | Powers Walk-to-Unlock challenges and passive daily step tracking for Personality Development insights. | No |
+| `health.READ_STEPS` | Optional on-device Health Connect read permission to sync full-day steps matching Google Fit & wearables. | No |
 | `BIND_DEVICE_ADMIN` | Optional uninstall guard during active strict / nuclear locks. | No |
 
 ---

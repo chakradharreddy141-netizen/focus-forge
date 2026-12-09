@@ -1,9 +1,13 @@
 package com.focusforge.ui.personality
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.health.connect.client.PermissionController
+import com.focusforge.data.usage.HealthConnectStepSyncManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -90,6 +94,13 @@ fun PersonalityDashboardContent(
         viewModel.refreshPermissionState()
     }
 
+    val healthConnectLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract()
+    ) {
+        viewModel.refreshAnalysis()
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     if (report == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -102,6 +113,51 @@ fun PersonalityDashboardContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Health Connect Full-Day Step Sync Card (matches Google Fit / wearables)
+        if (!state.hasHealthConnectStepsPermission &&
+            state.healthConnectStatus != HealthConnectStepSyncManager.Status.UNAVAILABLE
+        ) {
+            item {
+                val needsUpdate = state.healthConnectStatus == HealthConnectStepSyncManager.Status.PROVIDER_UPDATE_REQUIRED
+                Card(
+                    onClick = {
+                        if (needsUpdate) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("market://details?id=com.google.android.apps.healthdata")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        } else {
+                            healthConnectLauncher.launch(viewModel.healthConnectStepSyncManager.requiredPermissions)
+                        }
+                    },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Sync, contentDescription = null)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (needsUpdate) "Install/Update Health Connect" else "Sync Full-Day Steps (Health Connect)",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Matches Google Fit & wearable step totals since midnight completely offline on-device.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null)
+                    }
+                }
+            }
+        }
+
         // Step Tracking Permission Card if needed on Android 10+
         if (!state.hasActivityPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             item {
@@ -201,7 +257,11 @@ fun PersonalityDashboardContent(
                         icon = Icons.Default.DirectionsWalk,
                         title = "Steps Today",
                         value = "${report.todayTotalSteps}",
-                        subtitle = "${report.todayChallengeSteps} challenge steps",
+                        subtitle = if (state.hasHealthConnectStepsPermission) {
+                            "Health Connect synced · ${report.todayChallengeSteps} challenge"
+                        } else {
+                            "${report.todayChallengeSteps} challenge steps"
+                        },
                         color = Color(0xFF64FFDA)
                     )
                     MetricTile(
