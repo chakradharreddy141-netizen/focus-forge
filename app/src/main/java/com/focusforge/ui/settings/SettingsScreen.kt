@@ -27,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.BuildConfig
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.service.FocusForgeDeviceAdmin
 import com.focusforge.util.DeviceOptimizationHelper
@@ -427,7 +428,7 @@ fun SettingsScreen(
 
             item {
                 ListItem(
-                    headlineContent = { Text("FocusForge v1.0.0") },
+                    headlineContent = { Text("FocusForge v${BuildConfig.VERSION_NAME}") },
                     supportingContent = { Text("100% Free & Open Source (GPL-3.0) · Zero Internet Permission") },
                     leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
                 )
