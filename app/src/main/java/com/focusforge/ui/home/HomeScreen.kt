@@ -22,6 +22,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit = {},
     onNavigateToBlocks: () -> Unit = {},
     onNavigateToFocus: () -> Unit = {},
+    onNavigateToPersonality: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -119,6 +120,41 @@ fun HomeScreen(
                     Icon(Icons.Default.AddModerator, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Manage Blocks")
+                }
+            }
+        }
+
+        // Personality Development Summary Card
+        item {
+            Card(
+                onClick = onNavigateToPersonality,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Psychology,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Personality Development",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Score ${state.disciplineScore}/100 · ${state.archetypeTitle} · ${state.todaySteps} steps",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
                 }
             }
         }

@@ -2,11 +2,20 @@ package com.focusforge.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.focusforge.data.db.BehaviorEventDao
 import com.focusforge.data.db.BlockRuleDao
+import com.focusforge.data.db.DailyStepLogDao
+import com.focusforge.data.db.FocusSessionDao
+import com.focusforge.data.db.JournalEntryDao
 import com.focusforge.data.db.StreakDao
 import com.focusforge.data.db.UsageLogDao
 import com.focusforge.data.prefs.FocusForgePreferences
 import com.focusforge.data.usage.UsageStatsRepository
+import com.focusforge.domain.analytics.PersonalityAnalyzer
+import com.focusforge.domain.model.BehaviorEvent
+import com.focusforge.domain.model.DailyStepLog
+import com.focusforge.domain.model.FocusSession
+import com.focusforge.domain.model.JournalEntry
 import com.focusforge.domain.model.Streak
 import com.focusforge.domain.model.UsageLog
 import com.focusforge.service.BlockAccessibilityService
@@ -15,6 +24,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -23,6 +33,9 @@ data class HomeUiState(
     val activeRuleCount: Int = 0,
     val todayScreenTimeMinutes: Int = 0,
     val todayBlockedCount: Int = 0,
+    val todaySteps: Int = 0,
+    val disciplineScore: Int = 75,
+    val archetypeTitle: String = "Fresh Slate",
     val activeStreaks: List<Streak> = emptyList(),
     val topBlockedApps: List<UsageLog> = emptyList(),
     val bedtimeEnabled: Boolean = false
@@ -33,27 +46,62 @@ class HomeViewModel @Inject constructor(
     private val blockRuleDao: BlockRuleDao,
     private val streakDao: StreakDao,
     private val usageLogDao: UsageLogDao,
+    private val journalEntryDao: JournalEntryDao,
+    private val behaviorEventDao: BehaviorEventDao,
+    private val dailyStepLogDao: DailyStepLogDao,
+    private val focusSessionDao: FocusSessionDao,
     private val preferences: FocusForgePreferences,
     private val usageStatsRepository: UsageStatsRepository
 ) : ViewModel() {
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val coreSignals = combine(
         BlockAccessibilityService.isRunningFlow,
         FocusTimerService.timerState,
         blockRuleDao.getEnabledRules(),
         streakDao.getActiveStreaks(),
         usageLogDao.getLogsForDate(LocalDate.now()),
         preferences.settings
-    ) { values ->
-        val a11yRunning = values[0] as Boolean
-        val timerState = values[1] as FocusTimerService.TimerState
+    ) { values -> values }
+
+    private val behaviorSignals = combine(
+        journalEntryDao.getRecentEntries(40),
+        behaviorEventDao.getRecentEvents(100),
+        dailyStepLogDao.observeForDate(LocalDate.now()),
+        focusSessionDao.getAllSessions()
+    ) { journals, events, stepLog, sessions ->
+        listOf(journals, events, stepLog, sessions)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(coreSignals, behaviorSignals) { core, beh ->
+        val a11yRunning = core[0] as Boolean
+        val timerState = core[1] as FocusTimerService.TimerState
         @Suppress("UNCHECKED_CAST")
-        val rules = values[2] as List<com.focusforge.domain.model.BlockRule>
+        val rules = core[2] as List<com.focusforge.domain.model.BlockRule>
         @Suppress("UNCHECKED_CAST")
-        val streaks = values[3] as List<Streak>
+        val streaks = core[3] as List<Streak>
         @Suppress("UNCHECKED_CAST")
-        val logs = values[4] as List<UsageLog>
-        val settings = values[5] as com.focusforge.data.prefs.FocusForgeSettings
+        val logs = core[4] as List<UsageLog>
+        val settings = core[5] as com.focusforge.data.prefs.FocusForgeSettings
+
+        @Suppress("UNCHECKED_CAST")
+        val journals = beh[0] as List<JournalEntry>
+        @Suppress("UNCHECKED_CAST")
+        val events = beh[1] as List<BehaviorEvent>
+        val stepLog = beh[2] as DailyStepLog?
+        @Suppress("UNCHECKED_CAST")
+        val sessions = beh[3] as List<FocusSession>
+
+        val today = LocalDate.now()
+        val report = PersonalityAnalyzer.analyze(
+            today = today,
+            nowTime = LocalTime.now(),
+            usageLogs = logs,
+            journalEntries = journals,
+            behaviorEvents = events,
+            stepLogs = listOfNotNull(stepLog),
+            focusSessions = sessions,
+            streaks = streaks
+        )
 
         HomeUiState(
             isServiceRunning = a11yRunning,
@@ -61,6 +109,9 @@ class HomeViewModel @Inject constructor(
             activeRuleCount = rules.size,
             todayScreenTimeMinutes = logs.sumOf { it.totalMinutes },
             todayBlockedCount = logs.sumOf { it.blockedCount },
+            todaySteps = report.todayTotalSteps,
+            disciplineScore = report.disciplineScore,
+            archetypeTitle = report.archetypeTitle,
             activeStreaks = streaks,
             topBlockedApps = logs.filter { it.blockedCount > 0 }.sortedByDescending { it.blockedCount }.take(5),
             bedtimeEnabled = settings.bedtimeEnabled

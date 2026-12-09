@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.focusforge.domain.model.ChallengeDifficulty
+import com.focusforge.domain.model.MathOperation
+import com.focusforge.domain.model.UnlockChallenge
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -42,7 +45,17 @@ data class FocusForgeSettings(
     val wallpaperTemplate: WallpaperTemplate = WallpaperTemplate.TEAL_FORGE,
     val adultSiteShieldEnabled: Boolean = false,
     val strictLockUntilEpochMs: Long = 0L,
-    val customDetectorsJson: String = ""
+    val customDetectorsJson: String = "",
+    val youtubeAutoSkipAds: Boolean = false,
+    val analysisCadenceDaily: Boolean = true,
+    val featureChallengeType: UnlockChallenge = UnlockChallenge.HOLD,
+    val featureHoldSec: Int = 7,
+    val featureTargetSteps: Int = 15,
+    val featureMathOp: MathOperation = MathOperation.ADDITION,
+    val featureMathDiff: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
+    val featureCustomSentence: String = "",
+    val lastStepCounterRaw: Float = -1f,
+    val lastStepCounterDate: String = ""
 )
 
 @Singleton
@@ -72,6 +85,16 @@ class FocusForgePreferences @Inject constructor(
         val ADULT_SITE_SHIELD = booleanPreferencesKey("adult_site_shield")
         val STRICT_LOCK_UNTIL = longPreferencesKey("strict_lock_until")
         val CUSTOM_DETECTORS_JSON = stringPreferencesKey("custom_detectors_json")
+        val YOUTUBE_AUTO_SKIP_ADS = booleanPreferencesKey("youtube_auto_skip_ads")
+        val ANALYSIS_CADENCE_DAILY = booleanPreferencesKey("analysis_cadence_daily")
+        val FEATURE_CHALLENGE_TYPE = stringPreferencesKey("feature_challenge_type")
+        val FEATURE_HOLD_SEC = intPreferencesKey("feature_hold_sec")
+        val FEATURE_TARGET_STEPS = intPreferencesKey("feature_target_steps")
+        val FEATURE_MATH_OP = stringPreferencesKey("feature_math_op")
+        val FEATURE_MATH_DIFF = stringPreferencesKey("feature_math_diff")
+        val FEATURE_CUSTOM_SENTENCE = stringPreferencesKey("feature_custom_sentence")
+        val LAST_STEP_COUNTER_RAW = floatPreferencesKey("last_step_counter_raw")
+        val LAST_STEP_COUNTER_DATE = stringPreferencesKey("last_step_counter_date")
     }
 
     val settings: Flow<FocusForgeSettings> = context.dataStore.data.map { prefs ->
@@ -100,7 +123,23 @@ class FocusForgePreferences @Inject constructor(
                 ?: WallpaperTemplate.TEAL_FORGE,
             adultSiteShieldEnabled = prefs[Keys.ADULT_SITE_SHIELD] ?: false,
             strictLockUntilEpochMs = prefs[Keys.STRICT_LOCK_UNTIL] ?: 0L,
-            customDetectorsJson = prefs[Keys.CUSTOM_DETECTORS_JSON] ?: ""
+            customDetectorsJson = prefs[Keys.CUSTOM_DETECTORS_JSON] ?: "",
+            youtubeAutoSkipAds = prefs[Keys.YOUTUBE_AUTO_SKIP_ADS] ?: false,
+            analysisCadenceDaily = prefs[Keys.ANALYSIS_CADENCE_DAILY] ?: true,
+            featureChallengeType = prefs[Keys.FEATURE_CHALLENGE_TYPE]
+                ?.let { runCatching { UnlockChallenge.valueOf(it) }.getOrNull() }
+                ?: UnlockChallenge.HOLD,
+            featureHoldSec = prefs[Keys.FEATURE_HOLD_SEC] ?: 7,
+            featureTargetSteps = prefs[Keys.FEATURE_TARGET_STEPS] ?: 15,
+            featureMathOp = prefs[Keys.FEATURE_MATH_OP]
+                ?.let { runCatching { MathOperation.valueOf(it) }.getOrNull() }
+                ?: MathOperation.ADDITION,
+            featureMathDiff = prefs[Keys.FEATURE_MATH_DIFF]
+                ?.let { runCatching { ChallengeDifficulty.valueOf(it) }.getOrNull() }
+                ?: ChallengeDifficulty.MEDIUM,
+            featureCustomSentence = prefs[Keys.FEATURE_CUSTOM_SENTENCE] ?: "",
+            lastStepCounterRaw = prefs[Keys.LAST_STEP_COUNTER_RAW] ?: -1f,
+            lastStepCounterDate = prefs[Keys.LAST_STEP_COUNTER_DATE] ?: ""
         )
     }
 
@@ -134,4 +173,25 @@ class FocusForgePreferences @Inject constructor(
     suspend fun setAdultSiteShield(enabled: Boolean) = update { it[Keys.ADULT_SITE_SHIELD] = enabled }
     suspend fun setStrictLockUntil(epochMs: Long) = update { it[Keys.STRICT_LOCK_UNTIL] = epochMs }
     suspend fun setCustomDetectorsJson(json: String) = update { it[Keys.CUSTOM_DETECTORS_JSON] = json }
+    suspend fun setYoutubeAutoSkipAds(enabled: Boolean) = update { it[Keys.YOUTUBE_AUTO_SKIP_ADS] = enabled }
+    suspend fun setAnalysisCadenceDaily(daily: Boolean) = update { it[Keys.ANALYSIS_CADENCE_DAILY] = daily }
+    suspend fun setFeatureChallengeConfig(
+        challenge: UnlockChallenge,
+        holdSec: Int,
+        targetSteps: Int,
+        mathOp: MathOperation,
+        mathDiff: ChallengeDifficulty,
+        customSentence: String
+    ) = update {
+        it[Keys.FEATURE_CHALLENGE_TYPE] = challenge.name
+        it[Keys.FEATURE_HOLD_SEC] = holdSec.coerceIn(3, 120)
+        it[Keys.FEATURE_TARGET_STEPS] = targetSteps.coerceIn(5, 200)
+        it[Keys.FEATURE_MATH_OP] = mathOp.name
+        it[Keys.FEATURE_MATH_DIFF] = mathDiff.name
+        it[Keys.FEATURE_CUSTOM_SENTENCE] = customSentence.trim()
+    }
+    suspend fun setStepCounterState(rawValue: Float, dateStr: String) = update {
+        it[Keys.LAST_STEP_COUNTER_RAW] = rawValue
+        it[Keys.LAST_STEP_COUNTER_DATE] = dateStr
+    }
 }

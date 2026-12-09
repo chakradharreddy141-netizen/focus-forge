@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.focusforge.data.db.BehaviorEventDao
 import com.focusforge.data.db.BlockRuleDao
 import com.focusforge.data.db.BlockedSiteDao
 import com.focusforge.data.prefs.FocusForgePreferences
@@ -11,10 +12,10 @@ import com.focusforge.domain.engine.UnlockSessionManager
 import com.focusforge.domain.model.*
 import com.focusforge.service.BlockForegroundService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
@@ -30,13 +31,22 @@ data class BlocksUiState(
     val sites: List<BlockedSite> = emptyList(),
     val installedApps: List<InstalledApp> = emptyList(),
     val showAddRuleDialog: Boolean = false,
+    val preselectedApp: InstalledApp? = null,
     val editingRule: BlockRule? = null,
     val showAddSiteDialog: Boolean = false,
+    val showFeatureChallengeDialog: Boolean = false,
     val nuclearTargetRule: BlockRule? = null,
     val instagramDmsOnly: Boolean = false,
     val youtubeStudyMode: Boolean = false,
+    val youtubeAutoSkipAds: Boolean = false,
     val youtubeWhitelistKeywords: String = "",
     val instantFeatureBlock: Boolean = true,
+    val featureChallengeType: UnlockChallenge = UnlockChallenge.HOLD,
+    val featureHoldSec: Int = 7,
+    val featureTargetSteps: Int = 15,
+    val featureMathOp: MathOperation = MathOperation.ADDITION,
+    val featureMathDiff: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
+    val featureCustomSentence: String = "",
     val adultSiteShield: Boolean = false,
     val statusBanner: String? = null
 )
@@ -46,49 +56,83 @@ class BlocksViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val blockRuleDao: BlockRuleDao,
     private val blockedSiteDao: BlockedSiteDao,
+    private val behaviorEventDao: BehaviorEventDao,
     private val preferences: FocusForgePreferences,
     private val unlockSessionManager: UnlockSessionManager
 ) : ViewModel() {
 
     private val _showAddRuleDialog = MutableStateFlow(false)
+    private val _preselectedApp = MutableStateFlow<InstalledApp?>(null)
     private val _editingRule = MutableStateFlow<BlockRule?>(null)
     private val _showAddSiteDialog = MutableStateFlow(false)
+    private val _showFeatureChallengeDialog = MutableStateFlow(false)
     private val _nuclearTargetRule = MutableStateFlow<BlockRule?>(null)
     private val _installedApps = MutableStateFlow<List<InstalledApp>>(emptyList())
     private val _statusBanner = MutableStateFlow<String?>(null)
 
+    private data class DialogBundle(
+        val showAddRule: Boolean,
+        val preselectedApp: InstalledApp?,
+        val editingRule: BlockRule?,
+        val showAddSite: Boolean,
+        val showFeatureChallenge: Boolean,
+        val nuclearTargetRule: BlockRule?,
+        val installedApps: List<InstalledApp>,
+        val banner: String?
+    )
+
     private val dialogState = combine(
         _showAddRuleDialog,
+        _preselectedApp,
+        _editingRule,
         _showAddSiteDialog,
+        _showFeatureChallengeDialog,
         _nuclearTargetRule,
         _installedApps,
         _statusBanner
-    ) { addRule, addSite, nuclearRule, apps, banner ->
-        listOf(addRule, addSite, nuclearRule, apps, banner)
+    ) { arr ->
+        @Suppress("UNCHECKED_CAST")
+        DialogBundle(
+            showAddRule = arr[0] as Boolean,
+            preselectedApp = arr[1] as InstalledApp?,
+            editingRule = arr[2] as BlockRule?,
+            showAddSite = arr[3] as Boolean,
+            showFeatureChallenge = arr[4] as Boolean,
+            nuclearTargetRule = arr[5] as BlockRule?,
+            installedApps = arr[6] as List<InstalledApp>,
+            banner = arr[7] as String?
+        )
     }
 
     val uiState: StateFlow<BlocksUiState> = combine(
         blockRuleDao.getAllRules(),
         blockedSiteDao.getAllSites(),
         preferences.settings,
-        dialogState,
-        _editingRule
-    ) { rules, sites, settings, d, editingRule ->
-        @Suppress("UNCHECKED_CAST")
+        dialogState
+    ) { rules, sites, settings, d ->
         BlocksUiState(
             rules = rules,
             sites = sites,
-            installedApps = d[3] as List<InstalledApp>,
-            showAddRuleDialog = d[0] as Boolean,
-            editingRule = editingRule,
-            showAddSiteDialog = d[1] as Boolean,
-            nuclearTargetRule = d[2] as BlockRule?,
+            installedApps = d.installedApps,
+            showAddRuleDialog = d.showAddRule,
+            preselectedApp = d.preselectedApp,
+            editingRule = d.editingRule,
+            showAddSiteDialog = d.showAddSite,
+            showFeatureChallengeDialog = d.showFeatureChallenge,
+            nuclearTargetRule = d.nuclearTargetRule,
             instagramDmsOnly = settings.instagramDmsOnly,
             youtubeStudyMode = settings.youtubeStudyMode,
+            youtubeAutoSkipAds = settings.youtubeAutoSkipAds,
             youtubeWhitelistKeywords = settings.youtubeWhitelistKeywords,
             instantFeatureBlock = settings.instantFeatureBlock,
+            featureChallengeType = settings.featureChallengeType,
+            featureHoldSec = settings.featureHoldSec,
+            featureTargetSteps = settings.featureTargetSteps,
+            featureMathOp = settings.featureMathOp,
+            featureMathDiff = settings.featureMathDiff,
+            featureCustomSentence = settings.featureCustomSentence,
             adultSiteShield = settings.adultSiteShieldEnabled,
-            statusBanner = d[4] as String?
+            statusBanner = d.banner
         )
     }.stateIn(
         scope = viewModelScope,
@@ -105,42 +149,86 @@ class BlocksViewModel @Inject constructor(
             val pm = context.packageManager
             val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val resolved = pm.queryIntentActivities(mainIntent, 0)
-            val apps = resolved
+            val discovered = resolved
                 .mapNotNull { info ->
                     val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                     if (pkg == context.packageName) return@mapNotNull null
                     val label = info.loadLabel(pm)?.toString() ?: pkg
                     InstalledApp(packageName = pkg, appName = label)
                 }
-                .distinctBy { it.packageName }
-                .sortedBy { it.appName.lowercase() }
-            _installedApps.value = apps
+                .associateBy { it.packageName }
+                .toMutableMap()
+
+            // Ensure popular platforms are always selectable if installed even if launcher alias differs
+            val knownPlatforms = listOf(
+                "com.google.android.youtube" to "YouTube",
+                "com.instagram.android" to "Instagram",
+                "com.twitter.android" to "X",
+                "com.facebook.katana" to "Facebook",
+                "com.snapchat.android" to "Snapchat",
+                "com.reddit.frontpage" to "Reddit"
+            )
+            for ((pkg, fallbackName) in knownPlatforms) {
+                if (pkg !in discovered) {
+                    runCatching {
+                        val info = pm.getApplicationInfo(pkg, 0)
+                        val label = pm.getApplicationLabel(info)?.toString() ?: fallbackName
+                        discovered[pkg] = InstalledApp(pkg, label)
+                    }
+                }
+            }
+
+            _installedApps.value = discovered.values.sortedBy { it.appName.lowercase() }
         }
     }
 
-    fun showAddRuleDialog() {
+    fun showAddRuleDialog(preselected: InstalledApp? = null) {
         _editingRule.value = null
+        _preselectedApp.value = preselected
         _showAddRuleDialog.value = true
     }
-    fun hideAddRuleDialog() { _showAddRuleDialog.value = false }
+
+    fun openCustomWallForPlatform(packageName: String, appName: String) {
+        viewModelScope.launch {
+            val existingWhole = blockRuleDao.getAllRulesOnce().firstOrNull {
+                it.packageName == packageName &&
+                    (it.blockType == BlockType.FULL_APP || it.blockType == BlockType.TIME_BUDGET)
+            }
+            if (existingWhole != null) {
+                openEditRuleDialog(existingWhole)
+            } else {
+                showAddRuleDialog(InstalledApp(packageName, appName))
+            }
+        }
+    }
+
+    fun hideAddRuleDialog() {
+        _showAddRuleDialog.value = false
+        _preselectedApp.value = null
+    }
+
     fun openEditRuleDialog(rule: BlockRule) {
         if (isLocked(rule)) {
             _statusBanner.value = "Cannot edit ${rule.appName} while Nuclear lock is active."
             return
         }
         _showAddRuleDialog.value = false
+        _preselectedApp.value = null
         _editingRule.value = rule
     }
+
     fun closeEditRuleDialog() { _editingRule.value = null }
     fun showAddSiteDialog() { _showAddSiteDialog.value = true }
     fun hideAddSiteDialog() { _showAddSiteDialog.value = false }
+    fun showFeatureChallengeDialog() { _showFeatureChallengeDialog.value = true }
+    fun hideFeatureChallengeDialog() { _showFeatureChallengeDialog.value = false }
     fun openNuclearDialog(rule: BlockRule) { _nuclearTargetRule.value = rule }
     fun closeNuclearDialog() { _nuclearTargetRule.value = null }
     fun clearBanner() { _statusBanner.value = null }
 
     /**
-     * Toggles a single WallHabit-style feature switch (e.g., Instagram Reels, YouTube Shorts).
-     * Never blocks the whole app when toggling a feature!
+     * Toggles a single platform feature switch (e.g., Instagram Reels, YouTube Shorts).
+     * Operates strictly on FEATURE_ONLY rules so FULL_APP / TIME_BUDGET rules are never overwritten.
      */
     fun togglePlatformFeature(
         packageName: String,
@@ -149,18 +237,20 @@ class BlocksViewModel @Inject constructor(
         enabled: Boolean
     ) {
         viewModelScope.launch {
-            val existingList = blockRuleDao.getAllRulesOnce().filter { it.packageName == packageName }
-            val current = existingList.firstOrNull()
+            val allForPkg = blockRuleDao.getAllRulesOnce().filter { it.packageName == packageName }
+            val featureRules = allForPkg.filter { it.blockType == BlockType.FEATURE_ONLY }
+            val current = featureRules.firstOrNull()
             if (current != null && isLocked(current)) {
-                _statusBanner.value = "$appName is locked by Nuclear Mode."
+                _statusBanner.value = "$appName feature shield is locked by Nuclear Mode."
                 return@launch
             }
 
-            // Clean up any duplicate rules for this platform
-            existingList.drop(1).forEach { blockRuleDao.deleteRule(it) }
+            featureRules.drop(1).forEach { blockRuleDao.deleteRule(it) }
 
             val currentTargets = current?.featureTargets?.toMutableSet() ?: mutableSetOf()
             if (enabled) currentTargets.add(feature) else currentTargets.remove(feature)
+
+            val settings = preferences.getSnapshot()
 
             if (current == null) {
                 if (enabled) {
@@ -170,34 +260,43 @@ class BlocksViewModel @Inject constructor(
                             appName = appName,
                             blockType = BlockType.FEATURE_ONLY,
                             featureTargets = currentTargets.toList(),
-                            unlockChallenge = UnlockChallenge.HOLD,
-                            holdDurationSec = 7,
+                            unlockChallenge = settings.featureChallengeType,
+                            holdDurationSec = settings.featureHoldSec,
+                            targetSteps = settings.featureTargetSteps,
+                            mathOperation = settings.featureMathOp,
+                            mathDifficulty = settings.featureMathDiff,
+                            customSentence = settings.featureCustomSentence,
                             isEnabled = true
                         )
                     )
                     ensureForegroundService()
                 }
             } else {
-                val updatedType = if (current.blockType == BlockType.FULL_APP && !enabled) {
-                    BlockType.FULL_APP
+                if (currentTargets.isEmpty()) {
+                    blockRuleDao.deleteRule(current)
                 } else {
-                    BlockType.FEATURE_ONLY
-                }
-                val stillEnabled = currentTargets.isNotEmpty() || updatedType == BlockType.FULL_APP
-                blockRuleDao.updateRule(
-                    current.copy(
-                        blockType = if (enabled) BlockType.FEATURE_ONLY else updatedType,
-                        featureTargets = currentTargets.toList(),
-                        isEnabled = stillEnabled
+                    blockRuleDao.updateRule(
+                        current.copy(
+                            featureTargets = currentTargets.toList(),
+                            isEnabled = true
+                        )
                     )
-                )
-                if (stillEnabled) ensureForegroundService()
+                    ensureForegroundService()
+                }
             }
+
+            recordBehaviorEvent(
+                type = if (enabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+                packageName = packageName,
+                appName = appName,
+                detail = "FEATURE:${feature.name}"
+            )
         }
     }
 
     /**
-     * Toggles blocking the ENTIRE app (separate from individual feature switches).
+     * Toggles blocking the ENTIRE app from Platform Cards.
+     * Operates strictly on FULL_APP rules and cleans up any active FULL_APP rows when disabled.
      */
     fun togglePlatformFullBlock(
         packageName: String,
@@ -205,16 +304,18 @@ class BlocksViewModel @Inject constructor(
         enabled: Boolean
     ) {
         viewModelScope.launch {
-            val existingList = blockRuleDao.getAllRulesOnce().filter { it.packageName == packageName }
-            val current = existingList.firstOrNull()
-            if (current != null && isLocked(current)) {
+            val fullRules = blockRuleDao.getAllRulesOnce().filter {
+                it.packageName == packageName && it.blockType == BlockType.FULL_APP
+            }
+            if (fullRules.any { isLocked(it) }) {
                 _statusBanner.value = "$appName is locked by Nuclear Mode."
                 return@launch
             }
-            existingList.drop(1).forEach { blockRuleDao.deleteRule(it) }
 
-            if (current == null) {
-                if (enabled) {
+            if (enabled) {
+                val primary = fullRules.firstOrNull()
+                fullRules.drop(1).forEach { blockRuleDao.deleteRule(it) }
+                if (primary == null) {
                     blockRuleDao.insertRule(
                         BlockRule(
                             packageName = packageName,
@@ -225,24 +326,16 @@ class BlocksViewModel @Inject constructor(
                             isEnabled = true
                         )
                     )
-                    ensureForegroundService()
-                }
-            } else {
-                if (enabled) {
-                    blockRuleDao.updateRule(
-                        current.copy(blockType = BlockType.FULL_APP, isEnabled = true)
-                    )
-                    ensureForegroundService()
                 } else {
-                    // Preserve any checked feature targets if they exist, otherwise disable
-                    val hasFeatures = current.featureTargets.isNotEmpty()
-                    blockRuleDao.updateRule(
-                        current.copy(
-                            blockType = BlockType.FEATURE_ONLY,
-                            isEnabled = hasFeatures
-                        )
-                    )
+                    blockRuleDao.updateRule(primary.copy(isEnabled = true))
                 }
+                ensureForegroundService()
+                recordBehaviorEvent(BehaviorEventType.BLOCK_ENABLED, packageName, appName, "FULL_APP")
+            } else {
+                fullRules.forEach { rule ->
+                    blockRuleDao.updateRule(rule.copy(isEnabled = false))
+                }
+                recordBehaviorEvent(BehaviorEventType.BLOCK_DISABLED, packageName, appName, "FULL_APP")
             }
         }
     }
@@ -254,6 +347,10 @@ class BlocksViewModel @Inject constructor(
         featureTargets: List<FeatureTarget>,
         challenge: UnlockChallenge,
         holdDuration: Int,
+        targetSteps: Int,
+        mathOperation: MathOperation,
+        mathDifficulty: ChallengeDifficulty,
+        customSentence: String,
         dailyBudgetMinutes: Int?,
         scheduleStart: LocalTime?,
         scheduleEnd: LocalTime?,
@@ -261,23 +358,70 @@ class BlocksViewModel @Inject constructor(
         isStrictMode: Boolean
     ) {
         viewModelScope.launch {
-            blockRuleDao.insertRule(
-                BlockRule(
-                    packageName = packageName,
-                    appName = appName,
-                    blockType = blockType,
-                    featureTargets = featureTargets,
-                    unlockChallenge = challenge,
-                    holdDurationSec = holdDuration,
-                    dailyBudgetMinutes = dailyBudgetMinutes,
-                    scheduleStart = scheduleStart,
-                    scheduleEnd = scheduleEnd,
-                    daysOfWeek = daysOfWeek,
-                    isStrictMode = isStrictMode
+            val allForPkg = blockRuleDao.getAllRulesOnce().filter { it.packageName == packageName }
+            val matchingExisting = if (blockType == BlockType.FEATURE_ONLY) {
+                allForPkg.firstOrNull { it.blockType == BlockType.FEATURE_ONLY }
+            } else {
+                allForPkg.firstOrNull { it.blockType != BlockType.FEATURE_ONLY }
+            }
+
+            if (matchingExisting != null && isLocked(matchingExisting)) {
+                _statusBanner.value = "Cannot replace ${matchingExisting.appName} while Nuclear lock is active."
+                _showAddRuleDialog.value = false
+                return@launch
+            }
+
+            if (matchingExisting != null) {
+                blockRuleDao.updateRule(
+                    matchingExisting.copy(
+                        appName = appName,
+                        blockType = blockType,
+                        featureTargets = featureTargets,
+                        unlockChallenge = challenge,
+                        holdDurationSec = holdDuration,
+                        targetSteps = targetSteps,
+                        mathOperation = mathOperation,
+                        mathDifficulty = mathDifficulty,
+                        customSentence = customSentence.trim(),
+                        dailyBudgetMinutes = dailyBudgetMinutes,
+                        scheduleStart = scheduleStart,
+                        scheduleEnd = scheduleEnd,
+                        daysOfWeek = daysOfWeek,
+                        isStrictMode = isStrictMode,
+                        isEnabled = true
+                    )
                 )
-            )
+            } else {
+                blockRuleDao.insertRule(
+                    BlockRule(
+                        packageName = packageName,
+                        appName = appName,
+                        blockType = blockType,
+                        featureTargets = featureTargets,
+                        unlockChallenge = challenge,
+                        holdDurationSec = holdDuration,
+                        targetSteps = targetSteps,
+                        mathOperation = mathOperation,
+                        mathDifficulty = mathDifficulty,
+                        customSentence = customSentence.trim(),
+                        dailyBudgetMinutes = dailyBudgetMinutes,
+                        scheduleStart = scheduleStart,
+                        scheduleEnd = scheduleEnd,
+                        daysOfWeek = daysOfWeek,
+                        isStrictMode = isStrictMode
+                    )
+                )
+            }
+
             _showAddRuleDialog.value = false
+            _preselectedApp.value = null
             ensureForegroundService()
+            recordBehaviorEvent(
+                type = BehaviorEventType.BLOCK_ADDED,
+                packageName = packageName,
+                appName = appName,
+                detail = "${blockType.name}:${challenge.name}"
+            )
         }
     }
 
@@ -287,6 +431,10 @@ class BlocksViewModel @Inject constructor(
         featureTargets: List<FeatureTarget>,
         challenge: UnlockChallenge,
         holdDuration: Int,
+        targetSteps: Int,
+        mathOperation: MathOperation,
+        mathDifficulty: ChallengeDifficulty,
+        customSentence: String,
         dailyBudgetMinutes: Int?,
         scheduleStart: LocalTime?,
         scheduleEnd: LocalTime?,
@@ -305,6 +453,10 @@ class BlocksViewModel @Inject constructor(
                     featureTargets = featureTargets,
                     unlockChallenge = challenge,
                     holdDurationSec = holdDuration,
+                    targetSteps = targetSteps,
+                    mathOperation = mathOperation,
+                    mathDifficulty = mathDifficulty,
+                    customSentence = customSentence.trim(),
                     dailyBudgetMinutes = dailyBudgetMinutes,
                     scheduleStart = scheduleStart,
                     scheduleEnd = scheduleEnd,
@@ -322,8 +474,15 @@ class BlocksViewModel @Inject constructor(
             _statusBanner.value = "${rule.appName} is locked by Nuclear Mode."
             return
         }
+        val nextEnabled = !rule.isEnabled
         viewModelScope.launch {
-            blockRuleDao.updateRule(rule.copy(isEnabled = !rule.isEnabled))
+            blockRuleDao.updateRule(rule.copy(isEnabled = nextEnabled))
+            recordBehaviorEvent(
+                type = if (nextEnabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+                packageName = rule.packageName,
+                appName = rule.appName,
+                detail = rule.blockType.name
+            )
         }
     }
 
@@ -334,6 +493,12 @@ class BlocksViewModel @Inject constructor(
         }
         viewModelScope.launch {
             blockRuleDao.deleteRule(rule)
+            recordBehaviorEvent(
+                type = BehaviorEventType.BLOCK_REMOVED,
+                packageName = rule.packageName,
+                appName = rule.appName,
+                detail = "${rule.blockType.name} cleared"
+            )
         }
     }
 
@@ -350,6 +515,44 @@ class BlocksViewModel @Inject constructor(
             unlockSessionManager.revokeAll()
             _nuclearTargetRule.value = null
             _statusBanner.value = "Nuclear Mode active for ${rule.appName} (${hours}h)."
+        }
+    }
+
+    fun saveFeatureChallengeConfig(
+        challenge: UnlockChallenge,
+        holdSec: Int,
+        targetSteps: Int,
+        mathOp: MathOperation,
+        mathDiff: ChallengeDifficulty,
+        customSentence: String
+    ) {
+        viewModelScope.launch {
+            preferences.setFeatureChallengeConfig(
+                challenge = challenge,
+                holdSec = holdSec,
+                targetSteps = targetSteps,
+                mathOp = mathOp,
+                mathDiff = mathDiff,
+                customSentence = customSentence
+            )
+            // Keep existing platform feature shields synced with the selected friction challenge
+            val featureRules = blockRuleDao.getAllRulesOnce().filter { it.blockType == BlockType.FEATURE_ONLY }
+            featureRules.forEach { rule ->
+                if (!isLocked(rule)) {
+                    blockRuleDao.updateRule(
+                        rule.copy(
+                            unlockChallenge = challenge,
+                            holdDurationSec = holdSec,
+                            targetSteps = targetSteps,
+                            mathOperation = mathOp,
+                            mathDifficulty = mathDiff,
+                            customSentence = customSentence.trim()
+                        )
+                    )
+                }
+            }
+            _showFeatureChallengeDialog.value = false
+            _statusBanner.value = "Feature shield challenge updated."
         }
     }
 
@@ -390,11 +593,33 @@ class BlocksViewModel @Inject constructor(
     }
 
     fun setInstagramDmsOnly(enabled: Boolean) {
-        viewModelScope.launch { preferences.setInstagramDmsOnly(enabled) }
+        viewModelScope.launch {
+            preferences.setInstagramDmsOnly(enabled)
+            recordBehaviorEvent(
+                type = if (enabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+                packageName = "com.instagram.android",
+                appName = "Instagram",
+                detail = "DMS_ONLY"
+            )
+        }
     }
 
     fun setYoutubeStudyMode(enabled: Boolean) {
-        viewModelScope.launch { preferences.setYoutubeStudyMode(enabled) }
+        viewModelScope.launch {
+            preferences.setYoutubeStudyMode(enabled)
+            recordBehaviorEvent(
+                type = if (enabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+                packageName = "com.google.android.youtube",
+                appName = "YouTube",
+                detail = "STUDY_MODE"
+            )
+        }
+    }
+
+    fun setYoutubeAutoSkipAds(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setYoutubeAutoSkipAds(enabled)
+        }
     }
 
     fun setYoutubeWhitelist(csv: String) {
@@ -410,6 +635,22 @@ class BlocksViewModel @Inject constructor(
 
     fun setAdultSiteShield(enabled: Boolean) {
         viewModelScope.launch { preferences.setAdultSiteShield(enabled) }
+    }
+
+    private suspend fun recordBehaviorEvent(
+        type: BehaviorEventType,
+        packageName: String,
+        appName: String,
+        detail: String
+    ) {
+        behaviorEventDao.insertEvent(
+            BehaviorEvent(
+                eventType = type,
+                packageName = packageName,
+                appName = appName,
+                detail = detail
+            )
+        )
     }
 
     private fun ensureForegroundService() {

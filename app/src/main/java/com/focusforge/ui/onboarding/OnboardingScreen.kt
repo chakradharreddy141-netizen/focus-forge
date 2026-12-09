@@ -36,6 +36,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var hasUsage by remember { mutableStateOf(DeviceOptimizationHelper.hasUsageStatsPermission(context)) }
     var hasBattery by remember { mutableStateOf(DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
     var hasNotifications by remember { mutableStateOf(DeviceOptimizationHelper.hasNotificationPermission(context)) }
+    var hasActivityRec by remember { mutableStateOf(DeviceOptimizationHelper.hasActivityRecognitionPermission(context)) }
     var hasDeviceAdmin by remember { mutableStateOf(DeviceOptimizationHelper.isDeviceAdminActive(context)) }
 
     DisposableEffect(lifecycleOwner) {
@@ -46,6 +47,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 hasUsage = DeviceOptimizationHelper.hasUsageStatsPermission(context)
                 hasBattery = DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)
                 hasNotifications = DeviceOptimizationHelper.hasNotificationPermission(context)
+                hasActivityRec = DeviceOptimizationHelper.hasActivityRecognitionPermission(context)
                 hasDeviceAdmin = DeviceOptimizationHelper.isDeviceAdminActive(context)
             }
         }
@@ -57,6 +59,17 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasNotifications = granted
+    }
+
+    val activityRecLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasActivityRec = granted
+        if (granted) {
+            runCatching {
+                context.startForegroundService(Intent(context, BlockForegroundService::class.java))
+            }
+        }
     }
 
     Scaffold(
@@ -210,10 +223,31 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 }
             }
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                item {
+                    StepCard(
+                        stepNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 6 else 5,
+                        icon = Icons.Default.DirectionsWalk,
+                        title = "Physical Activity / Steps (Optional)",
+                        description = "Powers hardware step tracking for Walk-to-Unlock challenges and Personality Development.",
+                        isDone = hasActivityRec,
+                        buttonLabel = if (hasActivityRec) "Allowed" else "Allow",
+                        onClick = {
+                            activityRecLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                        }
+                    )
+                }
+            }
+
             item {
                 val adminComponent = ComponentName(context, FocusForgeDeviceAdmin::class.java)
+                val stepNum = when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> 7
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> 6
+                    else -> 5
+                }
                 StepCard(
-                    stepNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 6 else 5,
+                    stepNumber = stepNum,
                     icon = Icons.Default.AdminPanelSettings,
                     title = "Uninstall Protection (Optional)",
                     description = "Prevents impulsive uninstalling when Strict or Nuclear Mode is active.",

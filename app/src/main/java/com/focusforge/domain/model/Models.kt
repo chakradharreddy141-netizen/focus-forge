@@ -23,6 +23,28 @@ enum class UnlockChallenge {
     NONE            // Strict block (no unlock)
 }
 
+enum class MathOperation {
+    ADDITION,
+    SUBTRACTION,
+    MULTIPLICATION,
+    MIXED
+}
+
+enum class ChallengeDifficulty {
+    EASY,
+    MEDIUM,
+    HARD
+}
+
+enum class BehaviorEventType {
+    APP_UNLOCKED,
+    URGE_RESISTED,
+    BLOCK_ADDED,
+    BLOCK_REMOVED,
+    BLOCK_ENABLED,
+    BLOCK_DISABLED
+}
+
 enum class FeatureTarget {
     REELS,          // Instagram / Facebook Reels
     SHORTS,         // YouTube Shorts
@@ -72,6 +94,10 @@ data class BlockRule(
     val featureTargets: List<FeatureTarget> = emptyList(),
     val unlockChallenge: UnlockChallenge = UnlockChallenge.HOLD,
     val holdDurationSec: Int = 5,
+    val targetSteps: Int = 15,
+    val mathOperation: MathOperation = MathOperation.ADDITION,
+    val mathDifficulty: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
+    val customSentence: String = "",
     val dailyBudgetMinutes: Int? = null,
     val scheduleStart: LocalTime? = null,
     val scheduleEnd: LocalTime? = null,
@@ -141,4 +167,23 @@ data class FocusSession(
     val completedMinutes: Int = 0,
     val startedAt: Instant = Instant.now(),
     val status: SessionStatus = SessionStatus.ACTIVE
+)
+
+@Entity(tableName = "behavior_events")
+data class BehaviorEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val eventType: BehaviorEventType,
+    val packageName: String,
+    val appName: String,
+    val detail: String = "",
+    val mood: JournalMood? = null,
+    val stepsEarned: Int = 0,
+    val timestamp: Instant = Instant.now()
+)
+
+@Entity(tableName = "daily_step_logs")
+data class DailyStepLog(
+    @PrimaryKey val date: LocalDate,
+    val totalSteps: Int = 0,
+    val challengeSteps: Int = 0
 )

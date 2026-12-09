@@ -85,4 +85,32 @@ class Converters {
     @TypeConverter
     fun toSiteCategory(value: String): SiteCategory =
         runCatching { SiteCategory.valueOf(value) }.getOrDefault(SiteCategory.CUSTOM)
+
+    @TypeConverter
+    fun fromMathOperation(value: MathOperation): String = value.name
+
+    @TypeConverter
+    fun toMathOperation(value: String): MathOperation =
+        runCatching { MathOperation.valueOf(value) }.getOrDefault(MathOperation.ADDITION)
+
+    @TypeConverter
+    fun fromChallengeDifficulty(value: ChallengeDifficulty): String = value.name
+
+    @TypeConverter
+    fun toChallengeDifficulty(value: String): ChallengeDifficulty =
+        runCatching { ChallengeDifficulty.valueOf(value) }.getOrDefault(ChallengeDifficulty.MEDIUM)
+
+    @TypeConverter
+    fun fromBehaviorEventType(value: BehaviorEventType): String = value.name
+
+    @TypeConverter
+    fun toBehaviorEventType(value: String): BehaviorEventType =
+        runCatching { BehaviorEventType.valueOf(value) }.getOrDefault(BehaviorEventType.APP_UNLOCKED)
+
+    @TypeConverter
+    fun fromNullableJournalMood(value: JournalMood?): String? = value?.name
+
+    @TypeConverter
+    fun toNullableJournalMood(value: String?): JournalMood? =
+        value?.let { runCatching { JournalMood.valueOf(it) }.getOrNull() }
 }

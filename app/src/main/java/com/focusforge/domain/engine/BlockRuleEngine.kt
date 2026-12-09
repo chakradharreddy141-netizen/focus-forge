@@ -33,6 +33,10 @@ class BlockRuleEngine @Inject constructor(
         val packageName: String,
         val challenge: UnlockChallenge,
         val holdDurationSec: Int = 5,
+        val targetSteps: Int = 15,
+        val mathOperation: MathOperation = MathOperation.ADDITION,
+        val mathDifficulty: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
+        val customSentence: String = "",
         val isNuclear: Boolean = false,
         val isStrict: Boolean = false,
         val isBedtime: Boolean = false,
@@ -58,10 +62,18 @@ class BlockRuleEngine @Inject constructor(
         val today = DayOfWeek.from(LocalDate.now())
         val nowInstant = Instant.now()
 
-        // 1. Evaluate explicit per-app BlockRules
-        for (rule in rules) {
-            if (!rule.isEnabled) continue
+        // 1. Evaluate explicit per-app BlockRules in deterministic priority:
+        //    Nuclear > FULL_APP > TIME_BUDGET > FEATURE_ONLY
+        val orderedRules = rules.filter { it.isEnabled }.sortedBy { rule ->
+            when {
+                rule.isNuclearMode -> 0
+                rule.blockType == BlockType.FULL_APP -> 1
+                rule.blockType == BlockType.TIME_BUDGET -> 2
+                else -> 3
+            }
+        }
 
+        for (rule in orderedRules) {
             if (rule.isNuclearMode) {
                 val expires = rule.nuclearExpiresAt
                 if (expires == null || nowInstant.isBefore(expires)) {
@@ -88,6 +100,10 @@ class BlockRuleEngine @Inject constructor(
                             packageName = packageName,
                             challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
                             holdDurationSec = rule.holdDurationSec,
+                            targetSteps = rule.targetSteps,
+                            mathOperation = rule.mathOperation,
+                            mathDifficulty = rule.mathDifficulty,
+                            customSentence = rule.customSentence,
                             isStrict = rule.isStrictMode
                         )
                     }
@@ -101,6 +117,10 @@ class BlockRuleEngine @Inject constructor(
                             packageName = packageName,
                             challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
                             holdDurationSec = rule.holdDurationSec,
+                            targetSteps = rule.targetSteps,
+                            mathOperation = rule.mathOperation,
+                            mathDifficulty = rule.mathDifficulty,
+                            customSentence = rule.customSentence,
                             isStrict = rule.isStrictMode,
                             customReason = "Daily budget reached (${usedToday}m / ${budget}m used today)."
                         )
@@ -117,6 +137,10 @@ class BlockRuleEngine @Inject constructor(
                             packageName = packageName,
                             challenge = rule.unlockChallenge,
                             holdDurationSec = rule.holdDurationSec,
+                            targetSteps = rule.targetSteps,
+                            mathOperation = rule.mathOperation,
+                            mathDifficulty = rule.mathDifficulty,
+                            customSentence = rule.customSentence,
                             isStrict = rule.isStrictMode,
                             featureBlocked = matchedFeature,
                             instantBackRedirect = useInstant
@@ -174,8 +198,12 @@ class BlockRuleEngine @Inject constructor(
                 return BlockDecision(
                     appName = "Instagram",
                     packageName = packageName,
-                    challenge = UnlockChallenge.HOLD,
-                    holdDurationSec = 8,
+                    challenge = settings.featureChallengeType,
+                    holdDurationSec = settings.featureHoldSec.coerceAtLeast(8),
+                    targetSteps = settings.featureTargetSteps,
+                    mathOperation = settings.featureMathOp,
+                    mathDifficulty = settings.featureMathDiff,
+                    customSentence = settings.featureCustomSentence,
                     featureBlocked = hardDistraction,
                     instantBackRedirect = settings.instantFeatureBlock,
                     redirectToInstagramDm = true,
@@ -209,8 +237,12 @@ class BlockRuleEngine @Inject constructor(
                 return BlockDecision(
                     appName = "YouTube",
                     packageName = packageName,
-                    challenge = UnlockChallenge.HOLD,
-                    holdDurationSec = 10,
+                    challenge = settings.featureChallengeType,
+                    holdDurationSec = settings.featureHoldSec.coerceAtLeast(10),
+                    targetSteps = settings.featureTargetSteps,
+                    mathOperation = settings.featureMathOp,
+                    mathDifficulty = settings.featureMathDiff,
+                    customSentence = settings.featureCustomSentence,
                     featureBlocked = alwaysBlocked,
                     instantBackRedirect = settings.instantFeatureBlock,
                     customReason = "YouTube Study Mode: Shorts & Explore are blocked."
@@ -225,8 +257,12 @@ class BlockRuleEngine @Inject constructor(
                 return BlockDecision(
                     appName = "YouTube",
                     packageName = packageName,
-                    challenge = UnlockChallenge.HOLD,
-                    holdDurationSec = 10,
+                    challenge = settings.featureChallengeType,
+                    holdDurationSec = settings.featureHoldSec.coerceAtLeast(10),
+                    targetSteps = settings.featureTargetSteps,
+                    mathOperation = settings.featureMathOp,
+                    mathDifficulty = settings.featureMathDiff,
+                    customSentence = settings.featureCustomSentence,
                     featureBlocked = FeatureTarget.RECOMMENDATIONS,
                     instantBackRedirect = false,
                     customReason = "YouTube Study Mode: This video doesn't match your study whitelist."

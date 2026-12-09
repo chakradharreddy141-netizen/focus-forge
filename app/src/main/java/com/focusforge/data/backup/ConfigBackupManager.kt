@@ -93,6 +93,8 @@ class ConfigBackupManager @Inject constructor(
             preferences.setFocusBlockDistractions(s.optBoolean("focus_block_distractions", true))
             preferences.setInstagramDmsOnly(s.optBoolean("instagram_dms_only", false))
             preferences.setYoutubeStudyMode(s.optBoolean("youtube_study_mode", false))
+            preferences.setYoutubeAutoSkipAds(s.optBoolean("youtube_auto_skip_ads", false))
+            preferences.setAnalysisCadenceDaily(s.optBoolean("analysis_cadence_daily", true))
             if (s.has("youtube_whitelist")) {
                 preferences.setYoutubeWhitelistKeywords(s.getString("youtube_whitelist"))
             }
@@ -137,6 +139,10 @@ class ConfigBackupManager @Inject constructor(
                     put("feature_targets", JSONArray(r.featureTargets.map { it.name }))
                     put("unlock_challenge", r.unlockChallenge.name)
                     put("hold_duration_sec", r.holdDurationSec)
+                    put("target_steps", r.targetSteps)
+                    put("math_operation", r.mathOperation.name)
+                    put("math_difficulty", r.mathDifficulty.name)
+                    put("custom_sentence", r.customSentence)
                     if (r.dailyBudgetMinutes != null) put("daily_budget_minutes", r.dailyBudgetMinutes)
                     if (r.scheduleStart != null) put("schedule_start", r.scheduleStart.toString())
                     if (r.scheduleEnd != null) put("schedule_end", r.scheduleEnd.toString())
@@ -180,6 +186,8 @@ class ConfigBackupManager @Inject constructor(
                 put("focus_block_distractions", prefs.focusBlockDistractions)
                 put("instagram_dms_only", prefs.instagramDmsOnly)
                 put("youtube_study_mode", prefs.youtubeStudyMode)
+                put("youtube_auto_skip_ads", prefs.youtubeAutoSkipAds)
+                put("analysis_cadence_daily", prefs.analysisCadenceDaily)
                 put("youtube_whitelist", prefs.youtubeWhitelistKeywords)
                 put("adult_site_shield", prefs.adultSiteShieldEnabled)
                 put("bedtime_enabled", prefs.bedtimeEnabled)
@@ -220,6 +228,12 @@ class ConfigBackupManager @Inject constructor(
                 unlockChallenge = runCatching { UnlockChallenge.valueOf(obj.getString("unlock_challenge")) }
                     .getOrDefault(UnlockChallenge.HOLD),
                 holdDurationSec = obj.optInt("hold_duration_sec", 5),
+                targetSteps = obj.optInt("target_steps", 15).coerceIn(5, 200),
+                mathOperation = runCatching { MathOperation.valueOf(obj.optString("math_operation", "ADDITION")) }
+                    .getOrDefault(MathOperation.ADDITION),
+                mathDifficulty = runCatching { ChallengeDifficulty.valueOf(obj.optString("math_difficulty", "MEDIUM")) }
+                    .getOrDefault(ChallengeDifficulty.MEDIUM),
+                customSentence = obj.optString("custom_sentence", ""),
                 dailyBudgetMinutes = if (obj.has("daily_budget_minutes")) obj.getInt("daily_budget_minutes") else null,
                 scheduleStart = if (obj.has("schedule_start")) runCatching { LocalTime.parse(obj.getString("schedule_start")) }.getOrNull() else null,
                 scheduleEnd = if (obj.has("schedule_end")) runCatching { LocalTime.parse(obj.getString("schedule_end")) }.getOrNull() else null,

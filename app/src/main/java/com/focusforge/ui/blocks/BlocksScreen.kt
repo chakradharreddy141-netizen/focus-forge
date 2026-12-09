@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.domain.engine.ChallengeProblemGenerator
 import com.focusforge.domain.model.*
 import java.time.DayOfWeek
 import java.time.Duration
@@ -28,6 +29,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val PlatformPackages = setOf(
     "com.instagram.android",
@@ -113,24 +115,42 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
         if (state.showAddRuleDialog || state.editingRule != null) {
             BlockRuleEditorDialog(
                 installedApps = state.installedApps,
+                preselectedApp = state.preselectedApp,
                 existingRule = state.editingRule,
                 onDismiss = {
                     viewModel.hideAddRuleDialog()
                     viewModel.closeEditRuleDialog()
                 },
-                onSave = { pkg, name, type, features, challenge, duration, budget, start, end, days, strict ->
+                onSave = { pkg, name, type, features, challenge, duration, steps, mathOp, mathDiff, sentence, budget, start, end, days, strict ->
                     val existing = state.editingRule
                     if (existing != null) {
                         viewModel.updateRule(
                             existing, type, features, challenge, duration,
+                            steps, mathOp, mathDiff, sentence,
                             budget, start, end, days, strict
                         )
                     } else {
                         viewModel.addRule(
                             pkg, name, type, features, challenge, duration,
+                            steps, mathOp, mathDiff, sentence,
                             budget, start, end, days, strict
                         )
                     }
+                }
+            )
+        }
+
+        if (state.showFeatureChallengeDialog) {
+            FeatureChallengeDialog(
+                initialChallenge = state.featureChallengeType,
+                initialHoldSec = state.featureHoldSec,
+                initialTargetSteps = state.featureTargetSteps,
+                initialMathOp = state.featureMathOp,
+                initialMathDiff = state.featureMathDiff,
+                initialCustomSentence = state.featureCustomSentence,
+                onDismiss = { viewModel.hideFeatureChallengeDialog() },
+                onSave = { ch, hold, steps, op, diff, sentence ->
+                    viewModel.saveFeatureChallengeConfig(ch, hold, steps, op, diff, sentence)
                 }
             )
         }
@@ -154,16 +174,29 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
 
 @Composable
 private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewModel) {
-    val rulesByPkg = remember(state.rules) { state.rules.associateBy { it.packageName } }
+    val featureRulesByPkg = remember(state.rules) {
+        state.rules.filter { it.blockType == BlockType.FEATURE_ONLY && it.isEnabled }
+            .groupBy { it.packageName }
+            .mapValues { (_, list) -> list.flatMap { it.featureTargets }.toSet() }
+    }
+    val fullEnabledPkgs = remember(state.rules) {
+        state.rules.filter { it.blockType == BlockType.FULL_APP && it.isEnabled }
+            .map { it.packageName }
+            .toSet()
+    }
+    // Show ALL whole-app and time-budget rules (including YouTube, Instagram, X, Facebook, Snapchat, Reddit)
+    // plus any non-platform feature rules so nothing created via + Add App is ever hidden!
     val customAppRules = remember(state.rules) {
-        state.rules.filter { it.packageName !in PlatformPackages }
+        state.rules.filter {
+            it.blockType != BlockType.FEATURE_ONLY || it.packageName !in PlatformPackages
+        }
     }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // WallHabit-style Action Mode Switcher (Snap Back vs Hold Challenge)
+        // WallHabit-style Action Mode Switcher (Snap Back vs Customizable Friction Challenge)
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -183,25 +216,40 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                             selected = !state.instantFeatureBlock,
                             onClick = { viewModel.setInstantFeatureBlock(false) },
                             leadingIcon = { Icon(Icons.Default.PanTool, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Hold Challenge") },
+                            label = { Text("Challenge") },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    AnimatedVisibility(visible = !state.instantFeatureBlock) {
+                        Column {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.showFeatureChallengeDialog() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                val summary = describeChallenge(
+                                    state.featureChallengeType,
+                                    state.featureHoldSec,
+                                    state.featureTargetSteps,
+                                    state.featureMathOp,
+                                    state.featureMathDiff
+                                )
+                                Text("Feature Challenge: $summary")
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // 1. Instagram Card — Every feature has its own button/switch
+        // 1. Instagram Card
         item {
-            val rule = rulesByPkg["com.instagram.android"]
-            val isFull = rule?.isEnabled == true && rule.blockType == BlockType.FULL_APP
-            val targets = if (rule?.isEnabled == true && rule.blockType == BlockType.FEATURE_ONLY) {
-                rule.featureTargets.toSet()
-            } else emptySet()
-
-            val activeCount = targets.size +
-                (if (state.instagramDmsOnly) 1 else 0) +
-                (if (isFull) 1 else 0)
+            val pkg = "com.instagram.android"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
+            val activeCount = targets.size + (if (state.instagramDmsOnly) 1 else 0) + (if (isFull) 1 else 0)
 
             PlatformShieldCard(
                 title = "Instagram",
@@ -217,7 +265,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.REELS in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.instagram.android", "Instagram", FeatureTarget.REELS, it)
+                        viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.REELS, it)
                     }
                 )
                 HorizontalDivider()
@@ -228,7 +276,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.EXPLORE in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.instagram.android", "Instagram", FeatureTarget.EXPLORE, it)
+                        viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.EXPLORE, it)
                     }
                 )
                 HorizontalDivider()
@@ -239,7 +287,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.STORIES in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.instagram.android", "Instagram", FeatureTarget.STORIES, it)
+                        viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.STORIES, it)
                     }
                 )
                 HorizontalDivider()
@@ -250,7 +298,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.FEED in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.instagram.android", "Instagram", FeatureTarget.FEED, it)
+                        viewModel.togglePlatformFeature(pkg, "Instagram", FeatureTarget.FEED, it)
                     }
                 )
                 HorizontalDivider()
@@ -266,26 +314,25 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                 FeatureToggleRow(
                     icon = Icons.Default.Lock,
                     title = "Block Entire Instagram App",
-                    subtitle = "Shows Hold-to-Unlock wall when opening Instagram",
+                    subtitle = "Locks whole app (customize challenge below in App Walls)",
                     checked = isFull,
                     isDanger = true,
                     onCheckedChange = {
-                        viewModel.togglePlatformFullBlock("com.instagram.android", "Instagram", it)
+                        viewModel.togglePlatformFullBlock(pkg, "Instagram", it)
                     }
                 )
+                PlatformCustomWallLink(onClick = { viewModel.openCustomWallForPlatform(pkg, "Instagram") })
             }
         }
 
-        // 2. YouTube Card — Every feature has its own button/switch
+        // 2. YouTube Card
         item {
-            val rule = rulesByPkg["com.google.android.youtube"]
-            val isFull = rule?.isEnabled == true && rule.blockType == BlockType.FULL_APP
-            val targets = if (rule?.isEnabled == true && rule.blockType == BlockType.FEATURE_ONLY) {
-                rule.featureTargets.toSet()
-            } else emptySet()
-
+            val pkg = "com.google.android.youtube"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
             val activeCount = targets.size +
                 (if (state.youtubeStudyMode) 1 else 0) +
+                (if (state.youtubeAutoSkipAds) 1 else 0) +
                 (if (isFull) 1 else 0)
 
             var whitelistDraft by remember(state.youtubeWhitelistKeywords) {
@@ -306,8 +353,17 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.SHORTS in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.google.android.youtube", "YouTube", FeatureTarget.SHORTS, it)
+                        viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.SHORTS, it)
                     }
+                )
+                HorizontalDivider()
+                FeatureToggleRow(
+                    icon = Icons.Default.FastForward,
+                    title = "Auto-Skip YouTube Ads",
+                    subtitle = "Uses Accessibility to tap 'Skip' automatically when skippable ads become ready",
+                    checked = state.youtubeAutoSkipAds,
+                    enabled = !isFull,
+                    onCheckedChange = { viewModel.setYoutubeAutoSkipAds(it) }
                 )
                 HorizontalDivider()
                 FeatureToggleRow(
@@ -317,7 +373,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.EXPLORE in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.google.android.youtube", "YouTube", FeatureTarget.EXPLORE, it)
+                        viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.EXPLORE, it)
                     }
                 )
                 HorizontalDivider()
@@ -328,7 +384,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.COMMENTS in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.google.android.youtube", "YouTube", FeatureTarget.COMMENTS, it)
+                        viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.COMMENTS, it)
                     }
                 )
                 HorizontalDivider()
@@ -360,23 +416,22 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                 FeatureToggleRow(
                     icon = Icons.Default.Lock,
                     title = "Block Entire YouTube App",
-                    subtitle = "Shows Hold-to-Unlock wall when opening YouTube",
+                    subtitle = "Locks whole app (customize challenge below in App Walls)",
                     checked = isFull,
                     isDanger = true,
                     onCheckedChange = {
-                        viewModel.togglePlatformFullBlock("com.google.android.youtube", "YouTube", it)
+                        viewModel.togglePlatformFullBlock(pkg, "YouTube", it)
                     }
                 )
+                PlatformCustomWallLink(onClick = { viewModel.openCustomWallForPlatform(pkg, "YouTube") })
             }
         }
 
         // 3. Snapchat Card
         item {
-            val rule = rulesByPkg["com.snapchat.android"]
-            val isFull = rule?.isEnabled == true && rule.blockType == BlockType.FULL_APP
-            val targets = if (rule?.isEnabled == true && rule.blockType == BlockType.FEATURE_ONLY) {
-                rule.featureTargets.toSet()
-            } else emptySet()
+            val pkg = "com.snapchat.android"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
 
             PlatformShieldCard(
                 title = "Snapchat",
@@ -392,7 +447,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.FEED in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.snapchat.android", "Snapchat", FeatureTarget.FEED, it)
+                        viewModel.togglePlatformFeature(pkg, "Snapchat", FeatureTarget.FEED, it)
                     }
                 )
                 HorizontalDivider()
@@ -403,19 +458,18 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = isFull,
                     isDanger = true,
                     onCheckedChange = {
-                        viewModel.togglePlatformFullBlock("com.snapchat.android", "Snapchat", it)
+                        viewModel.togglePlatformFullBlock(pkg, "Snapchat", it)
                     }
                 )
+                PlatformCustomWallLink(onClick = { viewModel.openCustomWallForPlatform(pkg, "Snapchat") })
             }
         }
 
         // 4. Facebook Card
         item {
-            val rule = rulesByPkg["com.facebook.katana"]
-            val isFull = rule?.isEnabled == true && rule.blockType == BlockType.FULL_APP
-            val targets = if (rule?.isEnabled == true && rule.blockType == BlockType.FEATURE_ONLY) {
-                rule.featureTargets.toSet()
-            } else emptySet()
+            val pkg = "com.facebook.katana"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
 
             PlatformShieldCard(
                 title = "Facebook",
@@ -431,7 +485,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.REELS in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.facebook.katana", "Facebook", FeatureTarget.REELS, it)
+                        viewModel.togglePlatformFeature(pkg, "Facebook", FeatureTarget.REELS, it)
                     }
                 )
                 HorizontalDivider()
@@ -442,7 +496,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.STORIES in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.facebook.katana", "Facebook", FeatureTarget.STORIES, it)
+                        viewModel.togglePlatformFeature(pkg, "Facebook", FeatureTarget.STORIES, it)
                     }
                 )
                 HorizontalDivider()
@@ -453,7 +507,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.FEED in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.facebook.katana", "Facebook", FeatureTarget.FEED, it)
+                        viewModel.togglePlatformFeature(pkg, "Facebook", FeatureTarget.FEED, it)
                     }
                 )
                 HorizontalDivider()
@@ -464,19 +518,18 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = isFull,
                     isDanger = true,
                     onCheckedChange = {
-                        viewModel.togglePlatformFullBlock("com.facebook.katana", "Facebook", it)
+                        viewModel.togglePlatformFullBlock(pkg, "Facebook", it)
                     }
                 )
+                PlatformCustomWallLink(onClick = { viewModel.openCustomWallForPlatform(pkg, "Facebook") })
             }
         }
 
         // 5. X (Twitter) Card
         item {
-            val rule = rulesByPkg["com.twitter.android"]
-            val isFull = rule?.isEnabled == true && rule.blockType == BlockType.FULL_APP
-            val targets = if (rule?.isEnabled == true && rule.blockType == BlockType.FEATURE_ONLY) {
-                rule.featureTargets.toSet()
-            } else emptySet()
+            val pkg = "com.twitter.android"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
 
             PlatformShieldCard(
                 title = "X (Twitter)",
@@ -492,7 +545,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.FEED in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.twitter.android", "X", FeatureTarget.FEED, it)
+                        viewModel.togglePlatformFeature(pkg, "X", FeatureTarget.FEED, it)
                     }
                 )
                 HorizontalDivider()
@@ -503,7 +556,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.EXPLORE in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.twitter.android", "X", FeatureTarget.EXPLORE, it)
+                        viewModel.togglePlatformFeature(pkg, "X", FeatureTarget.EXPLORE, it)
                     }
                 )
                 HorizontalDivider()
@@ -514,19 +567,18 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = isFull,
                     isDanger = true,
                     onCheckedChange = {
-                        viewModel.togglePlatformFullBlock("com.twitter.android", "X", it)
+                        viewModel.togglePlatformFullBlock(pkg, "X", it)
                     }
                 )
+                PlatformCustomWallLink(onClick = { viewModel.openCustomWallForPlatform(pkg, "X") })
             }
         }
 
         // 6. Reddit Card
         item {
-            val rule = rulesByPkg["com.reddit.frontpage"]
-            val isFull = rule?.isEnabled == true && rule.blockType == BlockType.FULL_APP
-            val targets = if (rule?.isEnabled == true && rule.blockType == BlockType.FEATURE_ONLY) {
-                rule.featureTargets.toSet()
-            } else emptySet()
+            val pkg = "com.reddit.frontpage"
+            val isFull = pkg in fullEnabledPkgs
+            val targets = featureRulesByPkg[pkg] ?: emptySet()
 
             PlatformShieldCard(
                 title = "Reddit",
@@ -542,7 +594,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = FeatureTarget.FEED in targets,
                     enabled = !isFull,
                     onCheckedChange = {
-                        viewModel.togglePlatformFeature("com.reddit.frontpage", "Reddit", FeatureTarget.FEED, it)
+                        viewModel.togglePlatformFeature(pkg, "Reddit", FeatureTarget.FEED, it)
                     }
                 )
                 HorizontalDivider()
@@ -553,13 +605,14 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                     checked = isFull,
                     isDanger = true,
                     onCheckedChange = {
-                        viewModel.togglePlatformFullBlock("com.reddit.frontpage", "Reddit", it)
+                        viewModel.togglePlatformFullBlock(pkg, "Reddit", it)
                     }
                 )
+                PlatformCustomWallLink(onClick = { viewModel.openCustomWallForPlatform(pkg, "Reddit") })
             }
         }
 
-        // 7. Custom App Walls & Time Budgets
+        // 7. All App Walls & Budgets (includes YouTube, Instagram, X, etc.!)
         item {
             Spacer(modifier = Modifier.height(6.dp))
             Row(
@@ -568,7 +621,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Other App Walls & Budgets",
+                    text = "App Walls & Budgets",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -581,7 +634,7 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
         if (customAppRules.isEmpty()) {
             item {
                 Text(
-                    text = "Tap + to put a Hold wall, daily minute budget, or Nuclear lock on any other app.",
+                    text = "Tap + to add a Math, Steps, Hold wall, daily minute budget, schedule, or Nuclear lock for any app (including YouTube, Instagram, X).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -599,6 +652,22 @@ private fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMod
         }
 
         item { Spacer(modifier = Modifier.height(72.dp)) }
+    }
+}
+
+@Composable
+private fun PlatformCustomWallLink(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.End
+    ) {
+        TextButton(onClick = onClick) {
+            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Custom Challenge / Time Budget")
+        }
     }
 }
 
@@ -827,6 +896,14 @@ fun BlockRuleCard(
     val nuclearActive = rule.isNuclearMode &&
         (rule.nuclearExpiresAt == null || Instant.now().isBefore(rule.nuclearExpiresAt))
 
+    val challengeSummary = describeChallenge(
+        rule.unlockChallenge,
+        rule.holdDurationSec,
+        rule.targetSteps,
+        rule.mathOperation,
+        rule.mathDifficulty
+    )
+
     Card {
         Row(
             modifier = Modifier
@@ -838,9 +915,9 @@ fun BlockRuleCard(
                 Text(text = rule.appName, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = when (rule.blockType) {
-                        BlockType.FULL_APP -> "Full app · ${rule.unlockChallenge.name.lowercase().replace('_', ' ')}"
+                        BlockType.FULL_APP -> "Full app · $challengeSummary"
                         BlockType.FEATURE_ONLY -> "Features: ${rule.featureTargets.joinToString { it.name.lowercase() }}"
-                        BlockType.TIME_BUDGET -> "Daily budget: ${rule.dailyBudgetMinutes ?: 30}m"
+                        BlockType.TIME_BUDGET -> "Daily budget: ${rule.dailyBudgetMinutes ?: 30}m · $challengeSummary"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -992,24 +1069,85 @@ fun AddSiteDialog(
 }
 
 @Composable
+fun FeatureChallengeDialog(
+    initialChallenge: UnlockChallenge,
+    initialHoldSec: Int,
+    initialTargetSteps: Int,
+    initialMathOp: MathOperation,
+    initialMathDiff: ChallengeDifficulty,
+    initialCustomSentence: String,
+    onDismiss: () -> Unit,
+    onSave: (UnlockChallenge, Int, Int, MathOperation, ChallengeDifficulty, String) -> Unit
+) {
+    var challenge by remember { mutableStateOf(initialChallenge) }
+    var holdSec by remember { mutableIntStateOf(initialHoldSec) }
+    var targetSteps by remember { mutableIntStateOf(initialTargetSteps) }
+    var mathOp by remember { mutableStateOf(initialMathOp) }
+    var mathDiff by remember { mutableStateOf(initialMathDiff) }
+    var customSentence by remember { mutableStateOf(initialCustomSentence) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Feature Shield Challenge") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    ChallengeCustomizationSection(
+                        challenge = challenge,
+                        onChallengeChange = { challenge = it },
+                        holdDuration = holdSec,
+                        onHoldDurationChange = { holdSec = it },
+                        targetSteps = targetSteps,
+                        onTargetStepsChange = { targetSteps = it },
+                        mathOperation = mathOp,
+                        onMathOperationChange = { mathOp = it },
+                        mathDifficulty = mathDiff,
+                        onMathDifficultyChange = { mathDiff = it },
+                        customSentence = customSentence,
+                        onCustomSentenceChange = { customSentence = it }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(challenge, holdSec, targetSteps, mathOp, mathDiff, customSentence) }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
 fun BlockRuleEditorDialog(
     installedApps: List<InstalledApp>,
+    preselectedApp: InstalledApp? = null,
     existingRule: BlockRule? = null,
     onDismiss: () -> Unit,
     onSave: (
         String, String, BlockType, List<FeatureTarget>, UnlockChallenge,
-        Int, Int?, LocalTime?, LocalTime?, Set<DayOfWeek>, Boolean
+        Int, Int, MathOperation, ChallengeDifficulty, String,
+        Int?, LocalTime?, LocalTime?, Set<DayOfWeek>, Boolean
     ) -> Unit
 ) {
     val isEdit = existingRule != null
-    var selectedApp by remember(existingRule?.id) {
+    var selectedApp by remember(existingRule?.id, preselectedApp?.packageName) {
         mutableStateOf(
-            existingRule?.let { InstalledApp(it.packageName, it.appName) }
+            existingRule?.let { InstalledApp(it.packageName, it.appName) } ?: preselectedApp
         )
     }
     var blockType by remember(existingRule?.id) { mutableStateOf(existingRule?.blockType ?: BlockType.FULL_APP) }
     var challenge by remember(existingRule?.id) { mutableStateOf(existingRule?.unlockChallenge ?: UnlockChallenge.HOLD) }
     var holdDuration by remember(existingRule?.id) { mutableIntStateOf(existingRule?.holdDurationSec ?: 7) }
+    var targetSteps by remember(existingRule?.id) { mutableIntStateOf(existingRule?.targetSteps ?: 15) }
+    var mathOperation by remember(existingRule?.id) { mutableStateOf(existingRule?.mathOperation ?: MathOperation.ADDITION) }
+    var mathDifficulty by remember(existingRule?.id) { mutableStateOf(existingRule?.mathDifficulty ?: ChallengeDifficulty.MEDIUM) }
+    var customSentence by remember(existingRule?.id) { mutableStateOf(existingRule?.customSentence ?: "") }
     var budgetMinutes by remember(existingRule?.id) { mutableIntStateOf(existingRule?.dailyBudgetMinutes ?: 30) }
     var selectedFeatures by remember(existingRule?.id) {
         mutableStateOf(
@@ -1026,7 +1164,9 @@ fun BlockRuleEditorDialog(
         mutableStateOf(existingRule?.daysOfWeek?.takeIf { it.isNotEmpty() } ?: DayOfWeek.entries.toSet())
     }
     var isStrictMode by remember(existingRule?.id) { mutableStateOf(existingRule?.isStrictMode ?: false) }
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by remember(existingRule?.id, preselectedApp?.packageName) {
+        mutableStateOf(preselectedApp?.appName ?: "")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1035,7 +1175,7 @@ fun BlockRuleEditorDialog(
         },
         text = {
             LazyColumn(
-                modifier = Modifier.heightIn(max = 460.dp),
+                modifier = Modifier.heightIn(max = 480.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (!isEdit) {
@@ -1043,7 +1183,7 @@ fun BlockRuleEditorDialog(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            label = { Text("Search installed apps") },
+                            label = { Text("Search any installed app (YouTube, IG, X...)") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
@@ -1054,11 +1194,13 @@ fun BlockRuleEditorDialog(
                         searchQuery.isBlank() ||
                             it.appName.contains(searchQuery, ignoreCase = true) ||
                             it.packageName.contains(searchQuery, ignoreCase = true)
-                    }.take(12)
+                    }
 
                     items(filtered, key = { it.packageName }) { app ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedApp = app },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
@@ -1073,7 +1215,12 @@ fun BlockRuleEditorDialog(
                 item {
                     Text("Block Mode", fontWeight = FontWeight.SemiBold)
                     BlockType.entries.forEach { type ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { blockType = type },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             RadioButton(selected = blockType == type, onClick = { blockType = type })
                             Text(
                                 when (type) {
@@ -1109,7 +1256,7 @@ fun BlockRuleEditorDialog(
                         Text("Daily budget: ${budgetMinutes} min/day", fontWeight = FontWeight.Medium)
                         Slider(
                             value = budgetMinutes.toFloat(),
-                            onValueChange = { budgetMinutes = it.toInt() },
+                            onValueChange = { budgetMinutes = it.roundToInt() },
                             valueRange = 5f..180f,
                             steps = 34
                         )
@@ -1117,32 +1264,20 @@ fun BlockRuleEditorDialog(
                 }
 
                 item {
-                    Text("Unlock Challenge", fontWeight = FontWeight.SemiBold)
-                    UnlockChallenge.entries.forEach { ch ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = challenge == ch, onClick = { challenge = ch })
-                            Text(
-                                when (ch) {
-                                    UnlockChallenge.HOLD -> "Hold button (${holdDuration}s)"
-                                    UnlockChallenge.MATH -> "Solve math problem"
-                                    UnlockChallenge.TYPE_SENTENCE -> "Type commitment sentence"
-                                    UnlockChallenge.STEPS -> "Walk 15 steps"
-                                    UnlockChallenge.NONE -> "No unlock (hard block)"
-                                }
-                            )
-                        }
-                    }
-                }
-
-                if (challenge == UnlockChallenge.HOLD) {
-                    item {
-                        Text("Hold duration: ${holdDuration}s")
-                        Slider(
-                            value = holdDuration.toFloat(),
-                            onValueChange = { holdDuration = it.toInt() },
-                            valueRange = 3f..60f
-                        )
-                    }
+                    ChallengeCustomizationSection(
+                        challenge = challenge,
+                        onChallengeChange = { challenge = it },
+                        holdDuration = holdDuration,
+                        onHoldDurationChange = { holdDuration = it },
+                        targetSteps = targetSteps,
+                        onTargetStepsChange = { targetSteps = it },
+                        mathOperation = mathOperation,
+                        onMathOperationChange = { mathOperation = it },
+                        mathDifficulty = mathDifficulty,
+                        onMathDifficultyChange = { mathDifficulty = it },
+                        customSentence = customSentence,
+                        onCustomSentenceChange = { customSentence = it }
+                    )
                 }
 
                 item {
@@ -1157,13 +1292,13 @@ fun BlockRuleEditorDialog(
                         Text("Active from ${"%02d:00".format(startHour)} to ${"%02d:00".format(endHour)}")
                         Slider(
                             value = startHour.toFloat(),
-                            onValueChange = { startHour = it.toInt() },
+                            onValueChange = { startHour = it.roundToInt() },
                             valueRange = 0f..23f,
                             steps = 22
                         )
                         Slider(
                             value = endHour.toFloat(),
-                            onValueChange = { endHour = it.toInt() },
+                            onValueChange = { endHour = it.roundToInt() },
                             valueRange = 0f..23f,
                             steps = 22
                         )
@@ -1201,6 +1336,10 @@ fun BlockRuleEditorDialog(
                             if (blockType == BlockType.FEATURE_ONLY) selectedFeatures.toList() else emptyList(),
                             challenge,
                             holdDuration,
+                            targetSteps,
+                            mathOperation,
+                            mathDifficulty,
+                            customSentence,
                             if (blockType == BlockType.TIME_BUDGET) budgetMinutes else null,
                             if (useSchedule) LocalTime.of(startHour, 0) else null,
                             if (useSchedule) LocalTime.of(endHour, 0) else null,
@@ -1218,4 +1357,147 @@ fun BlockRuleEditorDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun ChallengeCustomizationSection(
+    challenge: UnlockChallenge,
+    onChallengeChange: (UnlockChallenge) -> Unit,
+    holdDuration: Int,
+    onHoldDurationChange: (Int) -> Unit,
+    targetSteps: Int,
+    onTargetStepsChange: (Int) -> Unit,
+    mathOperation: MathOperation,
+    onMathOperationChange: (MathOperation) -> Unit,
+    mathDifficulty: ChallengeDifficulty,
+    onMathDifficultyChange: (ChallengeDifficulty) -> Unit,
+    customSentence: String,
+    onCustomSentenceChange: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Unlock Challenge", fontWeight = FontWeight.SemiBold)
+        UnlockChallenge.entries.forEach { ch ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onChallengeChange(ch) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = challenge == ch, onClick = { onChallengeChange(ch) })
+                Text(
+                    when (ch) {
+                        UnlockChallenge.HOLD -> "Hold button (${holdDuration}s)"
+                        UnlockChallenge.MATH -> "Solve math problem"
+                        UnlockChallenge.TYPE_SENTENCE -> "Type commitment sentence"
+                        UnlockChallenge.STEPS -> "Walk $targetSteps steps"
+                        UnlockChallenge.NONE -> "No unlock (hard block)"
+                    }
+                )
+            }
+        }
+
+        when (challenge) {
+            UnlockChallenge.HOLD -> {
+                Text("Hold duration: ${holdDuration}s", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = holdDuration.toFloat(),
+                    onValueChange = { onHoldDurationChange(it.roundToInt()) },
+                    valueRange = 3f..120f
+                )
+            }
+
+            UnlockChallenge.MATH -> {
+                Text("Math Operation", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(MathOperation.entries) { op ->
+                        FilterChip(
+                            selected = mathOperation == op,
+                            onClick = { onMathOperationChange(op) },
+                            label = {
+                                Text(
+                                    when (op) {
+                                        MathOperation.ADDITION -> "Add (+)"
+                                        MathOperation.SUBTRACTION -> "Subtract (-)"
+                                        MathOperation.MULTIPLICATION -> "Multiply (x)"
+                                        MathOperation.MIXED -> "Mixed"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+                Text("Difficulty", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChallengeDifficulty.entries.forEach { diff ->
+                        FilterChip(
+                            selected = mathDifficulty == diff,
+                            onClick = { onMathDifficultyChange(diff) },
+                            label = { Text(diff.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text(
+                    text = "Sample: ${ChallengeProblemGenerator.previewExample(mathOperation, mathDifficulty)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            UnlockChallenge.STEPS -> {
+                Text("Step Target Meter: $targetSteps steps", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = targetSteps.toFloat(),
+                    onValueChange = { onTargetStepsChange((it / 5f).roundToInt() * 5) },
+                    valueRange = 5f..100f,
+                    steps = 18
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf(10, 15, 25, 40, 60, 100)) { preset ->
+                        FilterChip(
+                            selected = targetSteps == preset,
+                            onClick = { onTargetStepsChange(preset) },
+                            label = { Text("$preset") }
+                        )
+                    }
+                }
+            }
+
+            UnlockChallenge.TYPE_SENTENCE -> {
+                OutlinedTextField(
+                    value = customSentence,
+                    onValueChange = onCustomSentenceChange,
+                    label = { Text("Custom commitment phrase (optional)") },
+                    placeholder = { Text("Leave blank for built-in quotes") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            UnlockChallenge.NONE -> Unit
+        }
+    }
+}
+
+private fun describeChallenge(
+    challenge: UnlockChallenge,
+    holdSec: Int,
+    targetSteps: Int,
+    mathOp: MathOperation,
+    mathDiff: ChallengeDifficulty
+): String = when (challenge) {
+    UnlockChallenge.HOLD -> "Hold ${holdSec}s"
+    UnlockChallenge.STEPS -> "Walk $targetSteps steps"
+    UnlockChallenge.TYPE_SENTENCE -> "Type prompt"
+    UnlockChallenge.NONE -> "No unlock"
+    UnlockChallenge.MATH -> {
+        val op = when (mathOp) {
+            MathOperation.ADDITION -> "+"
+            MathOperation.SUBTRACTION -> "-"
+            MathOperation.MULTIPLICATION -> "x"
+            MathOperation.MIXED -> "Mixed"
+        }
+        val diff = mathDiff.name.lowercase().replaceFirstChar { it.uppercase() }
+        "Math ($op · $diff)"
+    }
 }

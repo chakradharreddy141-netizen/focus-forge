@@ -1,8 +1,10 @@
 package com.focusforge.ui.settings
 
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -46,7 +48,19 @@ fun SettingsScreen(
     var overlayGranted by remember { mutableStateOf(DeviceOptimizationHelper.canDrawOverlays(context)) }
     var usageGranted by remember { mutableStateOf(DeviceOptimizationHelper.hasUsageStatsPermission(context)) }
     var batteryGranted by remember { mutableStateOf(DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
+    var activityGranted by remember { mutableStateOf(DeviceOptimizationHelper.hasActivityRecognitionPermission(context)) }
     var adminGranted by remember { mutableStateOf(DeviceOptimizationHelper.isDeviceAdminActive(context)) }
+
+    val activityRecLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        activityGranted = granted
+        if (granted) {
+            runCatching {
+                context.startForegroundService(Intent(context, BlockForegroundService::class.java))
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -55,6 +69,7 @@ fun SettingsScreen(
                 overlayGranted = DeviceOptimizationHelper.canDrawOverlays(context)
                 usageGranted = DeviceOptimizationHelper.hasUsageStatsPermission(context)
                 batteryGranted = DeviceOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                activityGranted = DeviceOptimizationHelper.hasActivityRecognitionPermission(context)
                 adminGranted = DeviceOptimizationHelper.isDeviceAdminActive(context)
             }
         }
@@ -151,6 +166,24 @@ fun SettingsScreen(
                     isGranted = batteryGranted,
                     onClick = { DeviceOptimizationHelper.openBatteryOptimizationDialog(context) }
                 )
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                item {
+                    PermissionCard(
+                        icon = Icons.Default.DirectionsWalk,
+                        title = "Physical Activity (Step Tracking)",
+                        description = "Enables hardware step counter for Walk challenges & daily step analysis",
+                        isGranted = activityGranted,
+                        onClick = {
+                            if (activityGranted) {
+                                DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context)
+                            } else {
+                                activityRecLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                            }
+                        }
+                    )
+                }
             }
 
             item {

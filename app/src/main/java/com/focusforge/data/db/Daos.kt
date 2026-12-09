@@ -154,3 +154,30 @@ interface FocusSessionDao {
     @Update
     suspend fun updateSession(session: FocusSession)
 }
+
+@Dao
+interface BehaviorEventDao {
+    @Query("SELECT * FROM behavior_events WHERE timestamp >= :sinceEpochMs ORDER BY timestamp DESC")
+    fun getEventsSince(sinceEpochMs: Long): Flow<List<BehaviorEvent>>
+
+    @Query("SELECT * FROM behavior_events ORDER BY timestamp DESC LIMIT :limit")
+    fun getRecentEvents(limit: Int = 200): Flow<List<BehaviorEvent>>
+
+    @Insert
+    suspend fun insertEvent(event: BehaviorEvent): Long
+}
+
+@Dao
+interface DailyStepLogDao {
+    @Query("SELECT * FROM daily_step_logs WHERE date = :date LIMIT 1")
+    fun observeForDate(date: LocalDate): Flow<DailyStepLog?>
+
+    @Query("SELECT * FROM daily_step_logs WHERE date = :date LIMIT 1")
+    suspend fun getForDate(date: LocalDate): DailyStepLog?
+
+    @Query("SELECT * FROM daily_step_logs WHERE date BETWEEN :start AND :end ORDER BY date DESC")
+    fun getLogsForRange(start: LocalDate, end: LocalDate): Flow<List<DailyStepLog>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(log: DailyStepLog)
+}

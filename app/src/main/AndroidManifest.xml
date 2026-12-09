@@ -29,6 +29,9 @@
     <!-- Wallpaper generation -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!-- Step tracking for Walk X Steps challenge & daily step wellness insights -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
     <application
         android:name=".FocusForgeApp"
         android:allowBackup="true"

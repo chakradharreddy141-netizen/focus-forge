@@ -56,6 +56,10 @@ class BlockAccessibilityService : AccessibilityService() {
     private var lastToastMs: Long = 0L
     private var lastDmRedirectMs: Long = 0L
     private var lastGlobalBackMs: Long = 0L
+    private var lastAdSkipClickMs: Long = 0L
+
+    @Volatile
+    private var cachedYoutubeAutoSkipAds: Boolean = false
 
     private data class WindowSnapshot(
         val packageName: String,
@@ -98,6 +102,11 @@ class BlockAccessibilityService : AccessibilityService() {
         activeInstance = WeakReference(this)
         serviceScope.launch {
             detectorRegistry.ensureLoaded()
+        }
+        serviceScope.launch {
+            preferences.settings.collect { settings ->
+                cachedYoutubeAutoSkipAds = settings.youtubeAutoSkipAds
+            }
         }
         Log.d(TAG, "Accessibility service connected")
     }
@@ -201,6 +210,11 @@ class BlockAccessibilityService : AccessibilityService() {
             hasVisibleViewId(root, "com.instagram.android:id/clips_viewer_view_pager", screenW, screenH)
         ) {
             detectedFeatures.add(FeatureTarget.REELS)
+        }
+
+        // WallHabit-style YouTube Auto-Skip Ads using live window hierarchy before node detaches
+        if (pkg == "com.google.android.youtube" && cachedYoutubeAutoSkipAds) {
+            trySkipYouTubeAd(root, screenW, screenH)
         }
 
         var browserUrl: String? = null
@@ -402,6 +416,72 @@ class BlockAccessibilityService : AccessibilityService() {
         return homeDesc != null && !isNodeOrParentSelected(homeDesc) && clickNodeOrParent(homeDesc)
     }
 
+    /**
+     * Automatically taps YouTube's "Skip" / "Skip Ad" button once the countdown finishes
+     * and the skip button becomes interactive inside the video player overlay.
+     */
+    private fun trySkipYouTubeAd(root: AccessibilityNodeInfo, screenW: Int, screenH: Int): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastAdSkipClickMs < 1200L) return false
+
+        val skipIds = listOf(
+            "com.google.android.youtube:id/skip_ad_button",
+            "com.google.android.youtube:id/modern_skip_ad_button",
+            "com.google.android.youtube:id/skip_ad_button_container",
+            "com.google.android.youtube:id/skip_ad_button_text"
+        )
+        for (id in skipIds) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id) ?: continue
+            for (node in nodes) {
+                if (!isOnScreen(node, screenW, screenH)) continue
+                val txt = node.text?.toString()?.trim().orEmpty()
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                // Skip countdown still running if it only shows digits like "5" or "Skip in 3"
+                val hasCountdownDigits = txt.any { it.isDigit() } || desc.contains("in ", ignoreCase = true)
+                if (!hasCountdownDigits && clickNodeOrParent(node)) {
+                    lastAdSkipClickMs = now
+                    return true
+                }
+            }
+        }
+
+        val fallback = findYouTubeSkipTextNode(root, screenW, screenH, depth = 0)
+        if (fallback != null && clickNodeOrParent(fallback)) {
+            lastAdSkipClickMs = now
+            return true
+        }
+        return false
+    }
+
+    private fun findYouTubeSkipTextNode(
+        node: AccessibilityNodeInfo,
+        screenW: Int,
+        screenH: Int,
+        depth: Int
+    ): AccessibilityNodeInfo? {
+        if (depth > 16) return null
+        if (isOnScreen(node, screenW, screenH)) {
+            val txt = node.text?.toString()?.trim()?.lowercase()
+            val desc = node.contentDescription?.toString()?.trim()?.lowercase()
+            val isSkipLabel = txt in SKIP_AD_LABELS || desc in SKIP_AD_LABELS
+            if (isSkipLabel) {
+                val r = rectOf(node)
+                val maxBottom = if (screenH >= screenW) screenH * 0.54f else screenH * 0.96f
+                val fitsPlayerOverlay = r.width() <= screenW * 0.48f &&
+                    r.height() <= screenH * 0.14f &&
+                    r.left >= screenW * 0.42f &&
+                    r.bottom <= maxBottom
+                if (fitsPlayerOverlay) return node
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val match = findYouTubeSkipTextNode(child, screenW, screenH, depth + 1)
+            if (match != null) return match
+        }
+        return null
+    }
+
     private fun clickNodeOrParent(node: AccessibilityNodeInfo): Boolean {
         var cur: AccessibilityNodeInfo? = node
         var hops = 0
@@ -433,6 +513,10 @@ class BlockAccessibilityService : AccessibilityService() {
                 putExtra("app_name", decision.appName)
                 putExtra("challenge_type", decision.challenge.name)
                 putExtra("hold_duration", decision.holdDurationSec)
+                putExtra("target_steps", decision.targetSteps)
+                putExtra("math_operation", decision.mathOperation.name)
+                putExtra("math_difficulty", decision.mathDifficulty.name)
+                putExtra("custom_sentence", decision.customSentence)
                 putExtra("feature_blocked", decision.featureBlocked?.name)
                 putExtra("blocked_site", decision.blockedSitePattern)
                 putExtra("is_nuclear", decision.isNuclear)
@@ -770,6 +854,8 @@ class BlockAccessibilityService : AccessibilityService() {
         serviceScope.cancel()
         Log.d(TAG, "Accessibility service destroyed")
     }
+
+    private val SKIP_AD_LABELS = setOf("skip", "skip ad", "skip ads")
 
     private val IGNORED_SYSTEM_PACKAGES = setOf(
         "com.android.systemui",

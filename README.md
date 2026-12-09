@@ -22,7 +22,7 @@ Instead of forcing you to give up useful messaging or educational tools altogeth
 | Platform | Package | Selective Feature Targets |
 | :--- | :--- | :--- |
 | **Instagram** | `com.instagram.android` | Reels, Explore, Stories, Home Feed, plus **DMs-Only Mode** (`dms_safe_ids` keep direct messages usable) |
-| **YouTube** | `com.google.android.youtube` | Shorts, Explore, Comments, Recommendations, plus **Study Mode** keyword whitelist |
+| **YouTube** | `com.google.android.youtube` | Shorts, Explore, Comments, Recommendations, **Study Mode** whitelist, plus **Auto-Skip Ads** via Accessibility |
 | **Snapchat** | `com.snapchat.android` | Spotlight & Discover (`spotlight_container`, `opera_viewer`) |
 | **X (Twitter)** | `com.twitter.android` | For You algorithmic feed, Explore / Trending |
 | **Facebook** | `com.facebook.katana` | Reels, News Feed, Stories |
@@ -35,12 +35,12 @@ Instead of forcing you to give up useful messaging or educational tools altogeth
 
 ### 2. Friction Challenges & Mindful Unlock Journal
 When a restricted app or time-capped feature triggers a gate (`BlockOverlayActivity`), FocusForge inserts intentional pause before granting a timed pass:
-- **Hold to Unlock**: Configurable countdown press (default 5 seconds, customizable per rule).
-- **Math Challenge**: Solve a generated arithmetic problem before access is granted.
-- **Type Mindfulness Sentence**: Deliberately type an intention prompt.
-- **Step Counter Challenge**: Walk a target step count measured locally via device sensors.
+- **Hold to Unlock**: Configurable countdown press (3s to 120s, customizable per rule).
+- **Math Challenge**: Customizable arithmetic problems supporting Addition, Subtraction, Multiplication, and Mixed operations across Easy, Medium, and Hard difficulty.
+- **Type Mindfulness Sentence**: Deliberately type an intention prompt or configure a custom commitment phrase.
+- **Step Counter Challenge**: Adjustable target step meter (5 to 100 steps) tracked via Android hardware step detector or accelerometer cadence fallback.
 - **Strict / No-Unlock**: Immediate enforcement with zero override option.
-- **Mindful Unlock Journal**: Optional mood check-in (`BORED`, `STRESSED`, `HABIT`, `INTENTIONAL`, `LONELY`, `PROCRASTINATING`) logged locally before timed passes start.
+- **Mindful Unlock Journal**: Mood check-in (`BORED`, `STRESSED`, `HABIT`, `INTENTIONAL`, `LONELY`, `PROCRASTINATING`) plus quick reason presets logged locally before timed passes start.
 
 ### 3. Focus Timer & Procedural Ambient Audio Engine
 - **Three Timer Modes**: Pomodoro intervals, custom Countdown Timer, and Count-up Stopwatch powered by `FocusTimerService`.
@@ -63,6 +63,7 @@ Inspects active browser URL bars locally across major Android browsers (configur
 
 ### 6. Protection, Analytics & Backup
 - **Screen Time Analytics**: Uses `UsageStatsManager` to track real app usage, 7-day history, and daily budget enforcement (`StatsScreen`).
+- **Personality Development & Offline Behavior Insights**: Analyzes daily steps, screen time, urge resistance vs give-in ratio, unlock moods/reasons, peak temptation hours, and rule unlock/removal churn into actionable habit remedies (`PersonalityScreen`), defaulting to a calm Daily Reflection cadence with optional real-time updates.
 - **Bedtime Guardian**: Scheduled overnight wind-down protection window.
 - **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.
 - **Anti-Tamper & Nuclear Lock**: Optional time-locked strict mode (`strictLockUntilEpochMs`), Device Admin uninstall guard (`FocusForgeDeviceAdmin`), and settings tamper protection (`antiTamperGuard`).
@@ -87,6 +88,7 @@ FocusForge requests only device-local permissions needed for enforcement, clearl
 | `RECEIVE_BOOT_COMPLETED` | Re-arms scheduled protection and watchdog workers after phone reboot. | No |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents OEM battery managers from killing the protection service. | No |
 | `SET_WALLPAPER` | Applies locally rendered habit-streak wallpapers. | No |
+| `ACTIVITY_RECOGNITION` | Powers Walk-to-Unlock challenges and passive daily step tracking for Personality Development insights. | No |
 | `BIND_DEVICE_ADMIN` | Optional uninstall guard during active strict / nuclear locks. | No |
 
 ---
@@ -111,15 +113,16 @@ FocusForge/
 │       │   └── java/com/focusforge/
 │       │       ├── data/            # Room DB, DAOs, DataStore prefs, UsageStats, backup, detectors
 │       │       ├── di/              # Hilt dependency modules
-│       │       ├── domain/          # BlockRuleEngine, UnlockSessionManager, StreakManager, AmbientSoundEngine
+│       │       ├── domain/          # BlockRuleEngine, ChallengeProblemGenerator, PersonalityAnalyzer, UnlockSessionManager, StreakManager, AmbientSoundEngine
 │       │       ├── service/         # AccessibilityService, ForegroundServices, DeviceAdmin, BootReceiver
-│       │       ├── ui/              # Home, Blocks, Focus, Streaks, Stats, Settings, Onboarding, Overlay
+│       │       ├── ui/              # Home, Blocks, Focus, Streaks, Stats, Personality, Settings, Onboarding, Overlay
 │       │       ├── util/            # Multi-OEM battery and auto-start helpers
 │       │       ├── wallpaper/       # Canvas-based streak wallpaper renderer
 │       │       ├── widget/          # Home screen AppWidget provider
 │       │       └── worker/          # WorkManager service watchdog
 │       └── test/java/com/focusforge/
-│           └── BlockRuleEngineTest.kt
+│           ├── BlockRuleEngineTest.kt
+│           └── PersonalityAndChallengeTest.kt
 ├── detectors/detectors.json         # Reference detector schema catalog
 ├── gradle/                          # Version catalog & wrapper
 ├── LICENSE                          # GNU GPL v3.0

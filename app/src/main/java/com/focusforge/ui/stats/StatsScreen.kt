@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.ui.personality.PersonalityDashboardContent
 import com.focusforge.util.DeviceOptimizationHelper
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -28,31 +29,65 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
+fun StatsScreen(
+    onNavigateToBlocks: () -> Unit = {},
+    onNavigateToFocus: () -> Unit = {},
+    onNavigateToStreaks: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
+    viewModel: StatsViewModel = hiltViewModel()
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Screen Time",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Insights",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold
+            )
+            if (selectedTab == 0) {
                 IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
                     Icon(Icons.Default.Refresh, contentDescription = "Sync usage")
                 }
             }
         }
+
+        TabRow(selectedTabIndex = selectedTab) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Screen Time") }
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Personality Dev") }
+            )
+        }
+
+        if (selectedTab == 1) {
+            PersonalityDashboardContent(
+                onNavigateToBlocks = onNavigateToBlocks,
+                onNavigateToFocus = onNavigateToFocus,
+                onNavigateToStreaks = onNavigateToStreaks,
+                onNavigateToSettings = onNavigateToSettings
+            )
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
 
         if (!state.hasUsagePermission) {
             item {
@@ -206,6 +241,7 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                 )
             }
         }
+    }
     }
 }
 
