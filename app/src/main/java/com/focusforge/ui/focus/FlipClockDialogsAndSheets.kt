@@ -1,9 +1,14 @@
 package com.focusforge.ui.focus
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.drawable.ColorDrawable
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -32,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -39,9 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlin.math.cos
+import kotlin.math.sin
 import com.focusforge.data.prefs.FlipClockDisplayStyle
 import com.focusforge.data.prefs.FlipClockFont
 import com.focusforge.data.prefs.FlipClockTheme
@@ -154,6 +163,10 @@ internal fun FullscreenFlipClockOverlay(
     showDate: Boolean,
     keepScreenOn: Boolean,
     flipTickSound: Boolean,
+    landscapeScale: Float,
+    brightness: Float,
+    burnInProtection: Boolean,
+    hideNotificationsFullscreen: Boolean,
     activeSound: AmbientSound,
     now: ZonedDateTime,
     timerFirst: String,
@@ -164,6 +177,9 @@ internal fun FullscreenFlipClockOverlay(
     onResetTimer: () -> Unit,
     onToggleDisplayStyle: () -> Unit,
     onToggleTickSound: () -> Unit,
+    onChangeLandscapeScale: (Float) -> Unit,
+    onChangeBrightness: (Float) -> Unit,
+    onCycleTheme: () -> Unit,
     onOpenCustomizer: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -178,24 +194,70 @@ internal fun FullscreenFlipClockOverlay(
         val context = LocalContext.current
         var showHud by remember { mutableStateOf(false) }
 
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+            ?: (context as? ComponentActivity)?.window
+
         LaunchedEffect(showHud) {
+            dialogWindow?.let { win ->
+                WindowCompat.getInsetsController(win, view).apply {
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
             if (showHud) {
-                delay(4500L)
+                delay(5000L)
                 showHud = false
             }
         }
 
-        DisposableEffect(view, keepScreenOn) {
+        DisposableEffect(view, keepScreenOn, brightness, hideNotificationsFullscreen) {
             val prevKeepOn = view.keepScreenOn
             view.keepScreenOn = keepScreenOn
-            val window = (context as? ComponentActivity)?.window
-            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
+
+            var prevBrightness = -1f
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                win.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
+                win.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                val attrs = win.attributes
+                prevBrightness = attrs.screenBrightness
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                if (brightness >= 0f) {
+                    attrs.screenBrightness = brightness.coerceIn(0.05f, 1.0f)
+                }
+                win.attributes = attrs
+                WindowCompat.getInsetsController(win, view).apply {
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+
+            // Silence incoming notification pop-ups via DND during Fullscreen Desk mode if access granted
+            val notifMgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            var previousInterruptionFilter: Int? = null
+            if (hideNotificationsFullscreen && notifMgr.isNotificationPolicyAccessGranted) {
+                previousInterruptionFilter = notifMgr.currentInterruptionFilter
+                if (previousInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALARMS) {
+                    runCatching { notifMgr.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS) }
+                }
+            }
 
             onDispose {
                 view.keepScreenOn = prevKeepOn
-                controller?.show(WindowInsetsCompat.Type.systemBars())
+                dialogWindow?.let { win ->
+                    win.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                    val attrs = win.attributes
+                    attrs.screenBrightness = prevBrightness
+                    win.attributes = attrs
+                    WindowCompat.getInsetsController(win, view).show(WindowInsetsCompat.Type.systemBars())
+                }
+                previousInterruptionFilter?.let { prev ->
+                    if (notifMgr.isNotificationPolicyAccessGranted) {
+                        runCatching { notifMgr.setInterruptionFilter(prev) }
+                    }
+                }
             }
         }
 
@@ -216,129 +278,85 @@ internal fun FullscreenFlipClockOverlay(
                 modifier = Modifier.matchParentSize()
             )
 
-            val isLandscape = maxWidth > maxHeight
+            val stageWidth = maxWidth
+            val stageHeight = maxHeight
+            val isLandscape = stageWidth > stageHeight
             val fontFamily = font.toFontFamily()
             val dateStr = if (showDate) now.format(DateTimeFormatter.ofPattern("yyyy/MM/dd")) else null
             val weekdayStr = if (showDate) now.format(DateTimeFormatter.ofPattern("EEEE")) else null
 
-            if (displayStyle == FlipClockDisplayStyle.ANALOG && mode == FlipStageMode.CLOCK) {
-                val dialSize = (minOf(maxWidth, maxHeight) * 0.72f).coerceIn(220.dp, 380.dp)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    SimpleAnalogClockDial(
-                        now = now,
-                        palette = palette,
-                        showSeconds = showSeconds,
-                        dialSize = dialSize
-                    )
-                    if (showDate) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "$dateStr  $weekdayStr",
-                            color = palette.subtleText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            } else {
-                val firstText: String
-                val secondText: String
-                val thirdText: String?
-                val amPm: String?
-                val topHeader: String?
-                val bottomHeader: String?
-                val cornerSec: String?
+            val shiftX = if (burnInProtection) (cos(now.minute * 0.35) * 6.0).toFloat() else 0f
+            val shiftY = if (burnInProtection) (sin(now.minute * 0.25) * 6.0).toFloat() else 0f
 
-                if (mode == FlipStageMode.CLOCK) {
-                    val hr24 = now.hour
-                    val hr12 = if (hr24 % 12 == 0) 12 else hr24 % 12
-                    firstText = "%02d".format(if (use24h) hr24 else hr12)
-                    secondText = "%02d".format(now.minute)
-                    thirdText = null
-                    amPm = if (use24h) null else if (hr24 < 12) "AM" else "PM"
-                    topHeader = dateStr
-                    bottomHeader = weekdayStr
-                    cornerSec = if (showSeconds) "%02d".format(now.second) else null
-                } else {
-                    firstText = timerFirst
-                    secondText = timerSecond
-                    thirdText = timerThird
-                    amPm = null
-                    topHeader = if (showDate) mode.label else null
-                    bottomHeader = if (showDate) weekdayStr else null
-                    cornerSec = null
-                }
-
-                if (isLandscape) {
-                    val count = if (thirdText != null) 3 else 2
-                    val side = minOf((maxWidth - 72.dp) / count, maxHeight * 0.78f).coerceIn(130.dp, 310.dp)
-                    val digitSp = (side.value * 0.54f).sp
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SplitFlapTile(
-                            valueText = firstText,
+            Box(
+                modifier = Modifier.offset(x = shiftX.dp, y = shiftY.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (displayStyle == FlipClockDisplayStyle.ANALOG && mode == FlipStageMode.CLOCK) {
+                    val baseDial = minOf(stageWidth, stageHeight) * if (isLandscape) 0.78f * landscapeScale.coerceIn(0.55f, 1.0f) else 0.72f
+                    val dialSize = baseDial.coerceIn(180.dp, 380.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        SimpleAnalogClockDial(
+                            now = now,
                             palette = palette,
-                            fontFamily = fontFamily,
-                            tileWidth = side,
-                            tileHeight = side,
-                            fontSize = digitSp,
-                            headerText = topHeader,
-                            amPmBadge = amPm,
-                            onFlipTick = onFlipTick
+                            showSeconds = showSeconds,
+                            dialSize = dialSize
                         )
-                        SplitFlapTile(
-                            valueText = secondText,
-                            palette = palette,
-                            fontFamily = fontFamily,
-                            tileWidth = side,
-                            tileHeight = side,
-                            fontSize = digitSp,
-                            headerText = bottomHeader,
-                            cornerSecondsText = if (thirdText == null) cornerSec else null,
-                            onFlipTick = onFlipTick
-                        )
-                        if (thirdText != null) {
-                            SplitFlapTile(
-                                valueText = thirdText,
-                                palette = palette,
-                                fontFamily = fontFamily,
-                                tileWidth = side,
-                                tileHeight = side,
-                                fontSize = digitSp,
-                                onFlipTick = onFlipTick
+                        if (showDate) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "$dateStr  $weekdayStr",
+                                color = palette.subtleText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 } else {
-                    if (thirdText != null) {
-                        // 3-tile timer fits horizontally in portrait (shot_4 style)
-                        val side = ((maxWidth - 48.dp) / 3f).coerceIn(88.dp, 128.dp)
-                        val digitSp = (side.value * 0.52f).sp
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SplitFlapTile(firstText, palette, fontFamily, side, side * 1.1f, digitSp, headerText = topHeader, onFlipTick = onFlipTick)
-                            SplitFlapTile(secondText, palette, fontFamily, side, side * 1.1f, digitSp, headerText = bottomHeader, onFlipTick = onFlipTick)
-                            SplitFlapTile(thirdText, palette, fontFamily, side, side * 1.1f, digitSp, onFlipTick = onFlipTick)
-                        }
+                    val firstText: String
+                    val secondText: String
+                    val thirdText: String?
+                    val amPm: String?
+                    val topHeader: String?
+                    val bottomHeader: String?
+                    val cornerSec: String?
+
+                    if (mode == FlipStageMode.CLOCK) {
+                        val hr24 = now.hour
+                        val hr12 = if (hr24 % 12 == 0) 12 else hr24 % 12
+                        firstText = "%02d".format(if (use24h) hr24 else hr12)
+                        secondText = "%02d".format(now.minute)
+                        thirdText = null
+                        amPm = if (use24h) null else if (hr24 < 12) "AM" else "PM"
+                        topHeader = dateStr
+                        bottomHeader = weekdayStr
+                        cornerSec = if (showSeconds) "%02d".format(now.second) else null
                     } else {
-                        // Exact shot_0 / shot_2 / shot_3 vertical portrait 2-card stack
-                        val cardW = (maxWidth * 0.80f).coerceIn(220.dp, 340.dp)
-                        val cardH = minOf(cardW * 0.92f, (maxHeight - 108.dp) / 2f).coerceIn(190.dp, 310.dp)
-                        val digitSp = (minOf(cardW, cardH).value * 0.56f).sp
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(26.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        firstText = timerFirst
+                        secondText = timerSecond
+                        thirdText = timerThird
+                        amPm = null
+                        topHeader = if (showDate) mode.label else null
+                        bottomHeader = if (showDate) weekdayStr else null
+                        cornerSec = null
+                    }
+
+                    if (isLandscape) {
+                        val count = if (thirdText != null) 3 else 2
+                        val maxSide = minOf((stageWidth - 48.dp) / count, stageHeight * 0.90f)
+                        val side = (maxSide * landscapeScale.coerceIn(0.55f, 1.0f)).coerceIn(96.dp, 350.dp)
+                        val digitSp = (side.value * 0.54f).sp
+                        val tileGap = (18.dp * landscapeScale.coerceIn(0.6f, 1.0f)).coerceIn(10.dp, 22.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(tileGap),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             SplitFlapTile(
                                 valueText = firstText,
                                 palette = palette,
                                 fontFamily = fontFamily,
-                                tileWidth = cardW,
-                                tileHeight = cardH,
+                                tileWidth = side,
+                                tileHeight = side,
                                 fontSize = digitSp,
                                 headerText = topHeader,
                                 amPmBadge = amPm,
@@ -348,19 +366,74 @@ internal fun FullscreenFlipClockOverlay(
                                 valueText = secondText,
                                 palette = palette,
                                 fontFamily = fontFamily,
-                                tileWidth = cardW,
-                                tileHeight = cardH,
+                                tileWidth = side,
+                                tileHeight = side,
                                 fontSize = digitSp,
                                 headerText = bottomHeader,
-                                cornerSecondsText = cornerSec,
+                                cornerSecondsText = if (thirdText == null) cornerSec else null,
                                 onFlipTick = onFlipTick
                             )
+                            if (thirdText != null) {
+                                SplitFlapTile(
+                                    valueText = thirdText,
+                                    palette = palette,
+                                    fontFamily = fontFamily,
+                                    tileWidth = side,
+                                    tileHeight = side,
+                                    fontSize = digitSp,
+                                    onFlipTick = onFlipTick
+                                )
+                            }
+                        }
+                    } else {
+                        if (thirdText != null) {
+                            val side = ((stageWidth - 48.dp) / 3f).coerceIn(88.dp, 128.dp)
+                            val digitSp = (side.value * 0.52f).sp
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SplitFlapTile(firstText, palette, fontFamily, side, side * 1.1f, digitSp, headerText = topHeader, onFlipTick = onFlipTick)
+                                SplitFlapTile(secondText, palette, fontFamily, side, side * 1.1f, digitSp, headerText = bottomHeader, onFlipTick = onFlipTick)
+                                SplitFlapTile(thirdText, palette, fontFamily, side, side * 1.1f, digitSp, onFlipTick = onFlipTick)
+                            }
+                        } else {
+                            val cardW = (stageWidth * 0.80f).coerceIn(220.dp, 340.dp)
+                            val cardH = minOf(cardW * 0.92f, (stageHeight - 108.dp) / 2f).coerceIn(190.dp, 310.dp)
+                            val digitSp = (minOf(cardW, cardH).value * 0.56f).sp
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(26.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                SplitFlapTile(
+                                    valueText = firstText,
+                                    palette = palette,
+                                    fontFamily = fontFamily,
+                                    tileWidth = cardW,
+                                    tileHeight = cardH,
+                                    fontSize = digitSp,
+                                    headerText = topHeader,
+                                    amPmBadge = amPm,
+                                    onFlipTick = onFlipTick
+                                )
+                                SplitFlapTile(
+                                    valueText = secondText,
+                                    palette = palette,
+                                    fontFamily = fontFamily,
+                                    tileWidth = cardW,
+                                    tileHeight = cardH,
+                                    fontSize = digitSp,
+                                    headerText = bottomHeader,
+                                    cornerSecondsText = cornerSec,
+                                    onFlipTick = onFlipTick
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Minimal edge status (Day/Night crescent or sun + horizontal Battery capsule like shot_1)
+            // Top-right subtle desk telemetry (Day/Night icon + Sound + Battery) - hidden when HUD takes priority on narrow view
             val isNight = now.hour < 6 || now.hour >= 19
             Row(
                 modifier = Modifier
@@ -388,7 +461,60 @@ internal fun FullscreenFlipClockOverlay(
                 }
             }
 
-            // Sleek shot_4-style translucent bottom-right floating circular HUD buttons on tap
+            // Sleek HUD on tap: top-left Theme & DND pills + bottom-right Size / Brightness / Controls
+            AnimatedVisibility(
+                visible = showHud,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(20.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = onCycleTheme,
+                        color = palette.chipContainer.copy(alpha = 0.9f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = theme.label,
+                            color = palette.digitColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            if (!nm.isNotificationPolicyAccessGranted) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        },
+                        color = palette.chipContainer.copy(alpha = 0.9f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        val dndReady = (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                            .isNotificationPolicyAccessGranted
+                        Text(
+                            text = if (hideNotificationsFullscreen && dndReady) "Alerts Silenced" else "Allow DND",
+                            color = if (hideNotificationsFullscreen && dndReady) palette.accent else palette.subtleText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+
             AnimatedVisibility(
                 visible = showHud,
                 enter = fadeIn(),
@@ -398,9 +524,56 @@ internal fun FullscreenFlipClockOverlay(
                     .padding(20.dp)
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (isLandscape) {
+                        Surface(
+                            color = palette.chipContainer.copy(alpha = 0.9f),
+                            shape = CircleShape
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { onChangeLandscapeScale((landscapeScale - 0.08f).coerceIn(0.55f, 1.0f)) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Smaller clock", tint = palette.digitColor, modifier = Modifier.size(16.dp))
+                                }
+                                Text(
+                                    text = "${(landscapeScale * 100).toInt()}%",
+                                    color = palette.digitColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(
+                                    onClick = { onChangeLandscapeScale((landscapeScale + 0.08f).coerceIn(0.55f, 1.0f)) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Larger clock", tint = palette.digitColor, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    // Brightness cycle pill (System -> Dim 15% -> Soft 45% -> Bright 95%)
+                    DeskCircleButton(
+                        icon = if (brightness in 0f..0.3f) Icons.Default.BrightnessLow else Icons.Default.BrightnessMedium,
+                        contentDescription = "Cycle desk brightness",
+                        palette = palette,
+                        onClick = {
+                            val nextB = when {
+                                brightness < 0f -> 0.15f
+                                brightness < 0.30f -> 0.45f
+                                brightness < 0.70f -> 0.95f
+                                else -> -1f
+                            }
+                            onChangeBrightness(nextB)
+                        }
+                    )
+
                     if (mode != FlipStageMode.CLOCK) {
                         DeskCircleButton(
                             icon = if (timerState == TimerState.RUNNING) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -771,6 +944,10 @@ internal fun FlipClockCustomizerDialog(
     showDate: Boolean,
     keepScreenOn: Boolean,
     flipTickSound: Boolean,
+    landscapeScale: Float,
+    brightness: Float,
+    burnInProtection: Boolean,
+    hideNotificationsFullscreen: Boolean,
     onSelectTheme: (FlipClockTheme) -> Unit,
     onSelectFont: (FlipClockFont) -> Unit,
     onSelectDisplayStyle: (FlipClockDisplayStyle) -> Unit,
@@ -779,14 +956,22 @@ internal fun FlipClockCustomizerDialog(
     onToggleDate: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleFlipTickSound: (Boolean) -> Unit,
+    onChangeLandscapeScale: (Float) -> Unit,
+    onChangeBrightness: (Float) -> Unit,
+    onToggleBurnInProtection: (Boolean) -> Unit,
+    onToggleHideNotifications: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val notifMgr = remember { context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager }
+    val dndGranted = notifMgr.isNotificationPolicyAccessGranted
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Flip Clock Style & Desk Display") },
         text = {
             LazyColumn(
-                modifier = Modifier.heightIn(max = 470.dp),
+                modifier = Modifier.heightIn(max = 500.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
@@ -856,6 +1041,42 @@ internal fun FlipClockCustomizerDialog(
                 }
 
                 item {
+                    Text("Landscape Clock Size (${(landscapeScale * 100).toInt()}%)", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = landscapeScale,
+                        onValueChange = onChangeLandscapeScale,
+                        valueRange = 0.55f..1.0f
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Compact" to 0.65f, "Balanced" to 0.85f, "Large" to 0.94f, "Max" to 1.0f).forEach { (lbl, valF) ->
+                            item {
+                                FilterChip(
+                                    selected = kotlin.math.abs(landscapeScale - valF) < 0.03f,
+                                    onClick = { onChangeLandscapeScale(valF) },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text("Fullscreen Brightness", fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("System" to -1f, "Night 15%" to 0.15f, "Soft 45%" to 0.45f, "Bright" to 0.95f).forEach { (lbl, valB) ->
+                            item {
+                                FilterChip(
+                                    selected = if (valB < 0f) brightness < 0f else kotlin.math.abs(brightness - valB) < 0.08f,
+                                    onClick = { onChangeBrightness(valB) },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Text("Digit Font", fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -874,6 +1095,18 @@ internal fun FlipClockCustomizerDialog(
                     SettingSwitchRow("Show Corner Seconds", showSeconds, onToggleSeconds)
                     SettingSwitchRow("Show Date & Weekday", showDate, onToggleDate)
                     SettingSwitchRow("Mechanical Flip Click Sound", flipTickSound, onToggleFlipTickSound)
+                    SettingSwitchRow("OLED Burn-In Shift", burnInProtection, onToggleBurnInProtection)
+                    SettingSwitchRow("Hide Notifications in Fullscreen", hideNotificationsFullscreen) { checked ->
+                        onToggleHideNotifications(checked)
+                        if (checked && !dndGranted) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
                     SettingSwitchRow("Keep Screen Awake", keepScreenOn, onToggleKeepScreenOn)
                 }
             }

@@ -2,6 +2,7 @@ package com.focusforge.ui.focus
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focusforge.data.db.BehaviorEventDao
@@ -79,6 +80,10 @@ data class FocusUiState(
     val flipTickSoundEnabled: Boolean = false,
     val flipDisplayStyle: FlipClockDisplayStyle = FlipClockDisplayStyle.DIGITAL,
     val flipFont: FlipClockFont = FlipClockFont.CLASSIC,
+    val flipLandscapeScale: Float = 0.88f,
+    val flipBrightness: Float = -1f,
+    val flipBurnInProtection: Boolean = true,
+    val flipHideNotificationsFullscreen: Boolean = true,
     val flipWorldZones: List<String> = emptyList(),
     val showFlipCustomizer: Boolean = false,
     val showWorldClockModal: Boolean = false,
@@ -265,6 +270,10 @@ class FocusTimerViewModel @Inject constructor(
             flipTickSoundEnabled = settings.flipTickSoundEnabled,
             flipDisplayStyle = settings.flipDisplayStyle,
             flipFont = settings.flipFont,
+            flipLandscapeScale = settings.flipLandscapeScale,
+            flipBrightness = settings.flipBrightness,
+            flipBurnInProtection = settings.flipBurnInProtection,
+            flipHideNotificationsFullscreen = settings.flipHideNotificationsFullscreen,
             flipWorldZones = settings.flipWorldZones,
             showFlipCustomizer = flipUi.customizerOpen,
             showWorldClockModal = flipUi.worldModalOpen,
@@ -369,6 +378,16 @@ class FocusTimerViewModel @Inject constructor(
     fun setFlipShowDate(show: Boolean) { viewModelScope.launch { preferences.setFlipShowDate(show) } }
     fun setFlipKeepScreenOn(keep: Boolean) { viewModelScope.launch { preferences.setFlipKeepScreenOn(keep) } }
     fun setFlipTickSoundEnabled(enabled: Boolean) { viewModelScope.launch { preferences.setFlipTickSoundEnabled(enabled) } }
+    fun setFlipLandscapeScale(scale: Float) { viewModelScope.launch { preferences.setFlipLandscapeScale(scale) } }
+    fun setFlipBrightness(brightness: Float) { viewModelScope.launch { preferences.setFlipBrightness(brightness) } }
+    fun setFlipBurnInProtection(enabled: Boolean) { viewModelScope.launch { preferences.setFlipBurnInProtection(enabled) } }
+    fun setFlipHideNotificationsFullscreen(enabled: Boolean) { viewModelScope.launch { preferences.setFlipHideNotificationsFullscreen(enabled) } }
+
+    fun cycleFlipTheme() {
+        val entries = FlipClockTheme.entries
+        val next = entries[(entries.indexOf(uiState.value.flipTheme) + 1) % entries.size]
+        setFlipTheme(next)
+    }
 
     fun toggleWorldZone(zoneId: String) {
         viewModelScope.launch {
@@ -390,9 +409,14 @@ class FocusTimerViewModel @Inject constructor(
             return
         }
         val active = FloatingClockService.isShowing.value
+        val palette = FlipClockPalette.from(uiState.value.flipTheme)
         val intent = Intent(context, FloatingClockService::class.java).apply {
             action = if (active) FloatingClockService.ACTION_STOP else FloatingClockService.ACTION_START
             putExtra(FloatingClockService.EXTRA_USE_24H, uiState.value.flipUse24Hour)
+            putExtra(FloatingClockService.EXTRA_BG_COLOR, palette.background.copy(alpha = 0.94f).toArgb())
+            putExtra(FloatingClockService.EXTRA_CARD_COLOR, palette.cardTop.toArgb())
+            putExtra(FloatingClockService.EXTRA_DIGIT_COLOR, palette.digitColor.toArgb())
+            putExtra(FloatingClockService.EXTRA_SUBTLE_COLOR, palette.subtleText.toArgb())
         }
         context.startService(intent)
     }

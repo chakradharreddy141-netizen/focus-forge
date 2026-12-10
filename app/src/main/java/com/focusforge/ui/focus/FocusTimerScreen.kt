@@ -692,6 +692,10 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 showDate = state.flipShowDate,
                 keepScreenOn = state.flipKeepScreenOn,
                 flipTickSound = state.flipTickSoundEnabled,
+                landscapeScale = state.flipLandscapeScale,
+                brightness = state.flipBrightness,
+                burnInProtection = state.flipBurnInProtection,
+                hideNotificationsFullscreen = state.flipHideNotificationsFullscreen,
                 activeSound = state.activeSound,
                 now = nowZoned,
                 timerFirst = timerFirst,
@@ -712,6 +716,9 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                     viewModel.setFlipDisplayStyle(next)
                 },
                 onToggleTickSound = { viewModel.setFlipTickSoundEnabled(!state.flipTickSoundEnabled) },
+                onChangeLandscapeScale = { viewModel.setFlipLandscapeScale(it) },
+                onChangeBrightness = { viewModel.setFlipBrightness(it) },
+                onCycleTheme = { viewModel.cycleFlipTheme() },
                 onOpenCustomizer = { viewModel.openFlipCustomizer() },
                 onDismiss = { viewModel.setFullscreenDesk(false) }
             )
@@ -727,6 +734,10 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 showDate = state.flipShowDate,
                 keepScreenOn = state.flipKeepScreenOn,
                 flipTickSound = state.flipTickSoundEnabled,
+                landscapeScale = state.flipLandscapeScale,
+                brightness = state.flipBrightness,
+                burnInProtection = state.flipBurnInProtection,
+                hideNotificationsFullscreen = state.flipHideNotificationsFullscreen,
                 onSelectTheme = { viewModel.setFlipTheme(it) },
                 onSelectFont = { viewModel.setFlipFont(it) },
                 onSelectDisplayStyle = { viewModel.setFlipDisplayStyle(it) },
@@ -735,6 +746,10 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 onToggleDate = { viewModel.setFlipShowDate(it) },
                 onToggleKeepScreenOn = { viewModel.setFlipKeepScreenOn(it) },
                 onToggleFlipTickSound = { viewModel.setFlipTickSoundEnabled(it) },
+                onChangeLandscapeScale = { viewModel.setFlipLandscapeScale(it) },
+                onChangeBrightness = { viewModel.setFlipBrightness(it) },
+                onToggleBurnInProtection = { viewModel.setFlipBurnInProtection(it) },
+                onToggleHideNotifications = { viewModel.setFlipHideNotificationsFullscreen(it) },
                 onDismiss = { viewModel.closeFlipCustomizer() }
             )
         }

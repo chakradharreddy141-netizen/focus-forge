@@ -65,6 +65,10 @@ class FlipClockAndAudioTest {
         assertTrue(defaults.amoledDarkMode)
         assertEquals(FlipClockDisplayStyle.DIGITAL, defaults.flipDisplayStyle)
         assertFalse(defaults.flipTickSoundEnabled)
+        assertEquals(0.88f, defaults.flipLandscapeScale, 0.001f)
+        assertTrue(defaults.flipBurnInProtection)
+        assertTrue(defaults.flipHideNotificationsFullscreen)
+        assertEquals(-1f, defaults.flipBrightness, 0.001f)
         assertEquals(3, defaults.flipWorldZones.size)
     }
 }

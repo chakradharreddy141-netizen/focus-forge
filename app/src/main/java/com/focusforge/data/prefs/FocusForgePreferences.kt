@@ -101,6 +101,10 @@ data class FocusForgeSettings(
     val flipTickSoundEnabled: Boolean = false,
     val flipDisplayStyle: FlipClockDisplayStyle = FlipClockDisplayStyle.DIGITAL,
     val flipFont: FlipClockFont = FlipClockFont.CLASSIC,
+    val flipLandscapeScale: Float = 0.88f,
+    val flipBrightness: Float = -1f,
+    val flipBurnInProtection: Boolean = true,
+    val flipHideNotificationsFullscreen: Boolean = true,
     val flipWorldZonesCsv: String = "America/New_York,Europe/London,Asia/Tokyo"
 ) {
     val activeTimerPackages: Set<String>
@@ -163,6 +167,10 @@ class FocusForgePreferences @Inject constructor(
         val FLIP_TICK_SOUND = booleanPreferencesKey("flip_tick_sound")
         val FLIP_DISPLAY_STYLE = stringPreferencesKey("flip_display_style")
         val FLIP_FONT = stringPreferencesKey("flip_font")
+        val FLIP_LANDSCAPE_SCALE = floatPreferencesKey("flip_landscape_scale")
+        val FLIP_BRIGHTNESS = floatPreferencesKey("flip_brightness")
+        val FLIP_BURN_IN_PROTECTION = booleanPreferencesKey("flip_burn_in_protection")
+        val FLIP_HIDE_NOTIFS_FULLSCREEN = booleanPreferencesKey("flip_hide_notifs_fullscreen")
         val FLIP_WORLD_ZONES = stringPreferencesKey("flip_world_zones")
     }
 
@@ -233,6 +241,10 @@ class FocusForgePreferences @Inject constructor(
             flipFont = prefs[Keys.FLIP_FONT]
                 ?.let { runCatching { FlipClockFont.valueOf(it) }.getOrNull() }
                 ?: FlipClockFont.CLASSIC,
+            flipLandscapeScale = (prefs[Keys.FLIP_LANDSCAPE_SCALE] ?: 0.88f).coerceIn(0.55f, 1.0f),
+            flipBrightness = prefs[Keys.FLIP_BRIGHTNESS] ?: -1f,
+            flipBurnInProtection = prefs[Keys.FLIP_BURN_IN_PROTECTION] ?: true,
+            flipHideNotificationsFullscreen = prefs[Keys.FLIP_HIDE_NOTIFS_FULLSCREEN] ?: true,
             flipWorldZonesCsv = prefs[Keys.FLIP_WORLD_ZONES] ?: "America/New_York,Europe/London,Asia/Tokyo"
         )
     }
@@ -326,5 +338,11 @@ class FocusForgePreferences @Inject constructor(
     suspend fun setFlipTickSoundEnabled(enabled: Boolean) = update { it[Keys.FLIP_TICK_SOUND] = enabled }
     suspend fun setFlipDisplayStyle(style: FlipClockDisplayStyle) = update { it[Keys.FLIP_DISPLAY_STYLE] = style.name }
     suspend fun setFlipFont(font: FlipClockFont) = update { it[Keys.FLIP_FONT] = font.name }
+    suspend fun setFlipLandscapeScale(scale: Float) = update { it[Keys.FLIP_LANDSCAPE_SCALE] = scale.coerceIn(0.55f, 1.0f) }
+    suspend fun setFlipBrightness(brightness: Float) = update {
+        it[Keys.FLIP_BRIGHTNESS] = if (brightness < 0f) -1f else brightness.coerceIn(0.05f, 1.0f)
+    }
+    suspend fun setFlipBurnInProtection(enabled: Boolean) = update { it[Keys.FLIP_BURN_IN_PROTECTION] = enabled }
+    suspend fun setFlipHideNotificationsFullscreen(enabled: Boolean) = update { it[Keys.FLIP_HIDE_NOTIFS_FULLSCREEN] = enabled }
     suspend fun setFlipWorldZones(zones: List<String>) = update { it[Keys.FLIP_WORLD_ZONES] = zones.joinToString(",") }
 }

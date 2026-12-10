@@ -37,11 +37,19 @@ class FloatingClockService : Service() {
     private var rightCardText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var use24h = false
+    private var bgColor = Color.parseColor("#F0000000")
+    private var cardColor = Color.parseColor("#FF1D1D1F")
+    private var digitColor = Color.parseColor("#FFC8C8CA")
+    private var subtleColor = Color.parseColor("#FFB4B4B8")
 
     companion object {
         const val ACTION_START = "com.focusforge.FLOATING_CLOCK_START"
         const val ACTION_STOP = "com.focusforge.FLOATING_CLOCK_STOP"
         const val EXTRA_USE_24H = "use_24h"
+        const val EXTRA_BG_COLOR = "bg_color"
+        const val EXTRA_CARD_COLOR = "card_color"
+        const val EXTRA_DIGIT_COLOR = "digit_color"
+        const val EXTRA_SUBTLE_COLOR = "subtle_color"
 
         private val _isShowing = MutableStateFlow(false)
         val isShowing: StateFlow<Boolean> = _isShowing
@@ -67,6 +75,12 @@ class FloatingClockService : Service() {
             return START_NOT_STICKY
         }
         use24h = intent?.getBooleanExtra(EXTRA_USE_24H, false) ?: false
+        intent?.let {
+            if (it.hasExtra(EXTRA_BG_COLOR)) bgColor = it.getIntExtra(EXTRA_BG_COLOR, bgColor)
+            if (it.hasExtra(EXTRA_CARD_COLOR)) cardColor = it.getIntExtra(EXTRA_CARD_COLOR, cardColor)
+            if (it.hasExtra(EXTRA_DIGIT_COLOR)) digitColor = it.getIntExtra(EXTRA_DIGIT_COLOR, digitColor)
+            if (it.hasExtra(EXTRA_SUBTLE_COLOR)) subtleColor = it.getIntExtra(EXTRA_SUBTLE_COLOR, subtleColor)
+        }
         if (floatingView == null) {
             attachFloatingWindow()
         }
@@ -80,14 +94,14 @@ class FloatingClockService : Service() {
         val container = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(cardW, cardH)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF1D1D1F"))
+                setColor(cardColor)
                 cornerRadius = 10 * dp
             }
         }
         val tv = TextView(this).apply {
             textSize = 24f
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            setTextColor(Color.parseColor("#FFC8C8CA"))
+            setTextColor(digitColor)
             gravity = Gravity.CENTER
             includeFontPadding = false
             layoutParams = FrameLayout.LayoutParams(
@@ -117,7 +131,7 @@ class FloatingClockService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F0000000"))
+                setColor(bgColor)
                 cornerRadius = 16 * dp
             }
         }
@@ -132,7 +146,7 @@ class FloatingClockService : Service() {
             text = "CLOCK"
             textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#FFB4B4B8"))
+            setTextColor(subtleColor)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
@@ -140,7 +154,7 @@ class FloatingClockService : Service() {
             text = "✕"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#FFB4B4B8"))
+            setTextColor(subtleColor)
             setPadding((10 * dp).toInt(), 0, 0, 0)
             setOnClickListener { stopSelf() }
         }
