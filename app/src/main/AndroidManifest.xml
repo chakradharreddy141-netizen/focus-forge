@@ -114,6 +114,11 @@
                 android:value="Maintains active focus countdown and ambient audio session" />
         </service>
 
+        <!-- Minimalist Floating Flip Clock overlay (uses SYSTEM_ALERT_WINDOW) -->
+        <service
+            android:name=".service.FloatingClockService"
+            android:exported="false" />
+
         <!-- Device Admin for uninstall protection -->
         <receiver
             android:name=".service.FocusForgeDeviceAdmin"
@@ -150,6 +155,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/focusforge_widget_info" />
+        </receiver>
+
+        <!-- Home Screen Flip Clock Widget -->
+        <receiver
+            android:name=".widget.FlipClockWidgetProvider"
+            android:exported="false"
+            android:label="FocusForge Flip Clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/flip_clock_widget_info" />
         </receiver>
 
         <!-- Block overlay activity (shows on top of blocked apps) -->

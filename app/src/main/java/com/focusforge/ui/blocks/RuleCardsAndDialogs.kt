@@ -27,10 +27,14 @@ fun BlockedSiteCard(
     onNuclear: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val challengeSummary = describeChallenge(
-        site.unlockChallenge, site.holdDurationSec, site.targetSteps,
-        site.mathOperation, site.mathDifficulty
-    )
+    val challengeSummary = if (site.snapBackToSafeUrl && site.pattern.contains("/")) {
+        "Auto Snap-Back"
+    } else {
+        describeChallenge(
+            site.unlockChallenge, site.holdDurationSec, site.targetSteps,
+            site.mathOperation, site.mathDifficulty
+        )
+    }
     ShieldSummaryCard(
         title = site.pattern,
         subtitle = "${site.category.name.lowercase().replace('_', ' ')} · $challengeSummary",

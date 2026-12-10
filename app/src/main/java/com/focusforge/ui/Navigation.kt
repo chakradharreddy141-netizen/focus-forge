@@ -31,7 +31,7 @@ sealed class Screen(
 ) {
     data object Home : Screen("home", "Home", Icons.Filled.Home, Icons.Outlined.Home)
     data object Blocks : Screen("blocks", "Blocks", Icons.Filled.Block, Icons.Outlined.Block)
-    data object Focus : Screen("focus", "Focus", Icons.Filled.Timer, Icons.Outlined.Timer)
+    data object Focus : Screen("focus", "Flip Clock", Icons.Filled.Schedule, Icons.Outlined.Schedule)
     data object Streaks : Screen("streaks", "Streaks", Icons.Filled.LocalFireDepartment, Icons.Outlined.LocalFireDepartment)
     data object Stats : Screen("stats", "Stats", Icons.Filled.BarChart, Icons.Outlined.BarChart)
     data object Settings : Screen("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)

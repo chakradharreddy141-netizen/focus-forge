@@ -98,10 +98,14 @@ object AccessibilityNodeMatcher {
         if (detectorRegistry.isSupportedBrowser(pkg)) {
             for (urlId in detectorRegistry.getBrowserUrlBarIds(pkg)) {
                 val nodes = root.findAccessibilityNodeInfosByViewId(urlId)
-                val firstText = nodes?.firstOrNull { isOnScreen(it, screenW, screenH) }?.text?.toString()
-                if (!firstText.isNullOrBlank()) {
-                    browserUrl = firstText
-                    break
+                val firstNode = nodes?.firstOrNull { isOnScreen(it, screenW, screenH) }
+                // Wait while user is actively typing/editing inside the browser address bar
+                if (firstNode != null && !firstNode.isFocused) {
+                    val firstText = firstNode.text?.toString()
+                    if (!firstText.isNullOrBlank()) {
+                        browserUrl = firstText
+                        break
+                    }
                 }
             }
         }

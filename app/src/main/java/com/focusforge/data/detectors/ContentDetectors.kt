@@ -165,8 +165,14 @@ object ContentDetectors {
         "com.microsoft.emmx" to listOf("com.microsoft.emmx:id/url_bar"),
         "org.mozilla.firefox" to listOf("org.mozilla.firefox:id/mozac_browser_toolbar_url_view"),
         "com.opera.browser" to listOf("com.opera.browser:id/url_field"),
+        "com.opera.browser.beta" to listOf("com.opera.browser.beta:id/url_field", "com.opera.browser:id/url_field"),
+        "com.opera.mini.native" to listOf("com.opera.mini.native:id/url_field"),
+        "com.opera.gx" to listOf("com.opera.gx:id/url_field"),
         "com.sec.android.app.sbrowser" to listOf("com.sec.android.app.sbrowser:id/location_bar_edit_text"),
-        "com.heytap.browser" to listOf("com.heytap.browser:id/url_bar")
+        "com.heytap.browser" to listOf("com.heytap.browser:id/url_bar"),
+        "com.vivaldi.browser" to listOf("com.vivaldi.browser:id/url_bar"),
+        "com.kiwibrowser.browser" to listOf("com.kiwibrowser.browser:id/url_bar"),
+        "com.duckduckgo.mobile.android" to listOf("com.duckduckgo.mobile.android:id/omnibarTextInput")
     )
 
     val defaultDetectors: Map<String, List<ContentDetectorRegistry.DetectorRule>> = mapOf(

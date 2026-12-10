@@ -512,7 +512,12 @@ fun MicroJournalStep(
 }
 
 @Composable
-fun StrictWall(onGoBack: () -> Unit) {
+fun StrictWall(
+    onGoBack: () -> Unit,
+    goBackLabel: String = "Go Back",
+    secondaryLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "No bypasses available.\nProtect the promise you made to yourself.",
@@ -521,12 +526,21 @@ fun StrictWall(onGoBack: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(28.dp))
-        GoBackButton(onGoBack)
+        GoBackButton(onGoBack = onGoBack, label = goBackLabel)
+        if (secondaryLabel != null && onSecondaryAction != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            TextButton(
+                onClick = onSecondaryAction,
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.85f))
+            ) {
+                Text(secondaryLabel)
+            }
+        }
     }
 }
 
 @Composable
-fun GoBackButton(onGoBack: () -> Unit) {
+fun GoBackButton(onGoBack: () -> Unit, label: String = "Go Back") {
     OutlinedButton(
         onClick = onGoBack,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
@@ -534,11 +548,11 @@ fun GoBackButton(onGoBack: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Go back",
+            contentDescription = label,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text("Go Back", fontWeight = FontWeight.Medium)
+        Text(label, fontWeight = FontWeight.Medium)
     }
 }
 

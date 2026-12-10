@@ -8,13 +8,18 @@ import com.focusforge.data.db.BehaviorEventDao
 import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.db.FocusSessionDao
 import com.focusforge.data.db.UsageLogDao
+import com.focusforge.data.prefs.FlipClockFont
+import com.focusforge.data.prefs.FlipClockTheme
 import com.focusforge.data.prefs.FocusForgePreferences
+import com.focusforge.data.prefs.FocusForgeSettings
 import com.focusforge.domain.engine.BlockRuleEngine
 import com.focusforge.domain.model.*
 import com.focusforge.domain.timer.AmbientSound
 import com.focusforge.domain.timer.AmbientSoundEngine
+import com.focusforge.service.FloatingClockService
 import com.focusforge.service.FocusTimerService
 import com.focusforge.service.FocusTimerService.TimerState
+import com.focusforge.util.DeviceOptimizationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +32,13 @@ import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
 
+enum class FlipStageMode(val label: String) {
+    CLOCK("Clock"),
+    POMODORO("Pomodoro"),
+    TIMER("Timer"),
+    STOPWATCH("Stopwatch")
+}
+
 data class FocusSelectableApp(
     val packageName: String,
     val appName: String,
@@ -34,6 +46,7 @@ data class FocusSelectableApp(
 )
 
 data class FocusUiState(
+    val stageMode: FlipStageMode = FlipStageMode.CLOCK,
     val timerState: TimerState = TimerState.IDLE,
     val remainingMs: Long = 0L,
     val elapsedMs: Long = 0L,
@@ -54,7 +67,18 @@ data class FocusUiState(
     val todayResistedCount: Int = 0,
     val todayBlockedAttempts: Int = 0,
     val showPlanDialog: Boolean = false,
-    val editingPlan: FocusPlan? = null
+    val editingPlan: FocusPlan? = null,
+    val flipTheme: FlipClockTheme = FlipClockTheme.MIDNIGHT,
+    val flipUse24Hour: Boolean = false,
+    val flipShowSeconds: Boolean = true,
+    val flipShowDate: Boolean = true,
+    val flipKeepScreenOn: Boolean = true,
+    val flipFont: FlipClockFont = FlipClockFont.CLASSIC,
+    val flipWorldZones: List<String> = emptyList(),
+    val showFlipCustomizer: Boolean = false,
+    val showWorldClockPicker: Boolean = false,
+    val isFullscreenDesk: Boolean = false,
+    val isFloatingClockActive: Boolean = false
 )
 
 @HiltViewModel
@@ -68,12 +92,18 @@ class FocusTimerViewModel @Inject constructor(
     private val ambientSoundEngine: AmbientSoundEngine
 ) : ViewModel() {
 
+    private val _stageMode = MutableStateFlow(
+        if (FocusTimerService.isRunning) FlipStageMode.POMODORO else FlipStageMode.CLOCK
+    )
     private val _selectedMinutes = MutableStateFlow(25)
     private val _focusType = MutableStateFlow(FocusType.POMODORO)
     private val _quickBlockMode = MutableStateFlow(FocusBlockMode.FOCUS)
     private val _installedApps = MutableStateFlow<List<FocusSelectableApp>>(emptyList())
     private val _showPlanDialog = MutableStateFlow(false)
     private val _editingPlan = MutableStateFlow<FocusPlan?>(null)
+    private val _showFlipCustomizer = MutableStateFlow(false)
+    private val _showWorldClockPicker = MutableStateFlow(false)
+    private val _isFullscreenDesk = MutableStateFlow(false)
 
     private data class TimerSnapshot(
         val timerState: TimerState,
@@ -91,6 +121,14 @@ class FocusTimerViewModel @Inject constructor(
         val dialogPair: Pair<Boolean, FocusPlan?>
     )
 
+    private data class FlipUiOverlaySnapshot(
+        val stageMode: FlipStageMode,
+        val customizerOpen: Boolean,
+        val worldPickerOpen: Boolean,
+        val fullscreenDesk: Boolean,
+        val floatingActive: Boolean
+    )
+
     private val timerFlows = combine(
         FocusTimerService.timerState,
         FocusTimerService.remainingMs,
@@ -101,9 +139,7 @@ class FocusTimerViewModel @Inject constructor(
         TimerSnapshot(state, rem, elapsed, total, title)
     }
 
-    private val dialogFlow = combine(_showPlanDialog, _editingPlan) { show, editing ->
-        show to editing
-    }
+    private val dialogFlow = combine(_showPlanDialog, _editingPlan) { show, editing -> show to editing }
 
     private val serviceExtras = combine(
         FocusTimerService.activePlanMode,
@@ -115,6 +151,16 @@ class FocusTimerViewModel @Inject constructor(
         ServiceExtraSnapshot(mode, pkgs, quickMode, apps, dialog)
     }
 
+    private val flipOverlayFlow = combine(
+        _stageMode,
+        _showFlipCustomizer,
+        _showWorldClockPicker,
+        _isFullscreenDesk,
+        FloatingClockService.isShowing
+    ) { stage, customizer, worldPicker, full, floating ->
+        FlipUiOverlaySnapshot(stage, customizer, worldPicker, full, floating)
+    }
+
     private val configFlows = combine(
         _selectedMinutes,
         _focusType,
@@ -122,7 +168,7 @@ class FocusTimerViewModel @Inject constructor(
         ambientSoundEngine.activeSound,
         ambientSoundEngine.volume
     ) { mins, type, settings, sound, vol ->
-        listOf(mins, type, settings.focusBlockDistractions, sound, vol)
+        listOf(mins, type, settings, sound, vol)
     }
 
     private val dataFlows = combine(
@@ -138,9 +184,11 @@ class FocusTimerViewModel @Inject constructor(
         timerFlows,
         serviceExtras,
         configFlows,
-        dataFlows
-    ) { t, ext, c, d ->
+        dataFlows,
+        flipOverlayFlow
+    ) { t, ext, c, d, flipUi ->
         val activePkgs = ext.activePlanPackages
+        val settings = c[2] as FocusForgeSettings
         @Suppress("UNCHECKED_CAST")
         val sessions = d[0] as List<FocusSession>
         @Suppress("UNCHECKED_CAST")
@@ -157,7 +205,6 @@ class FocusTimerViewModel @Inject constructor(
         val unlocked = todayEvents.count { it.eventType == BehaviorEventType.APP_UNLOCKED }
         val blockedAttempts = maxOf(todayLogs.sumOf { it.blockedCount }, resisted + unlocked)
 
-        // Build 8 calm 3-hour time buckets across today (00-03 .. 21-24) representing focus stability / deflection pulse
         val buckets = IntArray(8)
         todayEvents.forEach { ev ->
             val hr = ev.timestamp.atZone(zone).hour
@@ -177,6 +224,7 @@ class FocusTimerViewModel @Inject constructor(
         }
 
         FocusUiState(
+            stageMode = flipUi.stageMode,
             timerState = t.timerState,
             remainingMs = t.remainingMs,
             elapsedMs = t.elapsedMs,
@@ -187,7 +235,7 @@ class FocusTimerViewModel @Inject constructor(
             activePlanTitle = t.activePlanTitle,
             activePlanMode = ext.activePlanMode,
             activeShieldedPackagesCount = activePkgs.size,
-            blockDistractionsDuringFocus = c[2] as Boolean,
+            blockDistractionsDuringFocus = settings.focusBlockDistractions,
             activeSound = c[3] as AmbientSound,
             soundVolume = c[4] as Float,
             sessionHistory = sessions,
@@ -197,7 +245,18 @@ class FocusTimerViewModel @Inject constructor(
             todayResistedCount = resisted,
             todayBlockedAttempts = blockedAttempts,
             showPlanDialog = ext.dialogPair.first,
-            editingPlan = ext.dialogPair.second
+            editingPlan = ext.dialogPair.second,
+            flipTheme = settings.flipTheme,
+            flipUse24Hour = settings.flipUse24Hour,
+            flipShowSeconds = settings.flipShowSeconds,
+            flipShowDate = settings.flipShowDate,
+            flipKeepScreenOn = settings.flipKeepScreenOn,
+            flipFont = settings.flipFont,
+            flipWorldZones = settings.flipWorldZones,
+            showFlipCustomizer = flipUi.customizerOpen,
+            showWorldClockPicker = flipUi.worldPickerOpen,
+            isFullscreenDesk = flipUi.fullscreenDesk,
+            isFloatingClockActive = flipUi.floatingActive
         )
     }.stateIn(
         scope = viewModelScope,
@@ -248,35 +307,70 @@ class FocusTimerViewModel @Inject constructor(
         }
     }
 
+    fun setStageMode(mode: FlipStageMode) {
+        _stageMode.value = mode
+        when (mode) {
+            FlipStageMode.CLOCK -> Unit
+            FlipStageMode.POMODORO -> setFocusType(FocusType.POMODORO)
+            FlipStageMode.TIMER -> setFocusType(FocusType.TIMER)
+            FlipStageMode.STOPWATCH -> setFocusType(FocusType.STOPWATCH)
+        }
+    }
+
     fun setMinutes(minutes: Int) {
         _selectedMinutes.value = minutes
     }
 
     fun setFocusType(type: FocusType) {
         _focusType.value = type
-        _selectedMinutes.value = when (type) {
-            FocusType.POMODORO -> 25
-            FocusType.TIMER -> 45
-            FocusType.STOPWATCH -> 0
+        if (FocusTimerService.timerState.value == TimerState.IDLE ||
+            FocusTimerService.timerState.value == TimerState.FINISHED
+        ) {
+            _selectedMinutes.value = when (type) {
+                FocusType.POMODORO -> 25
+                FocusType.TIMER -> 45
+                FocusType.STOPWATCH -> 0
+            }
         }
     }
 
-    fun setQuickBlockMode(mode: FocusBlockMode) {
-        _quickBlockMode.value = mode
-    }
+    fun setQuickBlockMode(mode: FocusBlockMode) { _quickBlockMode.value = mode }
+    fun setBlockDistractions(enabled: Boolean) { viewModelScope.launch { preferences.setFocusBlockDistractions(enabled) } }
+    fun selectAmbientSound(sound: AmbientSound) { ambientSoundEngine.selectSound(sound) }
+    fun setSoundVolume(vol: Float) { ambientSoundEngine.setVolume(vol) }
 
-    fun setBlockDistractions(enabled: Boolean) {
+    fun setFlipTheme(theme: FlipClockTheme) { viewModelScope.launch { preferences.setFlipTheme(theme) } }
+    fun setFlipFont(font: FlipClockFont) { viewModelScope.launch { preferences.setFlipFont(font) } }
+    fun setFlipUse24Hour(use24h: Boolean) { viewModelScope.launch { preferences.setFlipUse24Hour(use24h) } }
+    fun setFlipShowSeconds(show: Boolean) { viewModelScope.launch { preferences.setFlipShowSeconds(show) } }
+    fun setFlipShowDate(show: Boolean) { viewModelScope.launch { preferences.setFlipShowDate(show) } }
+    fun setFlipKeepScreenOn(keep: Boolean) { viewModelScope.launch { preferences.setFlipKeepScreenOn(keep) } }
+
+    fun toggleWorldZone(zoneId: String) {
         viewModelScope.launch {
-            preferences.setFocusBlockDistractions(enabled)
+            val current = uiState.value.flipWorldZones.toMutableList()
+            if (zoneId in current) current.remove(zoneId) else current.add(zoneId)
+            preferences.setFlipWorldZones(current)
         }
     }
 
-    fun selectAmbientSound(sound: AmbientSound) {
-        ambientSoundEngine.selectSound(sound)
-    }
+    fun openFlipCustomizer() { _showFlipCustomizer.value = true }
+    fun closeFlipCustomizer() { _showFlipCustomizer.value = false }
+    fun openWorldClockPicker() { _showWorldClockPicker.value = true }
+    fun closeWorldClockPicker() { _showWorldClockPicker.value = false }
+    fun setFullscreenDesk(enabled: Boolean) { _isFullscreenDesk.value = enabled }
 
-    fun setSoundVolume(vol: Float) {
-        ambientSoundEngine.setVolume(vol)
+    fun toggleFloatingClock() {
+        if (!DeviceOptimizationHelper.canDrawOverlays(context)) {
+            DeviceOptimizationHelper.openOverlaySettings(context)
+            return
+        }
+        val active = FloatingClockService.isShowing.value
+        val intent = Intent(context, FloatingClockService::class.java).apply {
+            action = if (active) FloatingClockService.ACTION_STOP else FloatingClockService.ACTION_START
+            putExtra(FloatingClockService.EXTRA_USE_24H, uiState.value.flipUse24Hour)
+        }
+        context.startService(intent)
     }
 
     fun openNewPlanDialog() {
@@ -352,15 +446,11 @@ class FocusTimerViewModel @Inject constructor(
     }
 
     fun togglePlanEnabled(plan: FocusPlan) {
-        viewModelScope.launch {
-            focusPlanDao.updatePlan(plan.copy(isEnabled = !plan.isEnabled))
-        }
+        viewModelScope.launch { focusPlanDao.updatePlan(plan.copy(isEnabled = !plan.isEnabled)) }
     }
 
     fun deletePlan(plan: FocusPlan) {
-        viewModelScope.launch {
-            focusPlanDao.deletePlan(plan)
-        }
+        viewModelScope.launch { focusPlanDao.deletePlan(plan) }
     }
 
     fun startPlan(plan: FocusPlan) {
@@ -374,6 +464,7 @@ class FocusTimerViewModel @Inject constructor(
         } else {
             plan.durationMinutes
         }
+        _stageMode.value = if (type == FocusType.POMODORO) FlipStageMode.POMODORO else FlipStageMode.TIMER
         _focusType.value = type
         _selectedMinutes.value = durationMin
         _quickBlockMode.value = plan.blockMode
@@ -393,6 +484,9 @@ class FocusTimerViewModel @Inject constructor(
     }
 
     fun startTimer() {
+        if (_stageMode.value == FlipStageMode.CLOCK) {
+            setStageMode(FlipStageMode.POMODORO)
+        }
         val durationMs = _selectedMinutes.value * 60 * 1000L
         launchServiceStart(
             durationMs = durationMs,
@@ -404,11 +498,7 @@ class FocusTimerViewModel @Inject constructor(
         )
         viewModelScope.launch {
             focusSessionDao.insertSession(
-                FocusSession(
-                    type = _focusType.value,
-                    durationMinutes = _selectedMinutes.value,
-                    startedAt = Instant.now()
-                )
+                FocusSession(type = _focusType.value, durationMinutes = _selectedMinutes.value, startedAt = Instant.now())
             )
         }
     }
@@ -435,25 +525,19 @@ class FocusTimerViewModel @Inject constructor(
 
     fun pauseTimer() {
         context.startForegroundService(
-            Intent(context, FocusTimerService::class.java).apply {
-                action = FocusTimerService.ACTION_PAUSE
-            }
+            Intent(context, FocusTimerService::class.java).setAction(FocusTimerService.ACTION_PAUSE)
         )
     }
 
     fun resumeTimer() {
         context.startForegroundService(
-            Intent(context, FocusTimerService::class.java).apply {
-                action = FocusTimerService.ACTION_RESUME
-            }
+            Intent(context, FocusTimerService::class.java).setAction(FocusTimerService.ACTION_RESUME)
         )
     }
 
     fun stopTimer() {
         context.startForegroundService(
-            Intent(context, FocusTimerService::class.java).apply {
-                action = FocusTimerService.ACTION_STOP
-            }
+            Intent(context, FocusTimerService::class.java).setAction(FocusTimerService.ACTION_STOP)
         )
     }
 }

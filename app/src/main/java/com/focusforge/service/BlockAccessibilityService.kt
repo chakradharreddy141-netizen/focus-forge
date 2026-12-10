@@ -2,6 +2,7 @@ package com.focusforge.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -226,6 +227,15 @@ class BlockAccessibilityService : AccessibilityService() {
         lastBlockedKey = blockKey
         lastBlockTimeMs = now
 
+        if (decision.instantBackRedirect && decision.blockedSitePattern != null && decision.safeRedirectUrl != null) {
+            logBlockedAttempt(decision.packageName, decision.appName)
+            unlockSessionManager.suppressBriefly(decision.packageName, 2000L)
+            withContext(Dispatchers.Main) {
+                performInstantSiteRedirect(decision)
+            }
+            return
+        }
+
         if (decision.instantBackRedirect && decision.featureBlocked != null) {
             if (decision.featureBlocked != FeatureTarget.FEED) {
                 logBlockedAttempt(decision.packageName, decision.appName)
@@ -238,6 +248,24 @@ class BlockAccessibilityService : AccessibilityService() {
 
         logBlockedAttempt(decision.packageName, decision.appName)
         launchOverlay(decision)
+    }
+
+    private fun performInstantSiteRedirect(decision: BlockRuleEngine.BlockDecision) {
+        val safeUrl = decision.safeRedirectUrl ?: return
+        val navigated = runCatching {
+            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                setPackage(decision.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(viewIntent)
+            true
+        }.getOrDefault(false)
+
+        if (navigated) {
+            showToast("Blocked ${decision.appName} - returned to safe page")
+        } else {
+            safePerformBack()
+        }
     }
 
     private fun performInstantFeatureRedirect(decision: BlockRuleEngine.BlockDecision) {
@@ -303,6 +331,8 @@ class BlockAccessibilityService : AccessibilityService() {
                 putExtra("custom_sentence", decision.customSentence)
                 putExtra("feature_blocked", decision.featureBlocked?.name)
                 putExtra("blocked_site", decision.blockedSitePattern)
+                putExtra("safe_redirect_url", decision.safeRedirectUrl)
+                putExtra("is_sub_path_site", decision.isSubPathSite)
                 putExtra("is_nuclear", decision.isNuclear)
                 putExtra("is_strict", decision.isStrict)
                 putExtra("is_bedtime", decision.isBedtime)

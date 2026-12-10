@@ -124,6 +124,7 @@ data class BlockedSite(
     val scheduleEnd: LocalTime? = null,
     val daysOfWeek: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     val isStrictMode: Boolean = false,
+    val snapBackToSafeUrl: Boolean = false,
     val isNuclearMode: Boolean = false,
     val nuclearExpiresAt: Instant? = null,
     val isEnabled: Boolean = true,

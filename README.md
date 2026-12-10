@@ -42,20 +42,13 @@ When a restricted app or time-capped feature triggers a gate (`BlockOverlayActiv
 - **Strict / No-Unlock**: Immediate enforcement with zero override option.
 - **Mindful Unlock Journal**: Mood check-in (`BORED`, `STRESSED`, `HABIT`, `INTENTIONAL`, `LONELY`, `PROCRASTINATING`) plus quick reason presets logged locally before timed passes start.
 
-### 3. Focus Sessions ("Digital Silence" UX), Timers & Ambient Audio
-- **Calm Focus Routines**: Schedule or launch named sessions (such as *Reading Hours*, *Project Work*, or *Meditation*) with `M-S` repeat days, **Normal / Focus / Strict** intensity modes, and categorized app pickers (`Distracting`, `Neutral`, `Essential`).
-- **Three Timer Modes & Live Data Stream**: Pomodoro intervals, custom Countdown Timer, and Count-up Stopwatch powered by `FocusTimerService` alongside a live daily focus stability curve (`Data Stream Today`).
-- **Built-In Offline Audio Synthesizer**: [`AmbientSoundEngine.kt`](app/src/main/java/com/focusforge/domain/timer/AmbientSoundEngine.kt) generates procedural audio streams directly in memory with zero bundled MP3 bloat or streaming calls: **Rain**, **Brown Noise**, **White Noise**, and **40Hz Focus Drone**.
+### 3. Flip Clock Desk Studio, Focus Routines & Ambient Audio
+- **3D Mechanical Split-Flap Flip Clock**: True 3D page-turn animations across Clock, Pomodoro, Countdown Timer, and Stopwatch modes with portrait and edge-to-edge landscape fullscreen Desk Mode, keep-screen-on support, 5 themes (`Classic Obsidian`, `Paper Ivory`, `Retro Amber`, `Mint Desk`, `Slate Ink`), 3 font styles, 12h/24h toggle, and optional seconds/date strip.
+- **Offline World Clocks, Floating Overlay & Widget**: Track multiple global city time zones offline via `ZoneId`, launch a draggable mini Floating Flip Clock overlay (`FloatingClockService`), or pin the minimalist `FlipClockWidgetProvider` directly to your home screen.
+- **Calm Focus Routines & Audio Synthesizer**: Schedule named sessions with **Normal / Focus / Strict** intensity modes alongside procedural offline audio (**Rain**, **Brown Noise**, **White Noise**, **40Hz Focus Drone**) in [`AmbientSoundEngine.kt`](app/src/main/java/com/focusforge/domain/timer/AmbientSoundEngine.kt) and live `Data Stream Today` metrics.
 
-### 4. Browser Website Shield
-Inspects active browser URL bars locally across major Android browsers (configured in [`detectors.json`](app/src/main/assets/detectors.json)) to enforce custom domain/keyword rules plus an optional offline Adult Site Shield:
-- Google Chrome (`com.android.chrome`)
-- Brave (`com.brave.browser`)
-- Microsoft Edge (`com.microsoft.emmx`)
-- Mozilla Firefox (`org.mozilla.firefox`)
-- Opera (`com.opera.browser`)
-- Samsung Internet (`com.sec.android.app.sbrowser`)
-- Stock / ColorOS HeyTap Browser (`com.heytap.browser`)
+### 4. Browser Website Shield (Smart Sub-Path Snap-Back)
+Inspects active browser URL bars locally across Chrome, Brave, Edge, Firefox, Opera (`com.opera.browser`, Mini, GX), Vivaldi, Kiwi, DuckDuckGo, Samsung Internet, and HeyTap Browser to enforce custom rules or the offline Adult Shield. Sub-path rules such as `m.youtube.com/shorts` can snap back or return directly to `https://m.youtube.com/` inside the browser so you never lose access to the browser or get trapped reloading a Shorts tab.
 
 ### 5. Habit Streaks, Consistency & Auto Lock-Screen Wallpaper
 - **Unlimited Habit Trackers & Rolling Consistency**: Daily check-ins paired with a GitHub-style calendar heatmap (`StreaksScreen`), showing both consecutive streaks and rolling 30-day / all-time check-in counts so a single missed day never erases cumulative progress.

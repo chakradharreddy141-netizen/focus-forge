@@ -23,6 +23,20 @@ enum class WallpaperTemplate {
     BOLD_TYPOGRAPHIC
 }
 
+enum class FlipClockTheme(val label: String) {
+    MIDNIGHT("Classic Obsidian"),
+    PAPER_LIGHT("Paper Ivory"),
+    RETRO_AMBER("Retro Amber"),
+    SAGE_FOCUS("Mint Desk"),
+    SLATE_INK("Slate Ink")
+}
+
+enum class FlipClockFont(val label: String) {
+    CLASSIC("Classic Condensed"),
+    MODERN("Modern Geometric"),
+    MONO("Digital Mono")
+}
+
 data class FocusForgeSettings(
     val onboardingCompleted: Boolean = false,
     val amoledDarkMode: Boolean = true,
@@ -62,10 +76,20 @@ data class FocusForgeSettings(
     val activeTimerType: String = "POMODORO",
     val activeTimerTitle: String = "",
     val activeTimerMode: String = "STRICT",
-    val activeTimerPackagesCsv: String = ""
+    val activeTimerPackagesCsv: String = "",
+    val flipTheme: FlipClockTheme = FlipClockTheme.MIDNIGHT,
+    val flipUse24Hour: Boolean = false,
+    val flipShowSeconds: Boolean = true,
+    val flipShowDate: Boolean = true,
+    val flipKeepScreenOn: Boolean = true,
+    val flipFont: FlipClockFont = FlipClockFont.CLASSIC,
+    val flipWorldZonesCsv: String = "America/New_York,Europe/London,Asia/Tokyo"
 ) {
     val activeTimerPackages: Set<String>
         get() = activeTimerPackagesCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    val flipWorldZones: List<String>
+        get() = flipWorldZonesCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 @Singleton
@@ -112,6 +136,13 @@ class FocusForgePreferences @Inject constructor(
         val ACTIVE_TIMER_TITLE = stringPreferencesKey("active_timer_title")
         val ACTIVE_TIMER_MODE = stringPreferencesKey("active_timer_mode")
         val ACTIVE_TIMER_PACKAGES = stringPreferencesKey("active_timer_packages")
+        val FLIP_THEME = stringPreferencesKey("flip_theme")
+        val FLIP_USE_24H = booleanPreferencesKey("flip_use_24h")
+        val FLIP_SHOW_SECONDS = booleanPreferencesKey("flip_show_seconds")
+        val FLIP_SHOW_DATE = booleanPreferencesKey("flip_show_date")
+        val FLIP_KEEP_SCREEN_ON = booleanPreferencesKey("flip_keep_screen_on")
+        val FLIP_FONT = stringPreferencesKey("flip_font")
+        val FLIP_WORLD_ZONES = stringPreferencesKey("flip_world_zones")
     }
 
     val settings: Flow<FocusForgeSettings> = context.dataStore.data.map { prefs ->
@@ -163,7 +194,18 @@ class FocusForgePreferences @Inject constructor(
             activeTimerType = prefs[Keys.ACTIVE_TIMER_TYPE] ?: "POMODORO",
             activeTimerTitle = prefs[Keys.ACTIVE_TIMER_TITLE] ?: "",
             activeTimerMode = prefs[Keys.ACTIVE_TIMER_MODE] ?: "STRICT",
-            activeTimerPackagesCsv = prefs[Keys.ACTIVE_TIMER_PACKAGES] ?: ""
+            activeTimerPackagesCsv = prefs[Keys.ACTIVE_TIMER_PACKAGES] ?: "",
+            flipTheme = prefs[Keys.FLIP_THEME]
+                ?.let { runCatching { FlipClockTheme.valueOf(it) }.getOrNull() }
+                ?: FlipClockTheme.MIDNIGHT,
+            flipUse24Hour = prefs[Keys.FLIP_USE_24H] ?: false,
+            flipShowSeconds = prefs[Keys.FLIP_SHOW_SECONDS] ?: true,
+            flipShowDate = prefs[Keys.FLIP_SHOW_DATE] ?: true,
+            flipKeepScreenOn = prefs[Keys.FLIP_KEEP_SCREEN_ON] ?: true,
+            flipFont = prefs[Keys.FLIP_FONT]
+                ?.let { runCatching { FlipClockFont.valueOf(it) }.getOrNull() }
+                ?: FlipClockFont.CLASSIC,
+            flipWorldZonesCsv = prefs[Keys.FLIP_WORLD_ZONES] ?: "America/New_York,Europe/London,Asia/Tokyo"
         )
     }
 
@@ -246,4 +288,12 @@ class FocusForgePreferences @Inject constructor(
         it[Keys.ACTIVE_TIMER_MODE] = "STRICT"
         it[Keys.ACTIVE_TIMER_PACKAGES] = ""
     }
+
+    suspend fun setFlipTheme(theme: FlipClockTheme) = update { it[Keys.FLIP_THEME] = theme.name }
+    suspend fun setFlipUse24Hour(use24h: Boolean) = update { it[Keys.FLIP_USE_24H] = use24h }
+    suspend fun setFlipShowSeconds(show: Boolean) = update { it[Keys.FLIP_SHOW_SECONDS] = show }
+    suspend fun setFlipShowDate(show: Boolean) = update { it[Keys.FLIP_SHOW_DATE] = show }
+    suspend fun setFlipKeepScreenOn(keep: Boolean) = update { it[Keys.FLIP_KEEP_SCREEN_ON] = keep }
+    suspend fun setFlipFont(font: FlipClockFont) = update { it[Keys.FLIP_FONT] = font.name }
+    suspend fun setFlipWorldZones(zones: List<String>) = update { it[Keys.FLIP_WORLD_ZONES] = zones.joinToString(",") }
 }

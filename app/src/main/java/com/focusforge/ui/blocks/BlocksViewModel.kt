@@ -596,7 +596,8 @@ class BlocksViewModel @Inject constructor(
         scheduleStart: LocalTime?,
         scheduleEnd: LocalTime?,
         daysOfWeek: Set<DayOfWeek>,
-        isStrictMode: Boolean
+        isStrictMode: Boolean,
+        snapBackToSafeUrl: Boolean = false
     ) {
         val clean = pattern.trim().lowercase()
         if (clean.isBlank()) return
@@ -624,6 +625,7 @@ class BlocksViewModel @Inject constructor(
                         scheduleEnd = scheduleEnd,
                         daysOfWeek = daysOfWeek,
                         isStrictMode = isStrictMode,
+                        snapBackToSafeUrl = snapBackToSafeUrl,
                         isEnabled = true
                     )
                 )
@@ -642,6 +644,7 @@ class BlocksViewModel @Inject constructor(
                         scheduleEnd = scheduleEnd,
                         daysOfWeek = daysOfWeek,
                         isStrictMode = isStrictMode,
+                        snapBackToSafeUrl = snapBackToSafeUrl,
                         isEnabled = true
                     )
                 )
@@ -670,7 +673,8 @@ class BlocksViewModel @Inject constructor(
         scheduleStart: LocalTime?,
         scheduleEnd: LocalTime?,
         daysOfWeek: Set<DayOfWeek>,
-        isStrictMode: Boolean
+        isStrictMode: Boolean,
+        snapBackToSafeUrl: Boolean = false
     ) {
         if (isSiteLocked(existing)) {
             _statusBanner.value = "Cannot edit ${existing.pattern} while Nuclear lock is active."
@@ -692,7 +696,8 @@ class BlocksViewModel @Inject constructor(
                     scheduleStart = scheduleStart,
                     scheduleEnd = scheduleEnd,
                     daysOfWeek = daysOfWeek,
-                    isStrictMode = isStrictMode
+                    isStrictMode = isStrictMode,
+                    snapBackToSafeUrl = snapBackToSafeUrl
                 )
             )
             _editingSite.value = null
@@ -716,7 +721,8 @@ class BlocksViewModel @Inject constructor(
                         category = category,
                         unlockChallenge = if (category == SiteCategory.ADULT) UnlockChallenge.NONE else UnlockChallenge.HOLD,
                         holdDurationSec = 7,
-                        isStrictMode = category == SiteCategory.ADULT
+                        isStrictMode = category == SiteCategory.ADULT,
+                        snapBackToSafeUrl = pat.contains("/")
                     )
                 )
             }

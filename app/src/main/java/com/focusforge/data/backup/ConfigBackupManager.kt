@@ -125,6 +125,7 @@ class ConfigBackupManager @Inject constructor(
                         scheduleEnd = if (obj.has("schedule_end")) runCatching { LocalTime.parse(obj.getString("schedule_end")) }.getOrNull() else null,
                         daysOfWeek = days.ifEmpty { DayOfWeek.entries.toSet() },
                         isStrictMode = obj.optBoolean("is_strict_mode", false),
+                        snapBackToSafeUrl = obj.optBoolean("snap_back_safe_url", false),
                         isEnabled = obj.optBoolean("is_enabled", true)
                     )
                 )
@@ -285,6 +286,7 @@ class ConfigBackupManager @Inject constructor(
                     if (s.scheduleEnd != null) put("schedule_end", s.scheduleEnd.toString())
                     put("days_of_week", JSONArray(s.daysOfWeek.map { it.name }))
                     put("is_strict_mode", s.isStrictMode)
+                    put("snap_back_safe_url", s.snapBackToSafeUrl)
                     put("is_enabled", s.isEnabled)
                 })
             }

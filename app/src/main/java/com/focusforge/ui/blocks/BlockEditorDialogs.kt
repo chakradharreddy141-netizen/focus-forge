@@ -27,7 +27,7 @@ fun SiteRuleEditorDialog(
     onDismiss: () -> Unit,
     onSave: (
         String, SiteCategory, UnlockChallenge, Int, Int, MathOperation,
-        ChallengeDifficulty, String, LocalTime?, LocalTime?, Set<DayOfWeek>, Boolean
+        ChallengeDifficulty, String, LocalTime?, LocalTime?, Set<DayOfWeek>, Boolean, Boolean
     ) -> Unit
 ) {
     val isEdit = existingSite != null
@@ -48,6 +48,7 @@ fun SiteRuleEditorDialog(
         mutableStateOf(existingSite?.daysOfWeek?.takeIf { it.isNotEmpty() } ?: DayOfWeek.entries.toSet())
     }
     var isStrictMode by remember(existingSite?.id) { mutableStateOf(existingSite?.isStrictMode ?: false) }
+    var snapBackToSafeUrl by remember(existingSite?.id) { mutableStateOf(existingSite?.snapBackToSafeUrl ?: false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -61,8 +62,8 @@ fun SiteRuleEditorDialog(
                     OutlinedTextField(
                         value = pattern,
                         onValueChange = { pattern = it },
-                        label = { Text("Domain or keyword") },
-                        placeholder = { Text("e.g. reddit.com, shorts, twitch.tv") },
+                        label = { Text("Domain or path") },
+                        placeholder = { Text("e.g. m.youtube.com/shorts, reddit.com") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -74,6 +75,22 @@ fun SiteRuleEditorDialog(
                                 onClick = { category = cat },
                                 label = { Text(cat.name.lowercase().replace('_', ' ')) }
                             )
+                        }
+                    }
+                }
+
+                if (pattern.contains("/")) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = snapBackToSafeUrl, onCheckedChange = { snapBackToSafeUrl = it })
+                            Column {
+                                Text("Instant Snap-Back (Stay in Browser)", fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "Redirects Opera/Chrome back to ${pattern.substringBefore('/')} without closing the browser.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -115,7 +132,8 @@ fun SiteRuleEditorDialog(
                         if (useSchedule) LocalTime.of(startHour, 0) else null,
                         if (useSchedule) LocalTime.of(endHour, 0) else null,
                         selectedDays.ifEmpty { DayOfWeek.entries.toSet() },
-                        isStrictMode
+                        isStrictMode,
+                        snapBackToSafeUrl && pattern.contains("/")
                     )
                 },
                 enabled = pattern.isNotBlank()

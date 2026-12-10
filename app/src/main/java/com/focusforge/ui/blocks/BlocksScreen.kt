@@ -139,17 +139,17 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
                     viewModel.hideAddSiteDialog()
                     viewModel.closeEditSiteDialog()
                 },
-                onSave = { pattern, cat, challenge, hold, steps, mathOp, mathDiff, sentence, start, end, days, strict ->
+                onSave = { pattern, cat, challenge, hold, steps, mathOp, mathDiff, sentence, start, end, days, strict, snapBack ->
                     val existing = state.editingSite
                     if (existing != null) {
                         viewModel.updateBlockedSite(
                             existing, pattern, cat, challenge, hold, steps,
-                            mathOp, mathDiff, sentence, start, end, days, strict
+                            mathOp, mathDiff, sentence, start, end, days, strict, snapBack
                         )
                     } else {
                         viewModel.addBlockedSite(
                             pattern, cat, challenge, hold, steps,
-                            mathOp, mathDiff, sentence, start, end, days, strict
+                            mathOp, mathDiff, sentence, start, end, days, strict, snapBack
                         )
                     }
                 }

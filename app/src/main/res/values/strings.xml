@@ -3,11 +3,12 @@
     <string name="app_name">FocusForge</string>
     <string name="accessibility_service_description">FocusForge uses accessibility locally to detect when you open blocked apps, browse restricted websites, or scroll into Reels, Shorts, and Explore feeds. Zero internet permission - all data stays on your device.</string>
     <string name="widget_description">Shows today\'s screen time, blocked distractions, and active streak.</string>
+    <string name="flip_widget_description">Retro split-flap flip clock desk widget for your home screen.</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
     <string name="nav_blocks">Blocks</string>
-    <string name="nav_focus">Focus</string>
+    <string name="nav_focus">Flip Clock</string>
     <string name="nav_streaks">Streaks</string>
     <string name="nav_stats">Stats</string>
 

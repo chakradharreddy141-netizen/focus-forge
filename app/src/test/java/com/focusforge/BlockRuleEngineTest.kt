@@ -170,4 +170,39 @@ class BlockRuleEngineTest {
         assertTrue(BlockRuleEngine.isEmergencyOrDialerPackage("com.samsung.android.dialer"))
         assertFalse(BlockRuleEngine.isEmergencyOrDialerPackage("com.instagram.android"))
     }
+
+    @Test
+    fun `browser subpath rules resolve parent safe url and support instant snap back without closing opera`() {
+        val operaRedirect = BlockRuleEngine.resolveSafeBrowserRedirect(
+            pattern = "m.youtube.com/shorts",
+            rawUrl = "https://m.youtube.com/shorts/abc123"
+        )
+        assertTrue(operaRedirect.isSubPath)
+        assertEquals("https://m.youtube.com/", operaRedirect.safeUrl)
+
+        val domainRedirect = BlockRuleEngine.resolveSafeBrowserRedirect(
+            pattern = "reddit.com",
+            rawUrl = "https://www.reddit.com/r/all"
+        )
+        assertFalse(domainRedirect.isSubPath)
+        assertEquals("https://www.google.com/", domainRedirect.safeUrl)
+
+        val snapSite = BlockedSite(
+            pattern = "m.youtube.com/shorts",
+            category = SiteCategory.SOCIAL,
+            snapBackToSafeUrl = true
+        )
+        val match = ContentDetectors.matchSiteRule("m.youtube.com/shorts/xyz", listOf(snapSite), adultShieldEnabled = false)!!
+        val decision = BlockRuleEngine.decisionForSiteMatch(
+            browserPackage = "com.opera.browser",
+            match = match,
+            settings = FocusForgeSettings(),
+            isFocusRunning = false,
+            focusMode = FocusBlockMode.FOCUS,
+            rawUrl = "m.youtube.com/shorts/xyz"
+        )
+        assertTrue(decision.instantBackRedirect)
+        assertTrue(decision.isSubPathSite)
+        assertEquals("https://m.youtube.com/", decision.safeRedirectUrl)
+    }
 }

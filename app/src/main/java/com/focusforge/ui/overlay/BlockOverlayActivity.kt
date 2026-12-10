@@ -1,6 +1,7 @@
 package com.focusforge.ui.overlay
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -14,8 +15,10 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +44,7 @@ import javax.inject.Inject
 
 /**
  * Full-screen distraction shield shown when a blocked app, feature, or URL is detected.
- * Delegates interactive unlock challenges to [UnlockChallengeComposables].
+ * Safely redirects sub-path browser traps back to the parent domain without closing the browser.
  */
 @AndroidEntryPoint
 class BlockOverlayActivity : ComponentActivity() {
@@ -83,6 +86,8 @@ class BlockOverlayActivity : ComponentActivity() {
         val customSentence = currentIntent.getStringExtra("custom_sentence") ?: ""
         val featureBlocked = currentIntent.getStringExtra("feature_blocked")
         val blockedSite = currentIntent.getStringExtra("blocked_site")
+        val safeRedirectUrl = currentIntent.getStringExtra("safe_redirect_url")
+        val isSubPathSite = currentIntent.getBooleanExtra("is_sub_path_site", false)
         val isNuclear = currentIntent.getBooleanExtra("is_nuclear", false)
         val isStrict = currentIntent.getBooleanExtra("is_strict", false)
         val isBedtime = currentIntent.getBooleanExtra("is_bedtime", false)
@@ -92,7 +97,7 @@ class BlockOverlayActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                exitSafely(pkgName, appName, featureBlocked, blockedSite, isNuclear)
+                exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
             }
         })
 
@@ -100,6 +105,13 @@ class BlockOverlayActivity : ComponentActivity() {
             val settings = preferences.getSnapshot()
             setContent {
                 FocusForgeTheme(amoledDark = true, dynamicColor = false) {
+                    val escapeTabAction: (() -> Unit)? = if (blockedSite != null && !isSubPathSite && !safeRedirectUrl.isNullOrBlank()) {
+                        {
+                            recordResisted(pkgName, appName, blockedSite)
+                            redirectBrowserToUrl(pkgName, safeRedirectUrl)
+                        }
+                    } else null
+
                     BlockOverlayScreen(
                         appName = appName,
                         challengeType = challengeType,
@@ -110,6 +122,8 @@ class BlockOverlayActivity : ComponentActivity() {
                         customSentence = customSentence,
                         featureBlocked = featureBlocked,
                         blockedSite = blockedSite,
+                        safeRedirectUrl = safeRedirectUrl,
+                        isSubPathSite = isSubPathSite,
                         isNuclear = isNuclear,
                         isStrict = isStrict,
                         isBedtime = isBedtime,
@@ -119,8 +133,9 @@ class BlockOverlayActivity : ComponentActivity() {
                         askJournalOnUnlock = settings.askJournalOnUnlock,
                         graceMinutes = settings.unlockGraceMinutes,
                         onGoBack = {
-                            exitSafely(pkgName, appName, featureBlocked, blockedSite, isNuclear)
+                            exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
                         },
+                        onEscapeBrowserTab = escapeTabAction,
                         onCompleteUnlock = { mood, reason ->
                             if (outcomeLogged) return@BlockOverlayScreen
                             outcomeLogged = true
@@ -182,13 +197,7 @@ class BlockOverlayActivity : ComponentActivity() {
         }
     }
 
-    private fun exitSafely(
-        pkgName: String,
-        appName: String,
-        featureBlocked: String?,
-        blockedSite: String?,
-        isNuclear: Boolean
-    ) {
+    private fun recordResisted(pkgName: String, appName: String, detail: String) {
         if (!outcomeLogged && pkgName.isNotBlank()) {
             outcomeLogged = true
             lifecycleScope.launch {
@@ -197,22 +206,59 @@ class BlockOverlayActivity : ComponentActivity() {
                         eventType = BehaviorEventType.URGE_RESISTED,
                         packageName = pkgName,
                         appName = appName,
-                        detail = featureBlocked ?: blockedSite ?: "FULL_APP"
+                        detail = detail
                     )
                 )
             }
         }
-        if (featureBlocked != null && !isNuclear) {
-            unlockSessionManager.suppressBriefly(pkgName, 1600L)
-            finish()
-            BlockAccessibilityService.requestDelayedBack(280L)
-        } else {
-            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+
+    private fun redirectBrowserToUrl(browserPackage: String, targetUrl: String) {
+        unlockSessionManager.suppressBriefly(browserPackage, 2000L)
+        val launched = runCatching {
+            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                setPackage(browserPackage)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
-            startActivity(homeIntent)
+            startActivity(viewIntent)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            goToDeviceHome()
+        } else {
             finish()
+        }
+    }
+
+    private fun goToDeviceHome() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        startActivity(homeIntent)
+        finish()
+    }
+
+    private fun exitSafely(
+        pkgName: String,
+        appName: String,
+        featureBlocked: String?,
+        blockedSite: String?,
+        safeRedirectUrl: String?,
+        isSubPathSite: Boolean,
+        isNuclear: Boolean
+    ) {
+        recordResisted(pkgName, appName, featureBlocked ?: blockedSite ?: "FULL_APP")
+
+        when {
+            isSubPathSite && !safeRedirectUrl.isNullOrBlank() && pkgName.isNotBlank() ->
+                redirectBrowserToUrl(pkgName, safeRedirectUrl)
+            featureBlocked != null && !isNuclear -> {
+                unlockSessionManager.suppressBriefly(pkgName, 1600L)
+                finish()
+                BlockAccessibilityService.requestDelayedBack(280L)
+            }
+            else -> goToDeviceHome()
         }
     }
 }
@@ -228,6 +274,8 @@ fun BlockOverlayScreen(
     customSentence: String,
     featureBlocked: String?,
     blockedSite: String?,
+    safeRedirectUrl: String? = null,
+    isSubPathSite: Boolean = false,
     isNuclear: Boolean,
     isStrict: Boolean,
     isBedtime: Boolean,
@@ -237,6 +285,7 @@ fun BlockOverlayScreen(
     askJournalOnUnlock: Boolean,
     graceMinutes: Int,
     onGoBack: () -> Unit,
+    onEscapeBrowserTab: (() -> Unit)? = null,
     onCompleteUnlock: (JournalMood?, String) -> Unit
 ) {
     var challengeSolved by remember(appName, challengeType) { mutableStateOf(false) }
@@ -253,6 +302,15 @@ fun BlockOverlayScreen(
         isFocusLock -> Color(0xFF64FFDA)
         grayscaleCue || isBedtime -> Color(0xFFD0D5DD)
         else -> Color(0xFF64FFDA)
+    }
+
+    val safeGoBackLabel = remember(isSubPathSite, safeRedirectUrl) {
+        if (isSubPathSite && !safeRedirectUrl.isNullOrBlank()) {
+            val host = safeRedirectUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
+            "Back to $host"
+        } else {
+            "Go Back"
+        }
     }
 
     Box(
@@ -334,7 +392,12 @@ fun BlockOverlayScreen(
                 }
 
                 if (isNuclear || isFocusLock || isStrict || challengeType == UnlockChallenge.NONE) {
-                    StrictWall(onGoBack = onGoBack)
+                    StrictWall(
+                        onGoBack = onGoBack,
+                        goBackLabel = safeGoBackLabel,
+                        secondaryLabel = if (onEscapeBrowserTab != null) "Open Safe Search Tab (Keep Browser Open)" else null,
+                        onSecondaryAction = onEscapeBrowserTab
+                    )
                 } else {
                     when (challengeType) {
                         UnlockChallenge.HOLD -> HoldToUnlock(
@@ -362,7 +425,16 @@ fun BlockOverlayScreen(
                             onGoBack = onGoBack,
                             onUnlocked = finishUnlock
                         )
-                        UnlockChallenge.NONE -> StrictWall(onGoBack = onGoBack)
+                        UnlockChallenge.NONE -> StrictWall(onGoBack = onGoBack, goBackLabel = safeGoBackLabel)
+                    }
+                    if (onEscapeBrowserTab != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = onEscapeBrowserTab,
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f))
+                        ) {
+                            Text("Open Safe Search Tab (Keep Browser Open)")
+                        }
                     }
                 }
             }

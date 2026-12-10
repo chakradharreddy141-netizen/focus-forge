@@ -47,7 +47,9 @@ class BlockRuleEngine @Inject constructor(
         val blockedSitePattern: String? = null,
         val customReason: String? = null,
         val instantBackRedirect: Boolean = false,
-        val redirectToInstagramDm: Boolean = false
+        val redirectToInstagramDm: Boolean = false,
+        val safeRedirectUrl: String? = null,
+        val isSubPathSite: Boolean = false
     )
 
     suspend fun evaluateApp(
@@ -343,6 +345,7 @@ class BlockRuleEngine @Inject constructor(
             settings = settings,
             isFocusRunning = activeFocus != null,
             focusMode = activeFocus?.mode ?: FocusBlockMode.STRICT,
+            rawUrl = rawUrl,
             nowInstant = nowInstant
         )
     }
@@ -459,14 +462,42 @@ class BlockRuleEngine @Inject constructor(
             )
         }
 
+        data class SafeBrowserRedirect(
+            val safeUrl: String,
+            val isSubPath: Boolean
+        )
+
+        fun resolveSafeBrowserRedirect(pattern: String, rawUrl: String? = null): SafeBrowserRedirect {
+            val cleanPat = pattern.trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .trimEnd('/')
+            val isSubPath = cleanPat.contains("/")
+            if (isSubPath) {
+                val rawClean = rawUrl.orEmpty().trim()
+                    .removePrefix("https://")
+                    .removePrefix("http://")
+                val rawHost = rawClean.substringBefore('/').substringBefore('?').trim()
+                    .takeIf { it.contains('.') && !it.contains(' ') }
+                val patHost = cleanPat.substringBefore('/').substringBefore('?').trim()
+                    .takeIf { it.contains('.') && !it.contains(' ') }
+                val targetHost = rawHost ?: patHost
+                val url = if (!targetHost.isNullOrBlank()) "https://$targetHost/" else "https://www.google.com/"
+                return SafeBrowserRedirect(safeUrl = url, isSubPath = true)
+            }
+            return SafeBrowserRedirect(safeUrl = "https://www.google.com/", isSubPath = false)
+        }
+
         fun decisionForSiteMatch(
             browserPackage: String,
             match: ContentDetectors.SiteMatch,
             settings: FocusForgeSettings,
             isFocusRunning: Boolean,
             focusMode: FocusBlockMode,
+            rawUrl: String? = null,
             nowInstant: Instant = Instant.now()
         ): BlockDecision {
+            val redirect = resolveSafeBrowserRedirect(match.matchedPattern, rawUrl)
             val site = match.site
             if (site == null || match.isAdultShieldMatch) {
                 val isFocusStrict = isFocusRunning && settings.focusBlockDistractions
@@ -477,7 +508,9 @@ class BlockRuleEngine @Inject constructor(
                     isStrict = true,
                     isFocusLock = isFocusStrict,
                     blockedSitePattern = match.matchedPattern,
-                    customReason = "Adult & NSFW Shield blocked: \"${match.matchedPattern}\""
+                    customReason = "Adult & NSFW Shield blocked: \"${match.matchedPattern}\"",
+                    safeRedirectUrl = redirect.safeUrl,
+                    isSubPathSite = redirect.isSubPath
                 )
             }
 
@@ -491,7 +524,9 @@ class BlockRuleEngine @Inject constructor(
                     isNuclear = true,
                     isStrict = true,
                     blockedSitePattern = site.pattern,
-                    customReason = "Nuclear Mode active on \"${site.pattern}\"."
+                    customReason = "Nuclear Mode active on \"${site.pattern}\".",
+                    safeRedirectUrl = redirect.safeUrl,
+                    isSubPathSite = redirect.isSubPath
                 )
             }
 
@@ -508,7 +543,10 @@ class BlockRuleEngine @Inject constructor(
                         "Focus Session is running. \"${site.pattern}\" stays locked until the timer completes."
                     } else {
                         "Strict Mode active on \"${site.pattern}\"."
-                    }
+                    },
+                    instantBackRedirect = site.snapBackToSafeUrl && redirect.isSubPath && !isFocusStrict,
+                    safeRedirectUrl = redirect.safeUrl,
+                    isSubPathSite = redirect.isSubPath
                 )
             }
 
@@ -523,7 +561,10 @@ class BlockRuleEngine @Inject constructor(
                 customSentence = site.customSentence,
                 isStrict = false,
                 blockedSitePattern = site.pattern,
-                customReason = "Website shield matched: \"${site.pattern}\""
+                customReason = "Website shield matched: \"${site.pattern}\"",
+                instantBackRedirect = site.snapBackToSafeUrl && redirect.isSubPath,
+                safeRedirectUrl = redirect.safeUrl,
+                isSubPathSite = redirect.isSubPath
             )
         }
 
