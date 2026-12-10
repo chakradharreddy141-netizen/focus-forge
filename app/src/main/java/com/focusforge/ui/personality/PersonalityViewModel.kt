@@ -20,8 +20,10 @@ import com.focusforge.domain.model.Streak
 import com.focusforge.domain.model.UsageLog
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.util.DeviceOptimizationHelper
+import com.focusforge.util.currentDateFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -38,6 +40,7 @@ data class PersonalityUiState(
     val isRefreshing: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PersonalityViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -58,14 +61,23 @@ class PersonalityViewModel @Inject constructor(
     private val _permissionTick = MutableStateFlow(0)
     private val _hcPermissionGranted = MutableStateFlow(false)
 
+    private val dateRangeLogsFlow = currentDateFlow().flatMapLatest { today ->
+        val weekStart = today.minusDays(6)
+        combine(
+            usageLogDao.getLogsForRange(weekStart, today),
+            dailyStepLogDao.getLogsForRange(weekStart, today)
+        ) { usageLogs, stepLogs ->
+            usageLogs to stepLogs
+        }
+    }
+
     private val dbInputs = combine(
-        usageLogDao.getLogsForRange(LocalDate.now().minusDays(6), LocalDate.now()),
+        dateRangeLogsFlow,
         journalEntryDao.getRecentEntries(100),
         behaviorEventDao.getRecentEvents(250),
-        dailyStepLogDao.getLogsForRange(LocalDate.now().minusDays(6), LocalDate.now()),
         focusSessionDao.getAllSessions()
-    ) { usageLogs, journals, events, stepLogs, sessions ->
-        listOf(usageLogs, journals, events, stepLogs, sessions)
+    ) { rangeLogs, journals, events, sessions ->
+        listOf(rangeLogs.first, journals, events, rangeLogs.second, sessions)
     }
 
     private val progressionInputs = combine(

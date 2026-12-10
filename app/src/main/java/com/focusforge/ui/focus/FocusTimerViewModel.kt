@@ -8,6 +8,7 @@ import com.focusforge.data.db.BehaviorEventDao
 import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.db.FocusSessionDao
 import com.focusforge.data.db.UsageLogDao
+import com.focusforge.data.prefs.FlipClockDisplayStyle
 import com.focusforge.data.prefs.FlipClockFont
 import com.focusforge.data.prefs.FlipClockTheme
 import com.focusforge.data.prefs.FocusForgePreferences
@@ -20,9 +21,11 @@ import com.focusforge.service.FloatingClockService
 import com.focusforge.service.FocusTimerService
 import com.focusforge.service.FocusTimerService.TimerState
 import com.focusforge.util.DeviceOptimizationHelper
+import com.focusforge.util.currentDateFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -59,7 +62,7 @@ data class FocusUiState(
     val activeShieldedPackagesCount: Int = 0,
     val blockDistractionsDuringFocus: Boolean = true,
     val activeSound: AmbientSound = AmbientSound.NONE,
-    val soundVolume: Float = 0.45f,
+    val soundVolume: Float = 0.55f,
     val sessionHistory: List<FocusSession> = emptyList(),
     val plans: List<FocusPlan> = emptyList(),
     val installedApps: List<FocusSelectableApp> = emptyList(),
@@ -73,14 +76,17 @@ data class FocusUiState(
     val flipShowSeconds: Boolean = true,
     val flipShowDate: Boolean = true,
     val flipKeepScreenOn: Boolean = true,
+    val flipTickSoundEnabled: Boolean = false,
+    val flipDisplayStyle: FlipClockDisplayStyle = FlipClockDisplayStyle.DIGITAL,
     val flipFont: FlipClockFont = FlipClockFont.CLASSIC,
     val flipWorldZones: List<String> = emptyList(),
     val showFlipCustomizer: Boolean = false,
-    val showWorldClockPicker: Boolean = false,
+    val showWorldClockModal: Boolean = false,
     val isFullscreenDesk: Boolean = false,
     val isFloatingClockActive: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FocusTimerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -102,8 +108,9 @@ class FocusTimerViewModel @Inject constructor(
     private val _showPlanDialog = MutableStateFlow(false)
     private val _editingPlan = MutableStateFlow<FocusPlan?>(null)
     private val _showFlipCustomizer = MutableStateFlow(false)
-    private val _showWorldClockPicker = MutableStateFlow(false)
+    private val _showWorldClockModal = MutableStateFlow(false)
     private val _isFullscreenDesk = MutableStateFlow(false)
+    private var lastFlipSoundMs = 0L
 
     private data class TimerSnapshot(
         val timerState: TimerState,
@@ -124,7 +131,7 @@ class FocusTimerViewModel @Inject constructor(
     private data class FlipUiOverlaySnapshot(
         val stageMode: FlipStageMode,
         val customizerOpen: Boolean,
-        val worldPickerOpen: Boolean,
+        val worldModalOpen: Boolean,
         val fullscreenDesk: Boolean,
         val floatingActive: Boolean
     )
@@ -154,11 +161,11 @@ class FocusTimerViewModel @Inject constructor(
     private val flipOverlayFlow = combine(
         _stageMode,
         _showFlipCustomizer,
-        _showWorldClockPicker,
+        _showWorldClockModal,
         _isFullscreenDesk,
         FloatingClockService.isShowing
-    ) { stage, customizer, worldPicker, full, floating ->
-        FlipUiOverlaySnapshot(stage, customizer, worldPicker, full, floating)
+    ) { stage, customizer, worldModal, full, floating ->
+        FlipUiOverlaySnapshot(stage, customizer, worldModal, full, floating)
     }
 
     private val configFlows = combine(
@@ -171,11 +178,15 @@ class FocusTimerViewModel @Inject constructor(
         listOf(mins, type, settings, sound, vol)
     }
 
+    private val todayLogsFlow = currentDateFlow().flatMapLatest { date ->
+        usageLogDao.getLogsForDate(date)
+    }
+
     private val dataFlows = combine(
         focusSessionDao.getAllSessions(),
         focusPlanDao.getAllPlans(),
         behaviorEventDao.getRecentEvents(150),
-        usageLogDao.getLogsForDate(LocalDate.now())
+        todayLogsFlow
     ) { sessions, plans, events, todayLogs ->
         listOf(sessions, plans, events, todayLogs)
     }
@@ -251,10 +262,12 @@ class FocusTimerViewModel @Inject constructor(
             flipShowSeconds = settings.flipShowSeconds,
             flipShowDate = settings.flipShowDate,
             flipKeepScreenOn = settings.flipKeepScreenOn,
+            flipTickSoundEnabled = settings.flipTickSoundEnabled,
+            flipDisplayStyle = settings.flipDisplayStyle,
             flipFont = settings.flipFont,
             flipWorldZones = settings.flipWorldZones,
             showFlipCustomizer = flipUi.customizerOpen,
-            showWorldClockPicker = flipUi.worldPickerOpen,
+            showWorldClockModal = flipUi.worldModalOpen,
             isFullscreenDesk = flipUi.fullscreenDesk,
             isFloatingClockActive = flipUi.floatingActive
         )
@@ -307,6 +320,15 @@ class FocusTimerViewModel @Inject constructor(
         }
     }
 
+    fun triggerFlipSoundIfEnabled() {
+        if (!uiState.value.flipTickSoundEnabled) return
+        val now = System.currentTimeMillis()
+        // Debounce simultaneous hour+minute flap transitions so only one click fires
+        if (now - lastFlipSoundMs < 240L) return
+        lastFlipSoundMs = now
+        ambientSoundEngine.playFlipClick()
+    }
+
     fun setStageMode(mode: FlipStageMode) {
         _stageMode.value = mode
         when (mode) {
@@ -341,10 +363,12 @@ class FocusTimerViewModel @Inject constructor(
 
     fun setFlipTheme(theme: FlipClockTheme) { viewModelScope.launch { preferences.setFlipTheme(theme) } }
     fun setFlipFont(font: FlipClockFont) { viewModelScope.launch { preferences.setFlipFont(font) } }
+    fun setFlipDisplayStyle(style: FlipClockDisplayStyle) { viewModelScope.launch { preferences.setFlipDisplayStyle(style) } }
     fun setFlipUse24Hour(use24h: Boolean) { viewModelScope.launch { preferences.setFlipUse24Hour(use24h) } }
     fun setFlipShowSeconds(show: Boolean) { viewModelScope.launch { preferences.setFlipShowSeconds(show) } }
     fun setFlipShowDate(show: Boolean) { viewModelScope.launch { preferences.setFlipShowDate(show) } }
     fun setFlipKeepScreenOn(keep: Boolean) { viewModelScope.launch { preferences.setFlipKeepScreenOn(keep) } }
+    fun setFlipTickSoundEnabled(enabled: Boolean) { viewModelScope.launch { preferences.setFlipTickSoundEnabled(enabled) } }
 
     fun toggleWorldZone(zoneId: String) {
         viewModelScope.launch {
@@ -356,8 +380,8 @@ class FocusTimerViewModel @Inject constructor(
 
     fun openFlipCustomizer() { _showFlipCustomizer.value = true }
     fun closeFlipCustomizer() { _showFlipCustomizer.value = false }
-    fun openWorldClockPicker() { _showWorldClockPicker.value = true }
-    fun closeWorldClockPicker() { _showWorldClockPicker.value = false }
+    fun openWorldClockModal() { _showWorldClockModal.value = true }
+    fun closeWorldClockModal() { _showWorldClockModal.value = false }
     fun setFullscreenDesk(enabled: Boolean) { _isFullscreenDesk.value = enabled }
 
     fun toggleFloatingClock() {

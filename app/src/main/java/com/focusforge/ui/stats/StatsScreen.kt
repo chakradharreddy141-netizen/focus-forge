@@ -69,7 +69,7 @@ fun StatsScreen(
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Personality Dev") }
+                text = { Text("Personality") }
             )
         }
 

@@ -10,7 +10,9 @@ import com.focusforge.domain.model.FocusSession
 import com.focusforge.domain.model.JournalEntry
 import com.focusforge.domain.model.SessionStatus
 import com.focusforge.domain.model.UsageLog
+import com.focusforge.util.currentDateFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -36,6 +38,7 @@ data class StatsUiState(
     val journalEntries: List<JournalEntry> = emptyList()
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatsViewModel @Inject constructor(
     private val usageLogDao: UsageLogDao,
@@ -44,17 +47,24 @@ class StatsViewModel @Inject constructor(
     private val usageStatsRepository: UsageStatsRepository
 ) : ViewModel() {
 
-    private val today = LocalDate.now()
-    private val weekStart = today.minusDays(6)
     private val _isSyncing = MutableStateFlow(false)
 
+    private val dateLogsFlow = currentDateFlow().flatMapLatest { today ->
+        val weekStart = today.minusDays(6)
+        combine(
+            usageLogDao.getLogsForDate(today),
+            usageLogDao.getLogsForRange(weekStart, today)
+        ) { todayLogs, weekLogs ->
+            Triple(today, todayLogs, weekLogs)
+        }
+    }
+
     val uiState: StateFlow<StatsUiState> = combine(
-        usageLogDao.getLogsForDate(today),
-        usageLogDao.getLogsForRange(weekStart, today),
+        dateLogsFlow,
         focusSessionDao.getAllSessions(),
         journalEntryDao.getRecentEntries(40),
         _isSyncing
-    ) { todayLogs, weekLogs, sessions, journals, syncing ->
+    ) { (today, todayLogs, weekLogs), sessions, journals, syncing ->
 
         val weekSummary = (0L..6L).map { idx ->
             val date = today.minusDays(6 - idx)

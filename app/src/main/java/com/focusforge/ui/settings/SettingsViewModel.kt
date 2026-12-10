@@ -65,6 +65,10 @@ class SettingsViewModel @Inject constructor(
 
     fun clearMessage() { _statusMessage.value = null }
 
+    fun setAppThemeMode(mode: com.focusforge.data.prefs.AppThemeMode) {
+        viewModelScope.launch { preferences.setAppThemeMode(mode) }
+    }
+
     fun setAmoledDark(enabled: Boolean) {
         viewModelScope.launch { preferences.setAmoledDarkMode(enabled) }
     }

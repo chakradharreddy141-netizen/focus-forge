@@ -23,7 +23,9 @@ import com.focusforge.domain.model.Streak
 import com.focusforge.domain.model.UsageLog
 import com.focusforge.service.BlockAccessibilityService
 import com.focusforge.service.FocusTimerService
+import com.focusforge.util.currentDateFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -46,6 +48,7 @@ data class HomeUiState(
     val bedtimeEnabled: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val blockRuleDao: BlockRuleDao,
@@ -61,23 +64,31 @@ class HomeViewModel @Inject constructor(
     private val healthConnectStepSyncManager: HealthConnectStepSyncManager
 ) : ViewModel() {
 
+    private val todayDataFlow = currentDateFlow().flatMapLatest { today ->
+        combine(
+            usageLogDao.getLogsForDate(today),
+            dailyStepLogDao.observeForDate(today)
+        ) { logs, stepLog ->
+            Triple(today, logs, stepLog)
+        }
+    }
+
     private val coreSignals = combine(
         BlockAccessibilityService.isRunningFlow,
         FocusTimerService.timerState,
         blockRuleDao.getEnabledRules(),
         streakDao.getActiveStreaks(),
-        usageLogDao.getLogsForDate(LocalDate.now()),
+        todayDataFlow,
         preferences.settings
     ) { values -> values }
 
     private val behaviorSignals = combine(
         journalEntryDao.getRecentEntries(40),
         behaviorEventDao.getRecentEvents(100),
-        dailyStepLogDao.observeForDate(LocalDate.now()),
         focusSessionDao.getAllSessions(),
         dailyProgressLogDao.getAllLogs()
-    ) { journals, events, stepLog, sessions, historyLogs ->
-        listOf(journals, events, stepLog, sessions, historyLogs)
+    ) { journals, events, sessions, historyLogs ->
+        listOf(journals, events, sessions, historyLogs)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(coreSignals, behaviorSignals) { core, beh ->
@@ -88,20 +99,21 @@ class HomeViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val streaks = core[3] as List<Streak>
         @Suppress("UNCHECKED_CAST")
-        val logs = core[4] as List<UsageLog>
+        val todayTriple = core[4] as Triple<LocalDate, List<UsageLog>, DailyStepLog?>
+        val today = todayTriple.first
+        val logs = todayTriple.second
+        val stepLog = todayTriple.third
         val settings = core[5] as com.focusforge.data.prefs.FocusForgeSettings
 
         @Suppress("UNCHECKED_CAST")
         val journals = beh[0] as List<JournalEntry>
         @Suppress("UNCHECKED_CAST")
         val events = beh[1] as List<BehaviorEvent>
-        val stepLog = beh[2] as DailyStepLog?
         @Suppress("UNCHECKED_CAST")
-        val sessions = beh[3] as List<FocusSession>
+        val sessions = beh[2] as List<FocusSession>
         @Suppress("UNCHECKED_CAST")
-        val historyLogs = beh[4] as List<DailyProgressLog>
+        val historyLogs = beh[3] as List<DailyProgressLog>
 
-        val today = LocalDate.now()
         val report = PersonalityAnalyzer.analyze(
             today = today,
             nowTime = LocalTime.now(),

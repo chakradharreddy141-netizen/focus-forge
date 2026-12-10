@@ -12,7 +12,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.focusforge.MainActivity
@@ -20,19 +22,19 @@ import com.focusforge.domain.model.FocusType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /**
- * Minimalist draggable Floating Flip Clock overlay inspired by Simple Flip Clock.
- * Displays either the active Focus/Pomodoro/Stopwatch countdown or the live clock.
+ * Draggable miniature split-flap Floating Clock overlay modeled after Simple Flip Clock.
+ * Displays two mini split cards (Hours | Minutes or Focus MM | SS) with matte dark cards.
  */
 class FloatingClockService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var floatingView: LinearLayout? = null
     private var labelView: TextView? = null
-    private var timeView: TextView? = null
+    private var leftCardText: TextView? = null
+    private var rightCardText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var use24h = false
 
@@ -72,39 +74,73 @@ class FloatingClockService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun buildMiniFlipCard(dp: Float): Pair<FrameLayout, TextView> {
+        val cardW = (46 * dp).toInt()
+        val cardH = (50 * dp).toInt()
+        val container = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(cardW, cardH)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FF1D1D1F"))
+                cornerRadius = 10 * dp
+            }
+        }
+        val tv = TextView(this).apply {
+            textSize = 24f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFC8C8CA"))
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        val hinge = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                (1.5f * dp).toInt().coerceAtLeast(2),
+                Gravity.CENTER_VERTICAL
+            )
+        }
+        container.addView(tv)
+        container.addView(hinge)
+        return container to tv
+    }
+
     private fun attachFloatingWindow() {
         val dp = resources.displayMetrics.density
-        val padH = (14 * dp).toInt()
-        val padV = (10 * dp).toInt()
+        val padH = (10 * dp).toInt()
+        val padV = (8 * dp).toInt()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E6141418"))
-                cornerRadius = 14 * dp
-                setStroke((1 * dp).toInt(), Color.parseColor("#FF2E2E35"))
+                setColor(Color.parseColor("#F0000000"))
+                cornerRadius = 16 * dp
             }
         }
 
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (4 * dp).toInt())
         }
 
         val tagText = TextView(this).apply {
-            text = "FLIP"
-            textSize = 10f
+            text = "CLOCK"
+            textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#FF64FFDA"))
+            setTextColor(Color.parseColor("#FFB4B4B8"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
         val closeBtn = TextView(this).apply {
             text = "✕"
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#FFA1A1AA"))
+            setTextColor(Color.parseColor("#FFB4B4B8"))
             setPadding((10 * dp).toInt(), 0, 0, 0)
             setOnClickListener { stopSelf() }
         }
@@ -112,18 +148,22 @@ class FloatingClockService : Service() {
         topRow.addView(tagText)
         topRow.addView(closeBtn)
 
-        val clockText = TextView(this).apply {
-            textSize = 24f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#FFF4F4F5"))
-            setPadding(0, (2 * dp).toInt(), 0, 0)
+        val cardsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
+        val (leftCard, leftTv) = buildMiniFlipCard(dp)
+        val (rightCard, rightTv) = buildMiniFlipCard(dp)
+        (rightCard.layoutParams as LinearLayout.LayoutParams).marginStart = (6 * dp).toInt()
+        cardsRow.addView(leftCard)
+        cardsRow.addView(rightCard)
 
         root.addView(topRow)
-        root.addView(clockText)
+        root.addView(cardsRow)
 
         labelView = tagText
-        timeView = clockText
+        leftCardText = leftTv
+        rightCardText = rightTv
         floatingView = root
 
         val params = WindowManager.LayoutParams(
@@ -188,17 +228,18 @@ class FloatingClockService : Service() {
         if (activeFocus) {
             val isSw = FocusTimerService.activeFocusType.value == FocusType.STOPWATCH
             val ms = if (isSw) FocusTimerService.elapsedMs.value else FocusTimerService.remainingMs.value
-            val totalSec = ms / 1000L
-            val h = totalSec / 3600L
-            val m = (totalSec % 3600L) / 60L
+            val totalSec = (ms / 1000L).coerceAtLeast(0L)
+            val m = totalSec / 60L
             val s = totalSec % 60L
             labelView?.text = if (isSw) "STOPWATCH" else (FocusTimerService.activePlanTitle.value ?: "FOCUS")
-            timeView?.text = if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+            leftCardText?.text = "%02d".format(m.coerceAtMost(99L))
+            rightCardText?.text = "%02d".format(s)
         } else {
             val now = LocalTime.now()
-            val fmt = DateTimeFormatter.ofPattern(if (use24h) "HH:mm:ss" else "hh:mm:ss a")
-            labelView?.text = "CLOCK"
-            timeView?.text = now.format(fmt)
+            val hr = if (use24h) now.hour else (if (now.hour % 12 == 0) 12 else now.hour % 12)
+            labelView?.text = if (use24h) "CLOCK" else if (now.hour < 12) "AM" else "PM"
+            leftCardText?.text = "%02d".format(hr)
+            rightCardText?.text = "%02d".format(now.minute)
         }
     }
 

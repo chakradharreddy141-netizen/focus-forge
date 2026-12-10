@@ -1,11 +1,16 @@
 package com.focusforge.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.focusforge.data.prefs.AppThemeMode
 
 private val FocusTeal = Color(0xFF64FFDA)
 private val FocusTealDark = Color(0xFF00BFA5)
@@ -53,11 +58,17 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun FocusForgeTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    appThemeMode: AppThemeMode = AppThemeMode.DARK,
     amoledDark: Boolean = true,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val darkTheme = when (appThemeMode) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
@@ -70,6 +81,18 @@ fun FocusForgeTheme(
         }
         darkTheme -> if (amoledDark) AmoledColorScheme else DarkColorScheme
         else -> LightColorScheme
+    }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
     }
 
     MaterialTheme(

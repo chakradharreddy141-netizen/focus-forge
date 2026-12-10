@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
             if (currentSettings != null) {
                 FocusForgeTheme(
+                    appThemeMode = currentSettings.appThemeMode,
                     amoledDark = currentSettings.amoledDarkMode,
                     dynamicColor = currentSettings.dynamicColors
                 ) {

@@ -16,6 +16,12 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "focusforge_prefs")
 
+enum class AppThemeMode(val label: String) {
+    DARK("Dark"),
+    LIGHT("Light"),
+    SYSTEM("System")
+}
+
 enum class WallpaperTemplate {
     MINIMAL_AMOLED,
     DARK_SLATE,
@@ -24,21 +30,31 @@ enum class WallpaperTemplate {
 }
 
 enum class FlipClockTheme(val label: String) {
-    MIDNIGHT("Classic Obsidian"),
-    PAPER_LIGHT("Paper Ivory"),
-    RETRO_AMBER("Retro Amber"),
-    SAGE_FOCUS("Mint Desk"),
-    SLATE_INK("Slate Ink")
+    MIDNIGHT("Pure Black"),
+    PAPER_LIGHT("Paper White"),
+    WARM_CREAM("Warm Oat"),
+    CORAL_BEACH("Coral Coast"),
+    CRIMSON_MOON("Crimson Moon"),
+    INDIGO_NIGHT("Indigo Moon"),
+    TEAL_ALPINE("Teal Pines"),
+    WINTER_SLEIGH("Winter Moon"),
+    RETRO_AMBER("Retro Amber")
 }
 
 enum class FlipClockFont(val label: String) {
     CLASSIC("Classic Condensed"),
-    MODERN("Modern Geometric"),
+    MODERN("Modern Rounded"),
     MONO("Digital Mono")
+}
+
+enum class FlipClockDisplayStyle(val label: String) {
+    DIGITAL("Flip Cards"),
+    ANALOG("Analog Dial")
 }
 
 data class FocusForgeSettings(
     val onboardingCompleted: Boolean = false,
+    val appThemeMode: AppThemeMode = AppThemeMode.DARK,
     val amoledDarkMode: Boolean = true,
     val dynamicColors: Boolean = false,
     val unlockGraceMinutes: Int = 5,
@@ -82,6 +98,8 @@ data class FocusForgeSettings(
     val flipShowSeconds: Boolean = true,
     val flipShowDate: Boolean = true,
     val flipKeepScreenOn: Boolean = true,
+    val flipTickSoundEnabled: Boolean = false,
+    val flipDisplayStyle: FlipClockDisplayStyle = FlipClockDisplayStyle.DIGITAL,
     val flipFont: FlipClockFont = FlipClockFont.CLASSIC,
     val flipWorldZonesCsv: String = "America/New_York,Europe/London,Asia/Tokyo"
 ) {
@@ -98,6 +116,7 @@ class FocusForgePreferences @Inject constructor(
 ) {
     private object Keys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
         val DYNAMIC_COLORS = booleanPreferencesKey("dynamic_colors")
         val UNLOCK_GRACE_MINUTES = intPreferencesKey("unlock_grace_minutes")
@@ -141,6 +160,8 @@ class FocusForgePreferences @Inject constructor(
         val FLIP_SHOW_SECONDS = booleanPreferencesKey("flip_show_seconds")
         val FLIP_SHOW_DATE = booleanPreferencesKey("flip_show_date")
         val FLIP_KEEP_SCREEN_ON = booleanPreferencesKey("flip_keep_screen_on")
+        val FLIP_TICK_SOUND = booleanPreferencesKey("flip_tick_sound")
+        val FLIP_DISPLAY_STYLE = stringPreferencesKey("flip_display_style")
         val FLIP_FONT = stringPreferencesKey("flip_font")
         val FLIP_WORLD_ZONES = stringPreferencesKey("flip_world_zones")
     }
@@ -148,6 +169,9 @@ class FocusForgePreferences @Inject constructor(
     val settings: Flow<FocusForgeSettings> = context.dataStore.data.map { prefs ->
         FocusForgeSettings(
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            appThemeMode = prefs[Keys.APP_THEME_MODE]
+                ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
+                ?: AppThemeMode.DARK,
             amoledDarkMode = prefs[Keys.AMOLED_DARK] ?: true,
             dynamicColors = prefs[Keys.DYNAMIC_COLORS] ?: false,
             unlockGraceMinutes = prefs[Keys.UNLOCK_GRACE_MINUTES] ?: 5,
@@ -202,6 +226,10 @@ class FocusForgePreferences @Inject constructor(
             flipShowSeconds = prefs[Keys.FLIP_SHOW_SECONDS] ?: true,
             flipShowDate = prefs[Keys.FLIP_SHOW_DATE] ?: true,
             flipKeepScreenOn = prefs[Keys.FLIP_KEEP_SCREEN_ON] ?: true,
+            flipTickSoundEnabled = prefs[Keys.FLIP_TICK_SOUND] ?: false,
+            flipDisplayStyle = prefs[Keys.FLIP_DISPLAY_STYLE]
+                ?.let { runCatching { FlipClockDisplayStyle.valueOf(it) }.getOrNull() }
+                ?: FlipClockDisplayStyle.DIGITAL,
             flipFont = prefs[Keys.FLIP_FONT]
                 ?.let { runCatching { FlipClockFont.valueOf(it) }.getOrNull() }
                 ?: FlipClockFont.CLASSIC,
@@ -216,6 +244,7 @@ class FocusForgePreferences @Inject constructor(
     }
 
     suspend fun setOnboardingCompleted(done: Boolean) = update { it[Keys.ONBOARDING_COMPLETED] = done }
+    suspend fun setAppThemeMode(mode: AppThemeMode) = update { it[Keys.APP_THEME_MODE] = mode.name }
     suspend fun setAmoledDarkMode(enabled: Boolean) = update { it[Keys.AMOLED_DARK] = enabled }
     suspend fun setDynamicColors(enabled: Boolean) = update { it[Keys.DYNAMIC_COLORS] = enabled }
     suspend fun setUnlockGraceMinutes(minutes: Int) = update { it[Keys.UNLOCK_GRACE_MINUTES] = minutes.coerceIn(1, 60) }
@@ -294,6 +323,8 @@ class FocusForgePreferences @Inject constructor(
     suspend fun setFlipShowSeconds(show: Boolean) = update { it[Keys.FLIP_SHOW_SECONDS] = show }
     suspend fun setFlipShowDate(show: Boolean) = update { it[Keys.FLIP_SHOW_DATE] = show }
     suspend fun setFlipKeepScreenOn(keep: Boolean) = update { it[Keys.FLIP_KEEP_SCREEN_ON] = keep }
+    suspend fun setFlipTickSoundEnabled(enabled: Boolean) = update { it[Keys.FLIP_TICK_SOUND] = enabled }
+    suspend fun setFlipDisplayStyle(style: FlipClockDisplayStyle) = update { it[Keys.FLIP_DISPLAY_STYLE] = style.name }
     suspend fun setFlipFont(font: FlipClockFont) = update { it[Keys.FLIP_FONT] = font.name }
     suspend fun setFlipWorldZones(zones: List<String>) = update { it[Keys.FLIP_WORLD_ZONES] = zones.joinToString(",") }
 }

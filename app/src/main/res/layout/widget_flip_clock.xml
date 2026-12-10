@@ -3,95 +3,101 @@
     android:id="@+id/flip_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF09090B"
+    android:background="#FF000000"
     android:gravity="center"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="horizontal"
+    android:padding="10dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
+    <!-- Left Split-Flap Tile: Date top-center, Hours center, AM/PM bottom-start -->
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="5dp"
         android:layout_weight="1"
-        android:gravity="center"
-        android:orientation="horizontal">
+        android:background="@drawable/bg_flip_tile">
+
+        <TextClock
+            android:id="@+id/flip_widget_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="8dp"
+            android:format12Hour="yyyy/MM/dd"
+            android:format24Hour="yyyy/MM/dd"
+            android:textColor="#FFB4B4B8"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextClock
+            android:id="@+id/flip_widget_hours"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fontFamily="sans-serif-condensed"
+            android:format12Hour="hh"
+            android:format24Hour="HH"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:textColor="#FFC8C8CA"
+            android:textSize="54sp"
+            android:textStyle="bold" />
+
+        <TextClock
+            android:id="@+id/flip_widget_ampm"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="10dp"
+            android:layout_marginBottom="8dp"
+            android:format12Hour="a"
+            android:format24Hour=""
+            android:textColor="#FFB4B4B8"
+            android:textSize="10sp"
+            android:textStyle="bold" />
 
         <FrameLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_gravity="center_vertical"
+            android:background="#FF000000" />
+    </FrameLayout>
+
+    <!-- Right Split-Flap Tile: Weekday top-center, Minutes center -->
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_flip_tile">
+
+        <TextClock
+            android:id="@+id/flip_widget_weekday"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="8dp"
+            android:format12Hour="EEEE"
+            android:format24Hour="EEEE"
+            android:textColor="#FFB4B4B8"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextClock
+            android:id="@+id/flip_widget_minutes"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_flip_tile">
-
-            <TextClock
-                android:id="@+id/flip_widget_hours"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:fontFamily="sans-serif-condensed-medium"
-                android:format12Hour="hh"
-                android:format24Hour="HH"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:textColor="#FFF4F4F5"
-                android:textSize="48sp"
-                android:textStyle="bold" />
-
-            <TextClock
-                android:id="@+id/flip_widget_ampm"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|start"
-                android:layout_margin="8dp"
-                android:format12Hour="a"
-                android:format24Hour=""
-                android:textColor="#FFA1A1AA"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="2dp"
-                android:layout_gravity="center_vertical"
-                android:background="#FF09090B" />
-        </FrameLayout>
+            android:fontFamily="sans-serif-condensed"
+            android:format12Hour="mm"
+            android:format24Hour="mm"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:textColor="#FFC8C8CA"
+            android:textSize="54sp"
+            android:textStyle="bold" />
 
         <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_flip_tile">
-
-            <TextClock
-                android:id="@+id/flip_widget_minutes"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:fontFamily="sans-serif-condensed-medium"
-                android:format12Hour="mm"
-                android:format24Hour="mm"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:textColor="#FFF4F4F5"
-                android:textSize="48sp"
-                android:textStyle="bold" />
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="2dp"
-                android:layout_gravity="center_vertical"
-                android:background="#FF09090B" />
-        </FrameLayout>
-    </LinearLayout>
-
-    <TextClock
-        android:id="@+id/flip_widget_date"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:format12Hour="EEE · MMM d"
-        android:format24Hour="EEE · MMM d"
-        android:letterSpacing="0.08"
-        android:textAllCaps="true"
-        android:textColor="#FFA1A1AA"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_gravity="center_vertical"
+            android:background="#FF000000" />
+    </FrameLayout>
 </LinearLayout>

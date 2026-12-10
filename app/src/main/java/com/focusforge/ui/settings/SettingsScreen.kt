@@ -424,9 +424,32 @@ fun SettingsScreen(
             item { SectionHeader("Appearance & Wallpapers") }
 
             item {
+                Card {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("App Theme", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Dark mode defaults AMOLED Pure Black regardless of phone system theme",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(com.focusforge.data.prefs.AppThemeMode.entries) { mode ->
+                                FilterChip(
+                                    selected = s.appThemeMode == mode,
+                                    onClick = { viewModel.setAppThemeMode(mode) },
+                                    label = { Text(mode.label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
                 ToggleCard(
                     title = "AMOLED Pure Black",
-                    subtitle = "Deep #000000 background to save battery on OLED displays",
+                    subtitle = "Deep #000000 background when Dark theme is active",
                     checked = s.amoledDarkMode,
                     onCheckedChange = { viewModel.setAmoledDark(it) }
                 )

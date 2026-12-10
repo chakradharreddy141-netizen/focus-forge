@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -24,10 +26,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.data.prefs.FlipClockDisplayStyle
+import com.focusforge.data.prefs.FlipClockTheme
 import com.focusforge.domain.model.FocusBlockMode
 import com.focusforge.domain.model.FocusPlan
 import com.focusforge.domain.model.FocusType
@@ -49,7 +54,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) {
         while (true) {
             nowZoned = ZonedDateTime.now()
-            delay(500L)
+            delay(450L)
         }
     }
 
@@ -99,20 +104,27 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Minimalist Flip Clock Desk Stage Card (inspired by com.wssc.simpleclock)
+            // 1. Flip Clock Stage Surface matching com.wssc.simpleclock ("Flip Clock: World Clock")
             item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = palette.background)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
                 ) {
+                    FlipClockBackdropCanvas(
+                        theme = state.flipTheme,
+                        palette = palette,
+                        modifier = Modifier.matchParentSize()
+                    )
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Top bar inside Flip Clock desk card
+                        // Minimal Top Bar
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -126,13 +138,20 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (state.timerState == TimerState.RUNNING) "Focus guard active"
-                                    else "Desk Clock · World Time · Pomodoro",
+                                    text = if (state.timerState == TimerState.RUNNING) "Focus shield engaged"
+                                    else "${state.flipTheme.label} · Tap clock for full desk view",
                                     color = palette.subtleText,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                IconButton(onClick = { viewModel.openWorldClockModal() }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Public,
+                                        contentDescription = "World clock",
+                                        tint = palette.subtleText
+                                    )
+                                }
                                 IconButton(onClick = { viewModel.toggleFloatingClock() }) {
                                     Icon(
                                         imageVector = Icons.Default.PictureInPictureAlt,
@@ -143,7 +162,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 IconButton(onClick = { viewModel.openFlipCustomizer() }) {
                                     Icon(
                                         imageVector = Icons.Default.Palette,
-                                        contentDescription = "Customize flip clock",
+                                        contentDescription = "Themes & display",
                                         tint = palette.subtleText
                                     )
                                 }
@@ -157,20 +176,24 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             }
                         }
 
-                        // Mode tabs (Clock / Pomodoro / Timer / Stopwatch)
+                        // Sleek Mode Selector Pill Row
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.chipContainer.copy(alpha = 0.85f))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             FlipStageMode.entries.forEach { mode ->
                                 val selected = state.stageMode == mode
                                 val isTimerRunningElsewhere = state.timerState == TimerState.RUNNING &&
                                     mode != FlipStageMode.CLOCK
-                                Surface(
-                                    color = if (selected) palette.accent.copy(alpha = 0.2f) else palette.chipContainer,
-                                    shape = RoundedCornerShape(10.dp),
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) palette.cardTop else Color.Transparent)
                                         .clickable {
                                             val canSwitch = state.timerState == TimerState.IDLE ||
                                                 state.timerState == TimerState.FINISHED ||
@@ -178,139 +201,209 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                                 isTimerRunningElsewhere
                                             if (canSwitch) viewModel.setStageMode(mode)
                                         }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = mode.label,
-                                        color = if (selected) palette.accent else palette.subtleText,
+                                        color = if (selected) palette.digitColor else palette.subtleText,
                                         fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
                         }
 
-                        // Split-Flap 3D Clock Tiles (tap to enter full-screen desk clock)
+                        // Quick Theme Swatch Strip (1-tap live switch across all 9 Simple Flip Clock themes)
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(FlipClockTheme.entries) { theme ->
+                                val swatch = FlipClockPalette.from(theme)
+                                val selected = state.flipTheme == theme
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (selected) palette.cardTop else palette.chipContainer.copy(alpha = 0.6f)
+                                        )
+                                        .clickable { viewModel.setFlipTheme(theme) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(swatch.digitColor)
+                                        )
+                                        Text(
+                                            text = theme.label,
+                                            color = if (selected) palette.digitColor else palette.subtleText,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Hero Clock Stage (Exact shot_0 / shot_2 / shot_4 / shot_6 styles; tap enters Fullscreen)
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.setFullscreenDesk(true) },
                             contentAlignment = Alignment.Center
                         ) {
-                            val firstText: String
-                            val secondText: String
-                            val thirdText: String?
-                            val amPm: String?
-                            val cap1: String
-                            val cap2: String
-                            val cap3: String?
+                            val dateStr = if (state.flipShowDate) nowZoned.format(DateTimeFormatter.ofPattern("yyyy/MM/dd")) else null
+                            val weekdayStr = if (state.flipShowDate) nowZoned.format(DateTimeFormatter.ofPattern("EEEE")) else null
 
-                            if (state.stageMode == FlipStageMode.CLOCK) {
-                                val hr24 = nowZoned.hour
-                                val hr12 = if (hr24 % 12 == 0) 12 else hr24 % 12
-                                firstText = "%02d".format(if (state.flipUse24Hour) hr24 else hr12)
-                                secondText = "%02d".format(nowZoned.minute)
-                                thirdText = if (state.flipShowSeconds) "%02d".format(nowZoned.second) else null
-                                amPm = if (state.flipUse24Hour) null else if (hr24 < 12) "AM" else "PM"
-                                cap1 = "HR"
-                                cap2 = "MIN"
-                                cap3 = "SEC"
-                            } else {
-                                firstText = timerFirst
-                                secondText = timerSecond
-                                thirdText = timerThird
-                                amPm = null
-                                cap1 = if (tHrs > 0L) "HR" else "MIN"
-                                cap2 = if (tHrs > 0L) "MIN" else "SEC"
-                                cap3 = if (tHrs > 0L) "SEC" else null
-                            }
-
-                            val tileCount = if (thirdText != null) 3 else 2
-                            val tileW = ((maxWidth - 28.dp) / tileCount).coerceIn(82.dp, 140.dp)
-                            val tileH = tileW * 1.15f
-                            val digitSp = (tileW.value * 0.5f).sp
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SplitFlapTile(
-                                    valueText = firstText,
-                                    palette = palette,
-                                    fontFamily = fontFamily,
-                                    tileWidth = tileW,
-                                    tileHeight = tileH,
-                                    fontSize = digitSp,
-                                    amPmBadge = amPm,
-                                    bottomCaption = cap1
-                                )
-                                SplitFlapTile(
-                                    valueText = secondText,
-                                    palette = palette,
-                                    fontFamily = fontFamily,
-                                    tileWidth = tileW,
-                                    tileHeight = tileH,
-                                    fontSize = digitSp,
-                                    bottomCaption = cap2
-                                )
-                                if (thirdText != null) {
-                                    SplitFlapTile(
-                                        valueText = thirdText,
+                            if (state.flipDisplayStyle == FlipClockDisplayStyle.ANALOG && state.stageMode == FlipStageMode.CLOCK) {
+                                val dialSize = (maxWidth * 0.64f).coerceIn(190.dp, 250.dp)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    SimpleAnalogClockDial(
+                                        now = nowZoned,
                                         palette = palette,
-                                        fontFamily = fontFamily,
-                                        tileWidth = tileW,
-                                        tileHeight = tileH,
-                                        fontSize = digitSp,
-                                        bottomCaption = cap3
+                                        showSeconds = state.flipShowSeconds,
+                                        dialSize = dialSize
                                     )
+                                    if (state.flipShowDate) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = "$dateStr · $weekdayStr",
+                                            color = palette.subtleText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            } else {
+                                val firstText: String
+                                val secondText: String
+                                val thirdText: String?
+                                val amPm: String?
+                                val topHeader: String?
+                                val bottomHeader: String?
+                                val cornerSec: String?
+
+                                if (state.stageMode == FlipStageMode.CLOCK) {
+                                    val hr24 = nowZoned.hour
+                                    val hr12 = if (hr24 % 12 == 0) 12 else hr24 % 12
+                                    firstText = "%02d".format(if (state.flipUse24Hour) hr24 else hr12)
+                                    secondText = "%02d".format(nowZoned.minute)
+                                    thirdText = null
+                                    amPm = if (state.flipUse24Hour) null else if (hr24 < 12) "AM" else "PM"
+                                    topHeader = dateStr
+                                    bottomHeader = weekdayStr
+                                    cornerSec = if (state.flipShowSeconds) "%02d".format(nowZoned.second) else null
+                                } else {
+                                    firstText = timerFirst
+                                    secondText = timerSecond
+                                    thirdText = timerThird
+                                    amPm = null
+                                    topHeader = if (state.flipShowDate) state.stageMode.label else null
+                                    bottomHeader = if (state.flipShowDate) weekdayStr else null
+                                    cornerSec = null
+                                }
+
+                                if (thirdText != null) {
+                                    val tileW = ((maxWidth - 20.dp) / 3f).coerceIn(82.dp, 114.dp)
+                                    val tileH = tileW * 1.12f
+                                    val digitSp = (tileW.value * 0.52f).sp
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SplitFlapTile(firstText, palette, fontFamily, tileW, tileH, digitSp, headerText = topHeader, onFlipTick = { viewModel.triggerFlipSoundIfEnabled() })
+                                        SplitFlapTile(secondText, palette, fontFamily, tileW, tileH, digitSp, headerText = bottomHeader, onFlipTick = { viewModel.triggerFlipSoundIfEnabled() })
+                                        SplitFlapTile(thirdText, palette, fontFamily, tileW, tileH, digitSp, onFlipTick = { viewModel.triggerFlipSoundIfEnabled() })
+                                    }
+                                } else {
+                                    // Two large horizontal split-flap tiles cleanly sized inside the stage
+                                    val tileW = ((maxWidth - 16.dp) / 2f).coerceIn(132.dp, 174.dp)
+                                    val tileH = tileW * 1.06f
+                                    val digitSp = (tileW.value * 0.54f).sp
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SplitFlapTile(
+                                            valueText = firstText,
+                                            palette = palette,
+                                            fontFamily = fontFamily,
+                                            tileWidth = tileW,
+                                            tileHeight = tileH,
+                                            fontSize = digitSp,
+                                            headerText = topHeader,
+                                            amPmBadge = amPm,
+                                            onFlipTick = { viewModel.triggerFlipSoundIfEnabled() }
+                                        )
+                                        SplitFlapTile(
+                                            valueText = secondText,
+                                            palette = palette,
+                                            fontFamily = fontFamily,
+                                            tileWidth = tileW,
+                                            tileHeight = tileH,
+                                            fontSize = digitSp,
+                                            headerText = bottomHeader,
+                                            cornerSecondsText = cornerSec,
+                                            onFlipTick = { viewModel.triggerFlipSoundIfEnabled() }
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // Date + Battery + Offline Urge Counter Footer
-                        if (state.flipShowDate || batteryPct != null || state.todayResistedCount > 0) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (state.flipShowDate) {
-                                    val dateLabel = remember(nowZoned.toLocalDate()) {
-                                        nowZoned.format(DateTimeFormatter.ofPattern("EEE · MMM d")).uppercase()
+                        // Sleek Quick Action Strip inside Flip Clock Stage
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StageSmallTogglePill(
+                                    label = if (state.flipDisplayStyle == FlipClockDisplayStyle.DIGITAL) "Flip" else "Analog",
+                                    active = state.flipDisplayStyle == FlipClockDisplayStyle.ANALOG,
+                                    palette = palette,
+                                    onClick = {
+                                        val next = if (state.flipDisplayStyle == FlipClockDisplayStyle.DIGITAL)
+                                            FlipClockDisplayStyle.ANALOG else FlipClockDisplayStyle.DIGITAL
+                                        viewModel.setFlipDisplayStyle(next)
                                     }
-                                    Text(
-                                        text = dateLabel,
-                                        color = palette.subtleText,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 1.sp
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.width(1.dp))
-                                }
-
-                                val rightMeta = buildString {
-                                    batteryPct?.let { append("BAT $it%") }
-                                    if (state.todayResistedCount > 0) {
-                                        if (isNotEmpty()) append(" · ")
-                                        append("${state.todayResistedCount} resisted")
-                                    }
-                                }.ifBlank { "Tap clock for fullscreen" }
-
-                                Text(
-                                    text = rightMeta,
-                                    color = palette.accent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
+                                )
+                                StageSmallTogglePill(
+                                    label = if (state.flipTickSoundEnabled) "Tick On" else "Tick Off",
+                                    active = state.flipTickSoundEnabled,
+                                    palette = palette,
+                                    onClick = { viewModel.setFlipTickSoundEnabled(!state.flipTickSoundEnabled) }
                                 )
                             }
+
+                            val rightMeta = buildString {
+                                batteryPct?.let { append("$it%") }
+                                if (state.todayResistedCount > 0) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("${state.todayResistedCount} resisted")
+                                }
+                            }.ifBlank { "Standby Ready" }
+
+                            Text(
+                                text = rightMeta,
+                                color = palette.subtleText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
             }
 
-            // 2A. Clock Mode: World Clocks Strip (100% offline ZoneId lookup)
+            // 2A. Clock Mode: World Clocks Preview Strip -> Opens shot_5 Fullscreen World Clock
             if (state.stageMode == FlipStageMode.CLOCK) {
                 item {
                     Row(
@@ -318,9 +411,9 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("World Clocks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { viewModel.openWorldClockPicker() }) {
-                            Text("+ Edit Cities")
+                        Text("World Clock", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { viewModel.openWorldClockModal() }) {
+                            Text("Open All & Edit")
                         }
                     }
                 }
@@ -328,16 +421,39 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(state.flipWorldZones) { zoneId ->
-                                val (city, timeStr, offsetStr) = WorldClockCatalog.formatCitySnapshot(
-                                    zoneId, nowZoned, state.flipUse24Hour
-                                )
+                                val info = WorldClockCatalog.formatCityRow(zoneId, nowZoned, state.flipUse24Hour)
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                                    onClick = { viewModel.openWorldClockModal() },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    shape = RoundedCornerShape(16.dp)
                                 ) {
-                                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                        Text(city, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text(timeStr, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
-                                        Text(offsetStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column {
+                                            Text(info.cityName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                            Text(
+                                                text = info.subtitleText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = info.timeText,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 20.sp,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Icon(
+                                                imageVector = if (info.isNight) Icons.Default.Nightlight else Icons.Default.WbSunny,
+                                                contentDescription = info.dayNightLabel,
+                                                tint = if (info.isNight) Color(0xFFFACC15) else Color(0xFF60A5FA),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -346,7 +462,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // 2B. Pomodoro / Timer / Stopwatch Controls & Intensity Strip
+            // 2B. Pomodoro / Timer / Stopwatch Controls & Block Shield
             if (state.stageMode != FlipStageMode.CLOCK) {
                 if (state.timerState == TimerState.IDLE || state.timerState == TimerState.FINISHED) {
                     item {
@@ -401,14 +517,25 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // 3. Ambient Sound Synthesizer
+            // 3. Acoustic Soundscape Synthesizer (6 distinct 44.1kHz procedural environments)
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Calm Ambient Audio", fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Acoustic Soundscapes (Offline)", fontWeight = FontWeight.SemiBold)
+                            }
+                            if (state.activeSound != AmbientSound.NONE) {
+                                TextButton(onClick = { viewModel.selectAmbientSound(AmbientSound.NONE) }) {
+                                    Text("Mute")
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -490,17 +617,17 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan("Reading Hours", "📖", 30, FocusBlockMode.FOCUS, AmbientSound.RAIN)
+                                            viewModel.createStarterPlan("Reading Hours", "📖", 30, FocusBlockMode.FOCUS, AmbientSound.FIREPLACE)
                                         },
-                                        label = { Text("📖 Reading (30m)") }
+                                        label = { Text("📖 Reading · Campfire (30m)") }
                                     )
                                 }
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan("Project Work", "💻", 45, FocusBlockMode.STRICT, AmbientSound.BROWN_NOISE)
+                                            viewModel.createStarterPlan("Deep Coding", "💻", 45, FocusBlockMode.STRICT, AmbientSound.RAIN)
                                         },
-                                        label = { Text("💻 Deep Work (45m)") }
+                                        label = { Text("💻 Deep Work · Rain (45m)") }
                                     )
                                 }
                                 item {
@@ -508,7 +635,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                         onClick = {
                                             viewModel.createStarterPlan("Meditation", "🧘", 15, FocusBlockMode.NORMAL, AmbientSound.FOCUS_DRONE)
                                         },
-                                        label = { Text("🧘 Meditation (15m)") }
+                                        label = { Text("🧘 Stillness · 432Hz (15m)") }
                                     )
                                 }
                             }
@@ -555,17 +682,37 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
         if (state.isFullscreenDesk) {
             FullscreenFlipClockOverlay(
                 mode = state.stageMode,
+                timerState = state.timerState,
                 palette = palette,
+                theme = state.flipTheme,
                 font = state.flipFont,
+                displayStyle = state.flipDisplayStyle,
                 use24h = state.flipUse24Hour,
                 showSeconds = state.flipShowSeconds,
                 showDate = state.flipShowDate,
                 keepScreenOn = state.flipKeepScreenOn,
+                flipTickSound = state.flipTickSoundEnabled,
+                activeSound = state.activeSound,
                 now = nowZoned,
                 timerFirst = timerFirst,
                 timerSecond = timerSecond,
                 timerThird = timerThird,
-                statusLabel = state.activePlanTitle ?: state.stageMode.label,
+                onFlipTick = { viewModel.triggerFlipSoundIfEnabled() },
+                onTogglePlayPause = {
+                    when (state.timerState) {
+                        TimerState.RUNNING -> viewModel.pauseTimer()
+                        TimerState.PAUSED -> viewModel.resumeTimer()
+                        else -> viewModel.startTimer()
+                    }
+                },
+                onResetTimer = { viewModel.stopTimer() },
+                onToggleDisplayStyle = {
+                    val next = if (state.flipDisplayStyle == FlipClockDisplayStyle.DIGITAL)
+                        FlipClockDisplayStyle.ANALOG else FlipClockDisplayStyle.DIGITAL
+                    viewModel.setFlipDisplayStyle(next)
+                },
+                onToggleTickSound = { viewModel.setFlipTickSoundEnabled(!state.flipTickSoundEnabled) },
+                onOpenCustomizer = { viewModel.openFlipCustomizer() },
                 onDismiss = { viewModel.setFullscreenDesk(false) }
             )
         }
@@ -574,25 +721,32 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
             FlipClockCustomizerDialog(
                 currentTheme = state.flipTheme,
                 currentFont = state.flipFont,
+                currentDisplayStyle = state.flipDisplayStyle,
                 use24h = state.flipUse24Hour,
                 showSeconds = state.flipShowSeconds,
                 showDate = state.flipShowDate,
                 keepScreenOn = state.flipKeepScreenOn,
+                flipTickSound = state.flipTickSoundEnabled,
                 onSelectTheme = { viewModel.setFlipTheme(it) },
                 onSelectFont = { viewModel.setFlipFont(it) },
+                onSelectDisplayStyle = { viewModel.setFlipDisplayStyle(it) },
                 onToggle24h = { viewModel.setFlipUse24Hour(it) },
                 onToggleSeconds = { viewModel.setFlipShowSeconds(it) },
                 onToggleDate = { viewModel.setFlipShowDate(it) },
                 onToggleKeepScreenOn = { viewModel.setFlipKeepScreenOn(it) },
+                onToggleFlipTickSound = { viewModel.setFlipTickSoundEnabled(it) },
                 onDismiss = { viewModel.closeFlipCustomizer() }
             )
         }
 
-        if (state.showWorldClockPicker) {
-            WorldClockPickerDialog(
+        if (state.showWorldClockModal) {
+            WorldClockFullModal(
                 selectedZones = state.flipWorldZones,
+                now = nowZoned,
+                use24h = state.flipUse24Hour,
+                palette = palette,
                 onToggleZone = { viewModel.toggleWorldZone(it) },
-                onDismiss = { viewModel.closeWorldClockPicker() }
+                onDismiss = { viewModel.closeWorldClockModal() }
             )
         }
 
@@ -618,6 +772,28 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun StageSmallTogglePill(
+    label: String,
+    active: Boolean,
+    palette: FlipClockPalette,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = if (active) palette.cardTop else palette.chipContainer.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (active) palette.accent else palette.subtleText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
 
