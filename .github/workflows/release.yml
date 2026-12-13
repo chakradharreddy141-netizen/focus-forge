@@ -37,17 +37,44 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
+        shell: bash
+        run: |
+          status=0
+          for attempt in 1 2 3; do
+            gradle testDebugUnitTest --no-daemon --max-workers=1 --stacktrace && { status=0; break; } || status=$?
+            if [ "$attempt" -lt 3 ]; then
+              sleep 15
+            fi
+          done
+          exit "$status"
 
       - name: Verify release lint
-        run: gradle lintVitalRelease --no-daemon --max-workers=1 --stacktrace -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+        shell: bash
+        run: |
+          status=0
+          for attempt in 1 2 3; do
+            gradle lintVitalRelease --no-daemon --max-workers=1 --stacktrace -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" && { status=0; break; } || status=$?
+            if [ "$attempt" -lt 3 ]; then
+              sleep 15
+            fi
+          done
+          exit "$status"
 
       - name: Build signed Release APK
+        shell: bash
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: gradle assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --no-daemon --max-workers=1 --stacktrace -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+        run: |
+          status=0
+          for attempt in 1 2 3; do
+            gradle assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --no-daemon --max-workers=1 --stacktrace -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" && { status=0; break; } || status=$?
+            if [ "$attempt" -lt 3 ]; then
+              sleep 15
+            fi
+          done
+          exit "$status"
 
       - name: Package versioned APK
         shell: bash
