@@ -3,8 +3,9 @@ package com.focusforge.ui.focus
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,7 +22,7 @@ fun DurationPicker(selectedMinutes: Int, onSelect: (Int) -> Unit) {
     val presets = listOf(5, 10, 15, 25, 30, 45, 60, 90, 120)
     Column(modifier = Modifier.fillMaxWidth()) {
         Text("Duration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets) { minutes ->
                 FilterChip(
@@ -45,53 +46,69 @@ fun TimerControls(
     onStart: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onFinishEarly: () -> Unit,
     onStop: () -> Unit
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         when (timerState) {
             TimerState.IDLE, TimerState.FINISHED -> {
-                FilledTonalButton(
+                Button(
                     onClick = onStart,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .height(50.dp)
-                        .fillMaxWidth(0.65f)
+                        .height(48.dp)
+                        .fillMaxWidth(0.68f)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Start Session", fontWeight = FontWeight.SemiBold)
+                    Text("Start session", fontWeight = FontWeight.Medium)
                 }
             }
             TimerState.RUNNING -> {
-                OutlinedButton(onClick = onPause, modifier = Modifier.height(50.dp)) {
-                    Icon(Icons.Default.Pause, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
+                OutlinedButton(
+                    onClick = onPause,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Icon(Icons.Outlined.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Pause")
                 }
-                FilledTonalButton(
-                    onClick = onStop,
-                    modifier = Modifier.height(50.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
+                Button(
+                    onClick = onFinishEarly,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Stop")
+                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Done")
+                }
+                TextButton(onClick = onStop, modifier = Modifier.height(48.dp)) {
+                    Text("Reset")
                 }
             }
             TimerState.PAUSED -> {
-                FilledTonalButton(onClick = onResume, modifier = Modifier.height(50.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
+                Button(
+                    onClick = onResume,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Resume")
                 }
-                OutlinedButton(onClick = onStop, modifier = Modifier.height(50.dp)) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Stop")
+                OutlinedButton(
+                    onClick = onFinishEarly,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Done")
+                }
+                TextButton(onClick = onStop, modifier = Modifier.height(48.dp)) {
+                    Text("Reset")
                 }
             }
         }
@@ -107,26 +124,28 @@ fun SessionHistoryItem(session: FocusSession) {
                     FocusType.POMODORO -> "Pomodoro"
                     FocusType.TIMER -> "Timer"
                     FocusType.STOPWATCH -> "Stopwatch"
-                }
+                },
+                fontWeight = FontWeight.Medium
             )
         },
         supportingContent = {
-            val targetLabel = if (session.type == FocusType.STOPWATCH) "Open session" else "${session.durationMinutes}m goal"
+            val targetLabel = if (session.type == FocusType.STOPWATCH) "Open session" else "${session.durationMinutes}m target"
             Text("$targetLabel · ${session.completedMinutes}m completed")
         },
         leadingContent = {
             Icon(
                 imageVector = when (session.status) {
-                    SessionStatus.COMPLETED -> Icons.Default.CheckCircle
-                    SessionStatus.ABANDONED -> Icons.Default.Cancel
-                    SessionStatus.ACTIVE -> Icons.Default.Timer
+                    SessionStatus.COMPLETED -> Icons.Outlined.CheckCircle
+                    SessionStatus.ABANDONED -> Icons.Outlined.StopCircle
+                    SessionStatus.ACTIVE -> Icons.Outlined.Timer
                 },
                 contentDescription = null,
                 tint = when (session.status) {
                     SessionStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                    SessionStatus.ABANDONED -> MaterialTheme.colorScheme.error
-                    SessionStatus.ACTIVE -> MaterialTheme.colorScheme.tertiary
-                }
+                    SessionStatus.ABANDONED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    SessionStatus.ACTIVE -> MaterialTheme.colorScheme.secondary
+                },
+                modifier = Modifier.size(18.dp)
             )
         }
     )

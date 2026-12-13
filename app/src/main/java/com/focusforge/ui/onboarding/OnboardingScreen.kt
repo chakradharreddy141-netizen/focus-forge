@@ -9,8 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,11 +20,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.service.FocusForgeDeviceAdmin
+import com.focusforge.ui.components.ForgeCard
+import com.focusforge.ui.components.ForgeStatusKeycap
 import com.focusforge.util.DeviceOptimizationHelper
 
 @Composable
@@ -74,7 +78,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
+            Surface(tonalElevation = 2.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -82,11 +86,14 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         .padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(
+                    OutlinedButton(
                         onClick = onFinish,
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
                     ) {
-                        Text("Skip for now")
+                        Text("Start with timer")
                     }
                     Button(
                         onClick = {
@@ -97,11 +104,14 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             }
                             onFinish()
                         },
-                        modifier = Modifier.weight(1.6f)
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(46.dp)
                     ) {
                         Text(
-                            if (hasAccessibility && hasOverlay) "Start FocusForge" else "Continue Anyway",
-                            fontWeight = FontWeight.Bold
+                            text = if (hasAccessibility && hasOverlay) "Continue" else "Continue setup",
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -112,44 +122,43 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = "Welcome to FocusForge",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Every WallHabit & Regain feature for free. Zero ads, zero subscriptions, zero internet permission.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "FocusForge setup",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Offline focus timer, distraction blocker, and usage tracker with zero internet permission. Timer and journal features work without granting system blocking access.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            // Restricted settings guidance for Android 13+ sideloaded APKs
             item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
-                ) {
+                ForgeCard(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Android 13+ Sideload Tip (If Accessibility Is Greyed Out)",
-                            fontWeight = FontWeight.Bold
+                            text = "Android 13 and higher sideload setup",
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "1) First tap Enable on Accessibility below and tap FocusForge to trigger the 'Restricted setting' popup (tap OK). 2) Only after that popup appears, tap 'Open App Info' -> 3-dot menu (top-right) -> 'Allow restricted settings'.",
-                            style = MaterialTheme.typography.bodySmall
+                            text = "If Accessibility is greyed out after tapping Enable below, open App Info, tap the three-dot menu in the top corner, choose Allow restricted settings, and return here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedButton(
-                            onClick = { DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context) }
+                            onClick = { DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context) },
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Text("Open App Info")
                         }
@@ -158,11 +167,11 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
 
             item {
-                StepCard(
-                    stepNumber = 1,
-                    icon = Icons.Default.Accessibility,
-                    title = "Accessibility Service (Required)",
-                    description = "Detects blocked apps, Reels, Shorts, Explore & browser URLs locally.",
+                SetupPermissionCard(
+                    icon = Icons.Outlined.AccessibilityNew,
+                    title = "Accessibility Service",
+                    requirementLabel = "Needed for blocking",
+                    description = "Detects blocked apps, Reels, Shorts, and browser URLs locally on this device.",
                     isDone = hasAccessibility,
                     buttonLabel = if (hasAccessibility) "Enabled" else "Enable",
                     onClick = { DeviceOptimizationHelper.openAccessibilitySettings(context) }
@@ -170,11 +179,11 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
 
             item {
-                StepCard(
-                    stepNumber = 2,
-                    icon = Icons.Default.Layers,
-                    title = "Display Over Other Apps (Required)",
-                    description = "Draws the hold-to-unlock or challenge shield on top of distractions.",
+                SetupPermissionCard(
+                    icon = Icons.Outlined.Layers,
+                    title = "Display over other apps",
+                    requirementLabel = "Needed for shields",
+                    description = "Displays the pause or unlock challenge overlay over blocked apps.",
                     isDone = hasOverlay,
                     buttonLabel = if (hasOverlay) "Allowed" else "Allow",
                     onClick = { DeviceOptimizationHelper.openOverlaySettings(context) }
@@ -182,11 +191,11 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
 
             item {
-                StepCard(
-                    stepNumber = 3,
-                    icon = Icons.Default.BarChart,
-                    title = "Usage Access",
-                    description = "Powers real screen time analytics and per-app daily time budgets.",
+                SetupPermissionCard(
+                    icon = Icons.Outlined.BarChart,
+                    title = "Usage access",
+                    requirementLabel = "Needed for screen time",
+                    description = "Reads local app usage events for daily budgets and weekly charts.",
                     isDone = hasUsage,
                     buttonLabel = if (hasUsage) "Granted" else "Grant",
                     onClick = { DeviceOptimizationHelper.openUsageAccessSettings(context) }
@@ -194,63 +203,54 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
 
             item {
-                StepCard(
-                    stepNumber = 4,
-                    icon = Icons.Default.BatteryChargingFull,
-                    title = "Battery & Auto-Start",
-                    description = "Stops your phone's battery manager from killing FocusForge in the background. On Xiaomi/ColorOS/Vivo, also lock FocusForge in Recent Apps.",
+                SetupPermissionCard(
+                    icon = Icons.Outlined.BatteryChargingFull,
+                    title = "Battery optimization exemption",
+                    requirementLabel = "Recommended",
+                    description = "Keeps the accessibility blocker and focus timer reliable in the background.",
                     isDone = hasBattery,
-                    buttonLabel = if (hasBattery) "Unrestricted" else "Whitelist",
+                    buttonLabel = if (hasBattery) "Unrestricted" else "Allow",
                     onClick = { DeviceOptimizationHelper.openBatteryOptimizationDialog(context) },
-                    secondaryLabel = "Auto-Start Settings",
+                    secondaryLabel = "Auto-Start settings",
                     onSecondaryClick = { DeviceOptimizationHelper.openAutoStartSettings(context) }
                 )
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 item {
-                    StepCard(
-                        stepNumber = 5,
-                        icon = Icons.Default.Notifications,
+                    SetupPermissionCard(
+                        icon = Icons.Outlined.Notifications,
                         title = "Notifications",
-                        description = "Shows the Focus Timer countdown and keeps background protection alive.",
+                        requirementLabel = "Optional",
+                        description = "Shows active timer controls in the notification shade.",
                         isDone = hasNotifications,
                         buttonLabel = if (hasNotifications) "Allowed" else "Allow",
-                        onClick = {
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                        onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
                     )
                 }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 item {
-                    StepCard(
-                        stepNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 6 else 5,
-                        icon = Icons.Default.DirectionsWalk,
-                        title = "Physical Activity / Steps (Optional)",
-                        description = "Powers hardware step tracking for Walk-to-Unlock challenges and Personality Development.",
+                    SetupPermissionCard(
+                        icon = Icons.Outlined.DirectionsWalk,
+                        title = "Physical activity",
+                        requirementLabel = "Optional",
+                        description = "Enables hardware step counting for walk challenges.",
                         isDone = hasActivityRec,
                         buttonLabel = if (hasActivityRec) "Allowed" else "Allow",
-                        onClick = {
-                            activityRecLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                        }
+                        onClick = { activityRecLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
                     )
                 }
             }
 
             item {
                 val adminComponent = ComponentName(context, FocusForgeDeviceAdmin::class.java)
-                val stepNum = when {
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> 7
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> 6
-                    else -> 5
-                }
-                StepCard(
-                    stepNumber = stepNum,
-                    icon = Icons.Default.AdminPanelSettings,
-                    title = "Uninstall Protection (Optional)",
-                    description = "Prevents impulsive uninstalling when Strict or Nuclear Mode is active.",
+                SetupPermissionCard(
+                    icon = Icons.Outlined.AdminPanelSettings,
+                    title = "Device Admin protection",
+                    requirementLabel = "Optional",
+                    description = "Prevents impulsive uninstallation while strict mode is active.",
                     isDone = hasDeviceAdmin,
                     buttonLabel = if (hasDeviceAdmin) "Active" else "Enable",
                     onClick = {
@@ -259,7 +259,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                                 putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
                                 putExtra(
                                     DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                    "Prevents bypassing blocks by uninstalling FocusForge."
+                                    "Prevents bypassing FocusForge via uninstallation during active blocks."
                                 )
                             }
                         )
@@ -271,10 +271,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 }
 
 @Composable
-private fun StepCard(
-    stepNumber: Int,
+private fun SetupPermissionCard(
     icon: ImageVector,
     title: String,
+    requirementLabel: String,
     description: String,
     isDone: Boolean,
     buttonLabel: String,
@@ -282,24 +282,23 @@ private fun StepCard(
     secondaryLabel: String? = null,
     onSecondaryClick: (() -> Unit)? = null
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isDone)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.surfaceVariant
-        )
+    ForgeCard(
+        containerColor = if (isDone) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = if (isDone) Icons.Default.CheckCircle else icon,
+                    imageVector = if (isDone) Icons.Outlined.CheckCircle else icon,
                     contentDescription = null,
-                    tint = if (isDone) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("$stepNumber. $title", fontWeight = FontWeight.SemiBold)
+                    Text(title, fontWeight = FontWeight.Medium)
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodySmall,
@@ -307,14 +306,39 @@ private fun StepCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onClick) {
-                    Text(buttonLabel)
-                }
-                if (secondaryLabel != null && onSecondaryClick != null) {
-                    OutlinedButton(onClick = onSecondaryClick) {
-                        Text(secondaryLabel)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ForgeStatusKeycap(
+                    label = if (isDone) "Ready" else requirementLabel,
+                    active = isDone,
+                    dotColor = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (secondaryLabel != null && onSecondaryClick != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryClick,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(secondaryLabel)
+                        }
+                    }
+                    if (isDone) {
+                        OutlinedButton(
+                            onClick = onClick,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(buttonLabel)
+                        }
+                    } else {
+                        Button(
+                            onClick = onClick,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(buttonLabel)
+                        }
                     }
                 }
             }

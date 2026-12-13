@@ -61,6 +61,7 @@ class FocusTimerService : Service() {
         const val ACTION_START = "com.focusforge.TIMER_START"
         const val ACTION_PAUSE = "com.focusforge.TIMER_PAUSE"
         const val ACTION_RESUME = "com.focusforge.TIMER_RESUME"
+        const val ACTION_FINISH_EARLY = "com.focusforge.TIMER_FINISH_EARLY"
         const val ACTION_STOP = "com.focusforge.TIMER_STOP"
         const val ACTION_RESTORE = "com.focusforge.TIMER_RESTORE"
         const val EXTRA_DURATION_MS = "duration_ms"
@@ -128,6 +129,7 @@ class FocusTimerService : Service() {
             }
             ACTION_PAUSE -> pauseTimer()
             ACTION_RESUME -> resumeTimer()
+            ACTION_FINISH_EARLY -> stopTimer(abandoned = false)
             ACTION_STOP -> stopTimer(abandoned = activeFocusType.value != FocusType.STOPWATCH)
             ACTION_RESTORE, null -> {
                 startForeground(NOTIFICATION_ID, buildNotification("Restoring focus timer..."))
@@ -144,7 +146,10 @@ class FocusTimerService : Service() {
         packages: Set<String> = emptySet(),
         sound: AmbientSound? = null
     ) {
-        if (sessionId != 0L) return
+        if (sessionId != 0L) {
+            if (timerState.value == TimerState.RUNNING) return
+            stopTimer(abandoned = activeFocusType.value != FocusType.STOPWATCH)
+        }
         sessionId = focusSessionDao.insertSession(FocusSession(type = type,
             durationMinutes = if (type == FocusType.STOPWATCH) 0 else (durationMs / 60000).toInt(),
             startedAt = Instant.now()))
@@ -344,22 +349,28 @@ class FocusTimerService : Service() {
         finishSession(true)
 
         val doneNotification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Focus Session Complete!")
-            .setContentText("Great work. You stayed locked in.")
+            .setContentTitle("Focus session finished")
+            .setContentText("Elapsed time recorded locally")
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, doneNotification)
 
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelfResult(commandId)
     }
 
     private suspend fun finishSession(completed: Boolean) {
         val active = focusSessionDao.getActiveSession()
         if (active != null && active.id == sessionId) {
+            val recordedMinutes = if (completed && active.type != FocusType.STOPWATCH && remainingMs.value == 0L) {
+                active.durationMinutes
+            } else {
+                val mins = (elapsedMs.value / 60000L).toInt()
+                if (completed && elapsedMs.value > 0L) maxOf(1, mins) else mins
+            }
             focusSessionDao.updateSession(active.copy(
-                completedMinutes = if (completed && active.type != FocusType.STOPWATCH)
-                    active.durationMinutes else (elapsedMs.value / 60000L).toInt(),
+                completedMinutes = recordedMinutes,
                 status = if (completed) SessionStatus.COMPLETED else SessionStatus.ABANDONED
             ))
         }

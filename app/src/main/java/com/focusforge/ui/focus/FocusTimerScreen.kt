@@ -12,7 +12,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeDown
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +41,7 @@ import com.focusforge.domain.model.FocusPlan
 import com.focusforge.domain.model.FocusType
 import com.focusforge.domain.timer.AmbientSound
 import com.focusforge.service.FocusTimerService.TimerState
+import com.focusforge.ui.components.ForgeCard
 import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -511,6 +515,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             onStart = { viewModel.startTimer() },
                             onPause = { viewModel.pauseTimer() },
                             onResume = { viewModel.resumeTimer() },
+                            onFinishEarly = { viewModel.finishEarlyTimer() },
                             onStop = { viewModel.stopTimer() }
                         )
                     }
@@ -519,17 +524,17 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
 
             // 3. Acoustic Soundscape Synthesizer (6 distinct 44.1kHz procedural environments)
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                ForgeCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Acoustic Soundscapes (Offline)", fontWeight = FontWeight.SemiBold)
+                                Text("Acoustic soundscapes", fontWeight = FontWeight.Medium)
                             }
                             if (state.activeSound != AmbientSound.NONE) {
                                 TextButton(onClick = { viewModel.selectAmbientSound(AmbientSound.NONE) }) {
@@ -548,15 +553,15 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             }
                         }
                         if (state.activeSound != AmbientSound.NONE) {
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.VolumeDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Outlined.VolumeDown, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Slider(
                                     value = state.soundVolume,
                                     onValueChange = { viewModel.setSoundVolume(it) },
                                     modifier = Modifier.weight(1f)
                                 )
-                                Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -565,17 +570,17 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
 
             // 4. Focus Blocking & Scheduled Routines
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                ForgeCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Guard Configured Rules During Timers", fontWeight = FontWeight.SemiBold)
+                            Text("Guard rules during focus", fontWeight = FontWeight.Medium)
                             Text(
                                 text = "Applies selected block intensity during Pomodoro or countdown sessions",
                                 style = MaterialTheme.typography.bodySmall,
@@ -596,20 +601,20 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Focus Routines", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { viewModel.openNewPlanDialog() }) { Text("+ New Routine") }
+                    Text("Focus routines", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    TextButton(onClick = { viewModel.openNewPlanDialog() }) { Text("New routine") }
                 }
             }
 
             if (state.plans.isEmpty()) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    ForgeCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "One-tap routines for Reading, Coding, or Deep Study paired with the Flip Clock.",
+                                text = "Starter routines pair a duration, block mode, and offline soundscape.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -617,25 +622,28 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan("Reading Hours", "📖", 30, FocusBlockMode.FOCUS, AmbientSound.FIREPLACE)
+                                            viewModel.createStarterPlan("Reading Hours", "", 30, FocusBlockMode.FOCUS, AmbientSound.FIREPLACE)
                                         },
-                                        label = { Text("📖 Reading · Campfire (30m)") }
+                                        leadingIcon = { Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("Reading · 30m") }
                                     )
                                 }
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan("Deep Coding", "💻", 45, FocusBlockMode.STRICT, AmbientSound.RAIN)
+                                            viewModel.createStarterPlan("Deep Coding", "", 45, FocusBlockMode.STRICT, AmbientSound.RAIN)
                                         },
-                                        label = { Text("💻 Deep Work · Rain (45m)") }
+                                        leadingIcon = { Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("Deep work · 45m") }
                                     )
                                 }
                                 item {
                                     AssistChip(
                                         onClick = {
-                                            viewModel.createStarterPlan("Meditation", "🧘", 15, FocusBlockMode.NORMAL, AmbientSound.FOCUS_DRONE)
+                                            viewModel.createStarterPlan("Meditation", "", 15, FocusBlockMode.NORMAL, AmbientSound.FOCUS_DRONE)
                                         },
-                                        label = { Text("🧘 Stillness · 432Hz (15m)") }
+                                        leadingIcon = { Icon(Icons.Outlined.SelfImprovement, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("Stillness · 15m") }
                                     )
                                 }
                             }
@@ -894,26 +902,27 @@ private fun FocusPlanCard(
         "${plan.durationMinutes}m session"
     }
 
-    Card {
+    ForgeCard(cornerRadius = 12.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(plan.emoji, fontSize = 26.sp)
-            Spacer(modifier = Modifier.width(10.dp))
+            Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(plan.title, fontWeight = FontWeight.SemiBold)
-                    AssistChip(
-                        onClick = onEdit,
-                        label = {
-                            Text(
-                                plan.blockMode.name.lowercase().replaceFirstChar { it.uppercase() },
-                                fontSize = 10.sp
-                            )
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(plan.title, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = plan.blockMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
                 Text(
@@ -923,16 +932,16 @@ private fun FocusPlanCard(
                 )
             }
             IconButton(onClick = onStart) {
-                Icon(Icons.Default.PlayCircleFilled, contentDescription = "Start session", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.PlayCircle, contentDescription = "Start session", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit session", modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Edit, contentDescription = "Edit session", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
             if (plan.startTime != null) {
                 Switch(checked = plan.isEnabled, onCheckedChange = { onToggle() })
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete session", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete session", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
     }

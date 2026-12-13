@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +31,8 @@ import com.focusforge.domain.analytics.PersonalityAnalysisReport
 import com.focusforge.domain.analytics.RemedyCategory
 import com.focusforge.domain.model.BehaviorEvent
 import com.focusforge.domain.model.BehaviorEventType
+import com.focusforge.ui.components.ForgeCard
+import com.focusforge.ui.components.ForgeMetricTile
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -198,24 +201,24 @@ fun PersonalityDashboardContent(
 
         // Review Cadence Card (Recommended: Once a Day Evening Reflection vs Live)
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ForgeCard(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Analysis Rhythm", fontWeight = FontWeight.SemiBold)
-                        FilledTonalButton(
+                        Text("Analysis rhythm", fontWeight = FontWeight.Medium)
+                        OutlinedButton(
                             onClick = { viewModel.refreshAnalysis() },
                             enabled = !state.isRefreshing,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Analyze Now", fontSize = 12.sp)
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Refresh", fontSize = 12.sp)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -268,51 +271,45 @@ fun PersonalityDashboardContent(
 
         // Telemetry Summary Row (Steps, Screen Time, Resistance, Rule Churn)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MetricTile(
+                    ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        icon = Icons.Default.DirectionsWalk,
-                        title = "Steps Today",
+                        label = "Steps today",
                         value = "${report.todayTotalSteps}",
-                        subtitle = if (state.hasHealthConnectStepsPermission) {
-                            "Health Connect synced · ${report.todayChallengeSteps} challenge"
+                        detail = if (state.hasHealthConnectStepsPermission) {
+                            "Health Connect · ${report.todayChallengeSteps} challenge"
                         } else {
                             "${report.todayChallengeSteps} challenge steps"
                         },
-                        color = Color(0xFF64FFDA)
+                        valueColor = MaterialTheme.colorScheme.primary
                     )
-                    MetricTile(
+                    ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        icon = Icons.Default.AccessTime,
-                        title = "Screen Time",
+                        label = "Screen time",
                         value = formatMinutes(report.todayScreenTimeMinutes),
-                        subtitle = "7d avg: ${formatMinutes(report.sevenDayAvgMinutes)}",
-                        color = MaterialTheme.colorScheme.primary
+                        detail = "7d avg ${formatMinutes(report.sevenDayAvgMinutes)}"
                     )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MetricTile(
+                    ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Shield,
-                        title = "Urge Control",
+                        label = "Urge control",
                         value = "${report.resistanceRatePercent}%",
-                        subtitle = "${report.resistedCountToday} resisted · ${report.unlockedCountToday} opened",
-                        color = Color(0xFF4ADE80)
+                        detail = "${report.resistedCountToday} resisted · ${report.unlockedCountToday} opened",
+                        valueColor = MaterialTheme.colorScheme.tertiary
                     )
-                    MetricTile(
+                    ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        icon = Icons.Default.SyncProblem,
-                        title = "Rule Churn",
+                        label = "Rule changes",
                         value = "${report.unblockOrClearCountToday} cleared",
-                        subtitle = "${report.blockAdditionsToday} blocked/added today",
-                        color = if (report.unblockOrClearCountToday >= 2) Color(0xFFFF6B6B) else Color(0xFFFFAB40)
+                        detail = "${report.blockAdditionsToday} added today"
                     )
                 }
             }
@@ -434,54 +431,25 @@ fun PersonalityDashboardContent(
 }
 
 @Composable
-private fun MetricTile(
-    modifier: Modifier = Modifier,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    value: String,
-    subtitle: String,
-    color: Color
-) {
-    Card(modifier = modifier) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(title, style = MaterialTheme.typography.labelMedium)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
 private fun ObservationCard(obs: BehaviorObservation) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (obs.isWarning)
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.surfaceVariant
-        )
+    ForgeCard(
+        containerColor = if (obs.isWarning)
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+        else MaterialTheme.colorScheme.surfaceVariant
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.Top
         ) {
             Icon(
-                imageVector = if (obs.isWarning) Icons.Default.Warning else Icons.Default.CheckCircle,
+                imageVector = if (obs.isWarning) Icons.Outlined.Info else Icons.Outlined.CheckCircle,
                 contentDescription = null,
                 tint = if (obs.isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column {
-                Text(obs.title, fontWeight = FontWeight.SemiBold)
+                Text(obs.title, fontWeight = FontWeight.Medium)
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = obs.detail,

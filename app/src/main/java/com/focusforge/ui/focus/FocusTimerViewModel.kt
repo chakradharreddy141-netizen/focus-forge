@@ -580,4 +580,10 @@ class FocusTimerViewModel @Inject constructor(
             Intent(context, FocusTimerService::class.java).setAction(FocusTimerService.ACTION_STOP)
         )
     }
+
+    fun finishEarlyTimer() {
+        context.startForegroundService(
+            Intent(context, FocusTimerService::class.java).setAction(FocusTimerService.ACTION_FINISH_EARLY)
+        )
+    }
 }

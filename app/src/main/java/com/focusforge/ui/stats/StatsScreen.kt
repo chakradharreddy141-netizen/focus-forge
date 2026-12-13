@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,19 +13,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.ui.components.ForgeCard
+import com.focusforge.ui.components.ForgeMetricTile
+import com.focusforge.ui.components.ForgeSectionHeader
 import com.focusforge.ui.personality.PersonalityDashboardContent
 import com.focusforge.util.DeviceOptimizationHelper
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
+import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
 
 @Composable
@@ -50,26 +53,32 @@ fun StatsScreen(
         ) {
             Text(
                 text = "Insights",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onBackground
             )
             if (selectedTab == 0) {
                 IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Sync usage")
+                    Icon(
+                        Icons.Outlined.Refresh,
+                        contentDescription = "Refresh usage",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
 
-        TabRow(selectedTabIndex = selectedTab) {
+        PrimaryTabRow(selectedTabIndex = selectedTab) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Screen Time") }
+                text = { Text("Screen time") }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Personality") }
+                text = { Text("Behavior") }
             )
         }
 
@@ -88,188 +97,116 @@ fun StatsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-
-        if (!state.hasUsagePermission) {
-            item {
-                Card(
-                    onClick = { DeviceOptimizationHelper.openUsageAccessSettings(context) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (!state.hasUsagePermission) {
+                item {
+                    ForgeCard(
+                        onClick = { DeviceOptimizationHelper.openUsageAccessSettings(context) },
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ) {
-                        Icon(Icons.Default.BarChart, contentDescription = null)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Grant Usage Access", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Tap to allow FocusForge to read your real screen time stats.",
-                                style = MaterialTheme.typography.bodySmall
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Outlined.BarChart,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Usage access missing", fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "App time data is unavailable until Android Usage Access is granted. Focus session totals remain accurate.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Outlined.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null)
                     }
                 }
             }
-        }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SummaryCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Today",
-                    value = formatMinutes(state.todayTotalMinutes),
-                    icon = Icons.Default.AccessTime,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                SummaryCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Blocked",
-                    value = "${state.todayBlockedCount}",
-                    icon = Icons.Default.Shield,
-                    color = Color(0xFFFF6B6B)
-                )
-                SummaryCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Focus",
-                    value = formatMinutes(state.totalFocusMinutes),
-                    icon = Icons.Default.SelfImprovement,
-                    color = Color(0xFF64FFDA)
-                )
-            }
-        }
-
-        item {
-            Text(
-                text = "This Week",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            WeeklyBarChart(summary = state.weekSummary)
-        }
-
-        item {
-            Card {
+            item {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = formatMinutes(state.weekTotalMinutes),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "7-day total",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${state.weekBlockedCount}",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFF6B6B)
-                        )
-                        Text(
-                            text = "total blocked",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = formatMinutes(state.weekTotalMinutes / 7),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                        Text(
-                            text = "daily average",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    ForgeMetricTile(
+                        modifier = Modifier.weight(1f),
+                        label = "Today",
+                        value = if (state.hasUsagePermission) formatMinutes(state.todayTotalMinutes) else "No access",
+                        detail = "7d avg ${formatMinutes(state.weekTotalMinutes / 7)}"
+                    )
+                    ForgeMetricTile(
+                        modifier = Modifier.weight(1f),
+                        label = "Blocked",
+                        value = "${state.todayBlockedCount}",
+                        detail = "${state.weekBlockedCount} this week"
+                    )
+                    ForgeMetricTile(
+                        modifier = Modifier.weight(1f),
+                        label = "Focus total",
+                        value = formatMinutes(state.totalFocusMinutes),
+                        detail = "${state.focusSessions.size} sessions",
+                        valueColor = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
-        }
 
-        if (state.todayLogs.isNotEmpty()) {
             item {
-                Text(
-                    text = "Today by App",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ForgeSectionHeader(title = "Weekly screen time")
+                    WeeklyBarChart(summary = state.weekSummary)
+                }
             }
-            items(state.todayLogs.take(15), key = { it.id }) { log ->
-                AppUsageRow(log)
-            }
-        }
 
-        if (state.journalEntries.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Mindful Unlock Journal",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+            if (state.todayLogs.isNotEmpty()) {
+                item { ForgeSectionHeader(title = "Today by app") }
+                items(state.todayLogs.take(15), key = { it.id }) { log ->
+                    AppUsageRow(log)
+                }
             }
-            items(state.journalEntries.take(15), key = { it.id }) { entry ->
-                val timeStr = entry.timestamp
-                    .atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
-                ListItem(
-                    headlineContent = { Text(entry.reason, fontWeight = FontWeight.Medium) },
-                    supportingContent = {
-                        Text("${entry.mood.name.lowercase().replaceFirstChar { it.uppercase() }} · ${entry.packageName} · $timeStr")
-                    },
-                    trailingContent = {
-                        IconButton(onClick = { viewModel.deleteJournalEntry(entry) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete entry")
+
+            if (state.journalEntries.isNotEmpty()) {
+                item { ForgeSectionHeader(title = "Unlock journal") }
+                items(state.journalEntries.take(15), key = { it.id }) { entry ->
+                    val timeStr = entry.timestamp
+                        .atZone(ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
+                    ForgeCard(cornerRadius = 12.dp) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.reason, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "${entry.mood.name.lowercase().replaceFirstChar { it.uppercase() }} · ${entry.packageName} · $timeStr",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { viewModel.deleteJournalEntry(entry) }) {
+                                Icon(
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Delete entry",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
-                )
+                }
             }
-        }
-    }
-    }
-}
-
-@Composable
-fun SummaryCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    color: Color
-) {
-    Card(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -277,51 +214,57 @@ fun SummaryCard(
 @Composable
 fun WeeklyBarChart(summary: List<DaySummary>) {
     val maxMinutes = (summary.maxOfOrNull { it.totalMinutes } ?: 1).coerceAtLeast(1)
-    val barColor = MaterialTheme.colorScheme.primary
+    val barDefault = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+    val barHighlight = MaterialTheme.colorScheme.secondary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
-    Card {
+    ForgeCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(120.dp),
+                    .height(140.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
             ) {
-                summary.forEach { day ->
+                summary.forEachIndexed { idx, day ->
                     val fraction = day.totalMinutes.toFloat() / maxMinutes.toFloat()
+                    val isToday = idx == summary.lastIndex
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.weight(1f)
                     ) {
-                        if (day.totalMinutes > 0) {
-                            Text(
-                                text = "${day.totalMinutes}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = if (day.totalMinutes > 0) "${day.totalMinutes}m" else "",
+                            style = TextStyle(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Canvas(
                             modifier = Modifier
-                                .width(24.dp)
+                                .width(22.dp)
                                 .weight(1f)
                         ) {
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(0f, size.height * 0.5f),
+                                end = Offset(size.width, size.height * 0.5f),
+                                strokeWidth = 1f
+                            )
                             val barHeight = size.height * fraction
                             drawRoundRect(
                                 color = trackColor,
                                 topLeft = Offset(0f, 0f),
                                 size = Size(size.width, size.height),
-                                cornerRadius = CornerRadius(8f)
+                                cornerRadius = CornerRadius(6f)
                             )
-                            if (barHeight > 0) {
+                            if (barHeight > 0f) {
                                 drawRoundRect(
-                                    color = barColor,
+                                    color = if (isToday) barHighlight else barDefault,
                                     topLeft = Offset(0f, size.height - barHeight),
                                     size = Size(size.width, barHeight),
-                                    cornerRadius = CornerRadius(8f)
+                                    cornerRadius = CornerRadius(6f)
                                 )
                             }
                         }
@@ -335,7 +278,7 @@ fun WeeklyBarChart(summary: List<DaySummary>) {
             ) {
                 summary.forEach { day ->
                     Text(
-                        text = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                        text = day.date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, Locale.getDefault()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -351,29 +294,38 @@ fun WeeklyBarChart(summary: List<DaySummary>) {
 fun AppUsageRow(log: com.focusforge.domain.model.UsageLog) {
     val totalMinutes = log.totalMinutes.coerceAtLeast(0)
 
-    ListItem(
-        headlineContent = { Text(log.appName, fontWeight = FontWeight.Medium) },
-        supportingContent = {
-            Column {
-                Text("${log.openCount} opens · ${log.blockedCount} blocked")
-                LinearProgressIndicator(
-                    progress = { (totalMinutes.toFloat() / 120f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    color = if (totalMinutes > 60) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+    ForgeCard(cornerRadius = 12.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(log.appName, fontWeight = FontWeight.Medium)
+                Text(
+                    text = formatMinutes(totalMinutes),
+                    style = TextStyle(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
-        },
-        trailingContent = {
+            LinearProgressIndicator(
+                progress = { (totalMinutes.toFloat() / 120f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
             Text(
-                text = formatMinutes(totalMinutes),
-                fontWeight = FontWeight.SemiBold,
-                color = if (totalMinutes > 60) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.onSurface
+                text = "${log.openCount} opens · ${log.blockedCount} gated",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    )
+    }
 }
 
 private fun formatMinutes(minutes: Int): String = when {

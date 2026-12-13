@@ -8,8 +8,8 @@
     <!-- Navigation -->
     <string name="nav_home">Home</string>
     <string name="nav_blocks">Blocks</string>
-    <string name="nav_focus">Flip Clock</string>
-    <string name="nav_streaks">Streaks</string>
+    <string name="nav_focus">Focus</string>
+    <string name="nav_streaks">Rhythm</string>
     <string name="nav_stats">Stats</string>
 
     <!-- Block overlay -->

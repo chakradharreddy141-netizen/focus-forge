@@ -69,6 +69,15 @@ class FlipClockAndAudioTest {
         assertTrue(defaults.flipBurnInProtection)
         assertTrue(defaults.flipHideNotificationsFullscreen)
         assertEquals(-1f, defaults.flipBrightness, 0.001f)
+        assertEquals("", defaults.todayIntention)
+        assertEquals("", defaults.todayIntentionDate)
         assertEquals(3, defaults.flipWorldZones.size)
+    }
+
+    @Test
+    fun `workshop stage advances monotonically without decaying`() {
+        val samples = listOf(0, 1, 25, 90, 240, 600, 1500)
+        val stages = samples.map { com.focusforge.ui.components.FocusWorkshopStage.stageFor(it) }
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 5), stages)
     }
 }

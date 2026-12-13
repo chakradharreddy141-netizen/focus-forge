@@ -108,6 +108,8 @@ data class FocusForgeSettings(
     val flipBrightness: Float = -1f,
     val flipBurnInProtection: Boolean = true,
     val flipHideNotificationsFullscreen: Boolean = true,
+    val todayIntention: String = "",
+    val todayIntentionDate: String = "",
     val flipWorldZonesCsv: String = "America/New_York,Europe/London,Asia/Tokyo"
 ) {
     val activeTimerPackages: Set<String>
@@ -177,6 +179,8 @@ class FocusForgePreferences @Inject constructor(
         val FLIP_BRIGHTNESS = floatPreferencesKey("flip_brightness")
         val FLIP_BURN_IN_PROTECTION = booleanPreferencesKey("flip_burn_in_protection")
         val FLIP_HIDE_NOTIFS_FULLSCREEN = booleanPreferencesKey("flip_hide_notifs_fullscreen")
+        val TODAY_INTENTION = stringPreferencesKey("today_intention")
+        val TODAY_INTENTION_DATE = stringPreferencesKey("today_intention_date")
         val FLIP_WORLD_ZONES = stringPreferencesKey("flip_world_zones")
     }
 
@@ -254,6 +258,8 @@ class FocusForgePreferences @Inject constructor(
             flipBrightness = prefs[Keys.FLIP_BRIGHTNESS] ?: -1f,
             flipBurnInProtection = prefs[Keys.FLIP_BURN_IN_PROTECTION] ?: true,
             flipHideNotificationsFullscreen = prefs[Keys.FLIP_HIDE_NOTIFS_FULLSCREEN] ?: true,
+            todayIntention = prefs[Keys.TODAY_INTENTION] ?: "",
+            todayIntentionDate = prefs[Keys.TODAY_INTENTION_DATE] ?: "",
             flipWorldZonesCsv = prefs[Keys.FLIP_WORLD_ZONES] ?: "America/New_York,Europe/London,Asia/Tokyo"
         )
     }
@@ -360,5 +366,9 @@ class FocusForgePreferences @Inject constructor(
     }
     suspend fun setFlipBurnInProtection(enabled: Boolean) = update { it[Keys.FLIP_BURN_IN_PROTECTION] = enabled }
     suspend fun setFlipHideNotificationsFullscreen(enabled: Boolean) = update { it[Keys.FLIP_HIDE_NOTIFS_FULLSCREEN] = enabled }
+    suspend fun setTodayIntention(intention: String, dateStr: String) = update {
+        it[Keys.TODAY_INTENTION] = intention.trim()
+        it[Keys.TODAY_INTENTION_DATE] = dateStr
+    }
     suspend fun setFlipWorldZones(zones: List<String>) = update { it[Keys.FLIP_WORLD_ZONES] = zones.joinToString(",") }
 }
