@@ -35,7 +35,8 @@ object UsageStatsCalculator {
         events: List<RawUsageEvent>,
         windowEndMs: Long,
         attributeOpenToWindowEnd: Boolean,
-        excludedPackage: String? = null
+        excludedPackage: String? = null,
+        windowStartMs: Long = Long.MIN_VALUE
     ): Map<String, CalculatedUsage> {
         val activeComponents = mutableMapOf<Pair<String, String>, Long>()
         val intervalsByPkg = mutableMapOf<String, MutableList<LongRange>>()
@@ -43,8 +44,11 @@ object UsageStatsCalculator {
 
         fun closeComponent(key: Pair<String, String>, endMs: Long, maxSpanMs: Long) {
             val startMs = activeComponents.remove(key) ?: return
-            if (endMs > startMs && (endMs - startMs) < maxSpanMs) {
-                intervalsByPkg.getOrPut(key.first) { mutableListOf() }.add(startMs..endMs)
+            // A missing close may cap credit, but must never erase earlier time.
+            val creditedEnd = minOf(endMs, startMs + maxSpanMs, windowEndMs)
+            val creditedStart = maxOf(startMs, windowStartMs)
+            if (creditedEnd > creditedStart) {
+                intervalsByPkg.getOrPut(key.first) { mutableListOf() }.add(creditedStart..creditedEnd)
             }
         }
 
@@ -63,18 +67,12 @@ object UsageStatsCalculator {
             when (ev.eventType) {
                 EVENT_ACTIVITY_RESUMED -> {
                     val alreadyHasActiveComponentForPkg = activeComponents.keys.any { it.first == pkg }
-                    if (!alreadyHasActiveComponentForPkg) {
+                    if (!alreadyHasActiveComponentForPkg && ev.timestampMs >= windowStartMs) {
                         opensByPkg[pkg] = (opensByPkg[pkg] ?: 0) + 1
                     }
                     // If the exact same component fires RESUMED again without PAUSED,
                     // commit the accumulated span so no foreground time is discarded.
-                    val existingStart = activeComponents[compKey]
-                    if (existingStart != null) {
-                        if (ev.timestampMs > existingStart && (ev.timestampMs - existingStart) < MAX_SESSION_MS) {
-                            intervalsByPkg.getOrPut(pkg) { mutableListOf() }
-                                .add(existingStart..ev.timestampMs)
-                        }
-                    }
+                    closeComponent(compKey, ev.timestampMs, MAX_SESSION_MS)
                     activeComponents[compKey] = ev.timestampMs
                 }
 

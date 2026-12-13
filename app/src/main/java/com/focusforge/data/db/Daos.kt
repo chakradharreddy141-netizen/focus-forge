@@ -121,11 +121,27 @@ interface UsageLogDao {
     @Query("SELECT * FROM usage_logs WHERE packageName = :packageName AND date = :date LIMIT 1")
     suspend fun getLogForAppOnDate(packageName: String, date: LocalDate): UsageLog?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLog(log: UsageLog): Long
 
-    @Update
-    suspend fun updateLog(log: UsageLog)
+    @Query("UPDATE usage_logs SET blockedCount = blockedCount + 1 WHERE packageName = :pkg AND date = :day")
+    suspend fun incrementBlocked(pkg: String, day: LocalDate)
+
+    @Query("UPDATE usage_logs SET appName = :label, totalMinutes = MAX(totalMinutes, :minutes), openCount = MAX(openCount, :opens) WHERE packageName = :pkg AND date = :day")
+    suspend fun mergeSnapshot(pkg: String, day: LocalDate, label: String, minutes: Int, opens: Int)
+
+    @Transaction
+    suspend fun recordBlock(pkg: String, label: String, day: LocalDate) {
+        insertLog(UsageLog(packageName = pkg, appName = label, date = day))
+        incrementBlocked(pkg, day)
+    }
+
+    @Transaction
+    suspend fun recordUsage(log: UsageLog): Int {
+        if (insertLog(log) != -1L) return log.totalMinutes
+        mergeSnapshot(log.packageName, log.date, log.appName, log.totalMinutes, log.openCount)
+        return checkNotNull(getLogForAppOnDate(log.packageName, log.date)).totalMinutes
+    }
 }
 
 @Dao

@@ -524,11 +524,7 @@ class FocusTimerViewModel @Inject constructor(
             packages = plan.blockedPackages,
             sound = sound
         )
-        viewModelScope.launch {
-            focusSessionDao.insertSession(
-                FocusSession(type = type, durationMinutes = durationMin, startedAt = Instant.now())
-            )
-        }
+
     }
 
     fun startTimer() {
@@ -544,11 +540,7 @@ class FocusTimerViewModel @Inject constructor(
             packages = emptyList(),
             sound = ambientSoundEngine.activeSound.value
         )
-        viewModelScope.launch {
-            focusSessionDao.insertSession(
-                FocusSession(type = _focusType.value, durationMinutes = _selectedMinutes.value, startedAt = Instant.now())
-            )
-        }
+
     }
 
     private fun launchServiceStart(

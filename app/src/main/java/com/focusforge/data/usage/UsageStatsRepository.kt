@@ -62,17 +62,10 @@ class UsageStatsRepository @Inject constructor(
     }
 
     suspend fun getTodayMinutesForPackage(packageName: String): Int = withContext(Dispatchers.IO) {
-        val existing = usageLogDao.getLogForAppOnDate(packageName, LocalDate.now())
-        if (!hasUsagePermission()) return@withContext existing?.totalMinutes ?: 0
-
-        val summaries = queryEventsForDate(LocalDate.now())
-        val summary = summaries[packageName]
-        if (summary != null) {
-            upsertUsageSummary(LocalDate.now(), summary)
-            summary.totalMinutes
-        } else {
-            existing?.totalMinutes ?: 0
-        }
+        val day = LocalDate.now()
+        val summary = if (hasUsagePermission()) queryEventsForDate(day)[packageName] else null
+        if (summary == null) usageLogDao.getLogForAppOnDate(packageName, day)?.totalMinutes ?: 0
+        else upsertUsageSummary(day, summary)
     }
 
     private suspend fun syncDate(date: LocalDate) {
@@ -84,29 +77,10 @@ class UsageStatsRepository @Inject constructor(
         }
     }
 
-    private suspend fun upsertUsageSummary(date: LocalDate, summary: AppUsageSummary) {
-        val existing = usageLogDao.getLogForAppOnDate(summary.packageName, date)
-        if (existing != null) {
-            usageLogDao.updateLog(
-                existing.copy(
-                    appName = summary.appName,
-                    totalMinutes = maxOf(existing.totalMinutes, summary.totalMinutes),
-                    openCount = maxOf(existing.openCount, summary.openCount)
-                )
-            )
-        } else {
-            usageLogDao.insertLog(
-                UsageLog(
-                    packageName = summary.packageName,
-                    appName = summary.appName,
-                    date = date,
-                    totalMinutes = summary.totalMinutes,
-                    openCount = summary.openCount,
-                    blockedCount = 0
-                )
-            )
-        }
-    }
+    private suspend fun upsertUsageSummary(date: LocalDate, summary: AppUsageSummary) =
+        usageLogDao.recordUsage(UsageLog(packageName = summary.packageName,
+            appName = summary.appName, date = date, totalMinutes = summary.totalMinutes,
+            openCount = summary.openCount))
 
     private fun queryEventsForDate(date: LocalDate): Map<String, AppUsageSummary> {
         val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
@@ -117,7 +91,7 @@ class UsageStatsRepository @Inject constructor(
         val endMs = minOf(endOfDayMs, nowMs)
         if (endMs <= startMs) return emptyMap()
 
-        val events = usageStatsManager.queryEvents(startMs, endMs) ?: return emptyMap()
+        val events = usageStatsManager.queryEvents(startMs - 8 * 60 * 60_000L, endMs) ?: return emptyMap()
         val event = UsageEvents.Event()
         val rawEvents = ArrayList<UsageStatsCalculator.RawUsageEvent>(256)
 
@@ -137,7 +111,8 @@ class UsageStatsRepository @Inject constructor(
         val calculated = UsageStatsCalculator.calculate(
             events = rawEvents,
             windowEndMs = endMs,
-            attributeOpenToWindowEnd = date == LocalDate.now(),
+            attributeOpenToWindowEnd = true,
+            windowStartMs = startMs,
             excludedPackage = context.packageName
         )
 

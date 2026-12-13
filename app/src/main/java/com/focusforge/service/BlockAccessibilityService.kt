@@ -345,20 +345,7 @@ class BlockAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun logBlockedAttempt(packageName: String, appName: String) {
-        val today = LocalDate.now()
-        val existing = usageLogDao.getLogForAppOnDate(packageName, today)
-        if (existing != null) {
-            usageLogDao.updateLog(existing.copy(blockedCount = existing.blockedCount + 1))
-        } else {
-            usageLogDao.insertLog(
-                UsageLog(
-                    packageName = packageName,
-                    appName = appName,
-                    date = today,
-                    blockedCount = 1
-                )
-            )
-        }
+        usageLogDao.recordBlock(packageName, appName, LocalDate.now())
     }
 
     override fun onInterrupt() {

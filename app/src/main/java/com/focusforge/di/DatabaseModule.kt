@@ -72,6 +72,20 @@ object DatabaseModule {
         }
     }
 
+    // Usage rows are cumulative snapshots. Preserve the largest observed
+    // counters, not the sum of duplicated snapshots.
+    internal val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TEMP TABLE merged_usage AS SELECT MIN(id) AS id, packageName, MAX(appName) AS appName, date, MAX(totalMinutes) AS totalMinutes, MAX(openCount) AS openCount, MAX(blockedCount) AS blockedCount FROM usage_logs GROUP BY packageName, date")
+            db.execSQL("DELETE FROM usage_logs")
+            db.execSQL("INSERT INTO usage_logs (id,packageName,appName,date,totalMinutes,openCount,blockedCount) SELECT id,packageName,appName,date,totalMinutes,openCount,blockedCount FROM merged_usage")
+            db.execSQL("DROP TABLE merged_usage")
+            db.execSQL("DELETE FROM streak_check_ins WHERE id NOT IN (SELECT MIN(id) FROM streak_check_ins GROUP BY streakId, date)")
+            db.execSQL("CREATE UNIQUE INDEX index_usage_logs_packageName_date ON usage_logs(packageName, date)")
+            db.execSQL("CREATE UNIQUE INDEX index_streak_check_ins_streakId_date ON streak_check_ins(streakId, date)")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FocusForgeDatabase =
@@ -80,7 +94,7 @@ object DatabaseModule {
             FocusForgeDatabase::class.java,
             "focusforge.db"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
 
     @Provides

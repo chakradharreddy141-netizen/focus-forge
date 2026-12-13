@@ -1,6 +1,7 @@
 package com.focusforge.domain.model
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.DayOfWeek
 import java.time.Instant
@@ -145,14 +146,14 @@ data class Streak(
     val createdAt: Instant = Instant.now()
 )
 
-@Entity(tableName = "streak_check_ins")
+@Entity(tableName = "streak_check_ins", indices = [Index(value = ["streakId", "date"], unique = true)])
 data class StreakCheckIn(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val streakId: Long,
     val date: LocalDate
 )
 
-@Entity(tableName = "usage_logs")
+@Entity(tableName = "usage_logs", indices = [Index(value = ["packageName", "date"], unique = true)])
 data class UsageLog(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val packageName: String,
