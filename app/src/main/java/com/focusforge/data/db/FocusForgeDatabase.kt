@@ -19,7 +19,7 @@ import com.focusforge.domain.model.*
         FocusPlan::class,
         DailyProgressLog::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

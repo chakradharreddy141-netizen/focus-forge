@@ -86,6 +86,9 @@ data class FocusForgeSettings(
     val featureCustomSentence: String = "",
     val lastStepCounterRaw: Float = -1f,
     val lastStepCounterDate: String = "",
+    val activeTimerSessionId: Long = 0L,
+    val activeTimerElapsed: Long = 0L,
+    val activeTimerCheckpoint: Long = 0L,
     val activeTimerEndEpochMs: Long = 0L,
     val activeTimerTotalMs: Long = 0L,
     val activeTimerPausedRemainingMs: Long = 0L,
@@ -152,6 +155,9 @@ class FocusForgePreferences @Inject constructor(
         val FEATURE_CUSTOM_SENTENCE = stringPreferencesKey("feature_custom_sentence")
         val LAST_STEP_COUNTER_RAW = floatPreferencesKey("last_step_counter_raw")
         val LAST_STEP_COUNTER_DATE = stringPreferencesKey("last_step_counter_date")
+        val ACTIVE_TIMER_SESSION_ID = longPreferencesKey("active_timer_session_id")
+        val ACTIVE_TIMER_ELAPSED = longPreferencesKey("active_timer_elapsed")
+        val ACTIVE_TIMER_CHECKPOINT = longPreferencesKey("active_timer_checkpoint")
         val ACTIVE_TIMER_END_EPOCH = longPreferencesKey("active_timer_end_epoch")
         val ACTIVE_TIMER_TOTAL_MS = longPreferencesKey("active_timer_total_ms")
         val ACTIVE_TIMER_PAUSED_MS = longPreferencesKey("active_timer_paused_ms")
@@ -220,6 +226,9 @@ class FocusForgePreferences @Inject constructor(
             featureCustomSentence = prefs[Keys.FEATURE_CUSTOM_SENTENCE] ?: "",
             lastStepCounterRaw = prefs[Keys.LAST_STEP_COUNTER_RAW] ?: -1f,
             lastStepCounterDate = prefs[Keys.LAST_STEP_COUNTER_DATE] ?: "",
+            activeTimerSessionId = prefs[Keys.ACTIVE_TIMER_SESSION_ID] ?: 0L,
+            activeTimerElapsed = prefs[Keys.ACTIVE_TIMER_ELAPSED] ?: 0L,
+            activeTimerCheckpoint = prefs[Keys.ACTIVE_TIMER_CHECKPOINT] ?: 0L,
             activeTimerEndEpochMs = prefs[Keys.ACTIVE_TIMER_END_EPOCH] ?: 0L,
             activeTimerTotalMs = prefs[Keys.ACTIVE_TIMER_TOTAL_MS] ?: 0L,
             activeTimerPausedRemainingMs = prefs[Keys.ACTIVE_TIMER_PAUSED_MS] ?: 0L,
@@ -303,6 +312,7 @@ class FocusForgePreferences @Inject constructor(
     }
 
     suspend fun setActiveTimerState(
+        timerSessionId: Long, timerElapsed: Long, timerCheckpoint: Long,
         endEpochMs: Long,
         totalMs: Long,
         pausedRemainingMs: Long,
@@ -311,6 +321,9 @@ class FocusForgePreferences @Inject constructor(
         mode: String,
         packages: Set<String>
     ) = update {
+        it[Keys.ACTIVE_TIMER_SESSION_ID] = timerSessionId
+        it[Keys.ACTIVE_TIMER_ELAPSED] = timerElapsed
+        it[Keys.ACTIVE_TIMER_CHECKPOINT] = timerCheckpoint
         it[Keys.ACTIVE_TIMER_END_EPOCH] = endEpochMs
         it[Keys.ACTIVE_TIMER_TOTAL_MS] = totalMs
         it[Keys.ACTIVE_TIMER_PAUSED_MS] = pausedRemainingMs
@@ -321,6 +334,9 @@ class FocusForgePreferences @Inject constructor(
     }
 
     suspend fun clearActiveTimerState() = update {
+        it[Keys.ACTIVE_TIMER_SESSION_ID] = 0L
+        it[Keys.ACTIVE_TIMER_ELAPSED] = 0L
+        it[Keys.ACTIVE_TIMER_CHECKPOINT] = 0L
         it[Keys.ACTIVE_TIMER_END_EPOCH] = 0L
         it[Keys.ACTIVE_TIMER_TOTAL_MS] = 0L
         it[Keys.ACTIVE_TIMER_PAUSED_MS] = 0L

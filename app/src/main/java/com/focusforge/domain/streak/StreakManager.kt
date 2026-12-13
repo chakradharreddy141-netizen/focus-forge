@@ -1,5 +1,7 @@
 package com.focusforge.domain.streak
 
+import androidx.room.withTransaction
+import com.focusforge.data.db.FocusForgeDatabase
 import com.focusforge.data.db.StreakCheckInDao
 import com.focusforge.data.db.StreakDao
 import com.focusforge.domain.model.Streak
@@ -16,32 +18,35 @@ import javax.inject.Singleton
  */
 @Singleton
 class StreakManager @Inject constructor(
+    private val database: FocusForgeDatabase,
     private val streakDao: StreakDao,
     private val streakCheckInDao: StreakCheckInDao,
     private val wallpaperGenerator: StreakWallpaperGenerator
 ) {
 
     suspend fun checkIn(streakId: Long) {
-        val streak = streakDao.getStreakById(streakId) ?: return
-        val today = LocalDate.now()
+        database.withTransaction {
+            val streak = streakDao.getStreakById(streakId) ?: return@withTransaction
+            val today = LocalDate.now()
 
-        if (streakCheckInDao.getCheckIn(streakId, today) != null && streak.lastCheckIn == today) {
-            return
+            if (streakCheckInDao.getCheckIn(streakId, today) != null && streak.lastCheckIn == today) {
+                return@withTransaction
+            }
+
+            val daysSinceLast = ChronoUnit.DAYS.between(streak.lastCheckIn, today)
+            val newCount = if (daysSinceLast <= 1L) streak.currentCount + 1 else 1
+            val newStart = if (daysSinceLast <= 1L && streak.currentCount > 0) streak.startDate else today
+
+            val updated = streak.copy(
+                currentCount = newCount,
+                bestCount = maxOf(newCount, streak.bestCount),
+                lastCheckIn = today,
+                startDate = newStart
+            )
+
+            streakDao.updateStreak(updated)
+            streakCheckInDao.insertCheckIn(StreakCheckIn(streakId = streakId, date = today))
         }
-
-        val daysSinceLast = ChronoUnit.DAYS.between(streak.lastCheckIn, today)
-        val newCount = if (daysSinceLast <= 1L) streak.currentCount + 1 else 1
-        val newStart = if (daysSinceLast <= 1L && streak.currentCount > 0) streak.startDate else today
-
-        val updated = streak.copy(
-            currentCount = newCount,
-            bestCount = maxOf(newCount, streak.bestCount),
-            lastCheckIn = today,
-            startDate = newStart
-        )
-
-        streakDao.updateStreak(updated)
-        streakCheckInDao.insertCheckIn(StreakCheckIn(streakId = streakId, date = today))
         wallpaperGenerator.refreshIfAutoEnabled()
     }
 
