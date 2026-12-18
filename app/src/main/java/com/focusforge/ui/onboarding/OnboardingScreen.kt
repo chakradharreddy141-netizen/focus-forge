@@ -1,6 +1,24 @@
 package com.focusforge.ui.onboarding
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.focusforge.data.db.BlockRuleDao
+import com.focusforge.domain.model.BlockRule
+import com.focusforge.domain.model.BlockType
+import com.focusforge.domain.model.FeatureTarget
+import com.focusforge.service.BlockAccessibilityService
+import com.focusforge.ui.home.Horizon
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
@@ -11,6 +29,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,8 +49,35 @@ import com.focusforge.ui.components.ForgeCard
 import com.focusforge.ui.components.ForgeStatusKeycap
 import com.focusforge.util.DeviceOptimizationHelper
 
+private enum class Goal(val title: String, val detail: String) {
+    TIMER("Just the timer", "Start studying with no permissions."),
+    SHORTS("Block Shorts", "Keep regular YouTube videos available."),
+    YOUTUBE("Block all of YouTube", "Pause the entire Android app."),
+    CUSTOM("Choose other distractions", "Pick your apps and websites in Blocks.")
+}
+
+@HiltViewModel
+class SetupViewModel @Inject constructor(private val rules: BlockRuleDao) : ViewModel() {
+    suspend fun saveYoutubeRule(shortsOnly: Boolean) {
+        val app = "com.google.android.youtube"
+        val type = if (shortsOnly) BlockType.FEATURE_ONLY else BlockType.FULL_APP
+        // Never replace an existing rule, including a scheduled or locked one.
+        if (rules.getAllRulesOnce().any { it.packageName == app && it.blockType == type }) return
+        rules.insertRule(BlockRule(packageName = app, appName = "YouTube", blockType = type,
+            featureTargets = if (shortsOnly) listOf(FeatureTarget.SHORTS) else emptyList()))
+    }
+}
+
 @Composable
-fun OnboardingScreen(onFinish: () -> Unit) {
+fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel()) {
+    var goal by rememberSaveable { mutableStateOf(Goal.TIMER) }
+    var permissions by rememberSaveable { mutableStateOf(false) }
+    var extras by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val connected by BlockAccessibilityService.isRunningFlow.collectAsStateWithLifecycle()
+    BackHandler(enabled = permissions && !saving) { permissions = false }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -78,102 +124,127 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            Surface(tonalElevation = 2.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onFinish,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Text("Start with timer")
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    if (!permissions) {
+                        Text("Runs offline. Change your goal anytime in Blocks.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(bottom = 10.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (failed) Text("Couldn’t save the rule. Try again.", color = MaterialTheme.colorScheme.error)
                     Button(
+                        enabled = !saving,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                         onClick = {
-                            runCatching {
-                                context.startForegroundService(
-                                    Intent(context, BlockForegroundService::class.java)
-                                )
+                            when {
+                                goal == Goal.TIMER -> onFinish()
+                                !permissions -> permissions = true
+                                else -> {
+                                    saving = true
+                                    scope.launch {
+                                        try {
+                                            if (goal == Goal.SHORTS || goal == Goal.YOUTUBE) {
+                                                setup.saveYoutubeRule(goal == Goal.SHORTS)
+                                            }
+                                            if (connected) runCatching {
+                                                context.startForegroundService(Intent(context, BlockForegroundService::class.java))
+                                            }
+                                            onFinish()
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            failed = true
+                                            saving = false
+                                        }
+                                    }
+                                }
                             }
-                            onFinish()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1.4f)
-                            .height(46.dp)
+                        }
                     ) {
-                        Text(
-                            text = if (hasAccessibility && hasOverlay) "Continue" else "Continue setup",
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text(when {
+                            goal == Goal.TIMER -> "Open my timer"
+                            !permissions -> "Set up blocking"
+                            goal == Goal.CUSTOM -> "Continue to Home"
+                            hasAccessibility && connected && hasOverlay -> "Save and continue"
+                            else -> "Save rule and finish setup later"
+                        }, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "FocusForge setup",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Offline focus timer, distraction blocker, and usage tracker with zero internet permission. Timer and journal features work without granting system blocking access.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            item {
-                ForgeCard(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Android 13 and higher sideload setup",
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "If Accessibility is greyed out after tapping Enable below, open App Info, tap the three-dot menu in the top corner, choose Allow restricted settings, and return here.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(
-                            onClick = { DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context) },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Open App Info")
+            if (!permissions) {
+                item {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
+                        Horizon(Modifier.matchParentSize())
+                        Column(Modifier.padding(20.dp)) {
+                            Text("FOCUSFORGE", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                color = Color(0xFFABF0D5), letterSpacing = 2.sp)
+                            Spacer(Modifier.height(23.dp))
+                            Text("Make time\nfor focus.", fontSize = 31.sp, lineHeight = 34.sp,
+                                fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     }
                 }
+                item {
+                    Text("How would you like to start?", modifier = Modifier.padding(vertical = 6.dp),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Goal.entries.forEach { choice ->
+                    item(key = choice.name) {
+                        val chosen = choice == goal
+                        Surface(onClick = { goal = choice }, shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().semantics { selected = chosen },
+                            color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(when (choice) {
+                                    Goal.TIMER -> Icons.Outlined.Timer
+                                    Goal.SHORTS -> Icons.Outlined.VideoLibrary
+                                    Goal.YOUTUBE -> Icons.Outlined.Block
+                                    Goal.CUSTOM -> Icons.Outlined.Tune
+                                }, null, modifier = Modifier.size(22.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(choice.title, fontWeight = FontWeight.SemiBold)
+                                    Text(choice.detail, style = MaterialTheme.typography.bodySmall)
+                                }
+                                RadioButton(selected = chosen, onClick = null)
+                            }
+                        }
+                    }
+                }
+                return@LazyColumn
             }
-
+            item {
+                TextButton(onClick = { permissions = false }, enabled = !saving) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Change goal")
+                }
+                Text(goal.title, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text(when (goal) {
+                    Goal.SHORTS -> "FocusForge checks the YouTube app’s visible controls for Shorts. Detection depends on its layout. Add browser rules separately in Blocks."
+                    Goal.YOUTUBE -> "This rule covers the YouTube app. Browser rules are separate."
+                    else -> "After setup, open Blocks to choose what to pause."
+                }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             item {
                 SetupPermissionCard(
                     icon = Icons.Outlined.AccessibilityNew,
                     title = "Accessibility Service",
                     requirementLabel = "Needed for blocking",
-                    description = "Detects blocked apps, Reels, Shorts, and browser URLs locally on this device.",
-                    isDone = hasAccessibility,
-                    buttonLabel = if (hasAccessibility) "Enabled" else "Enable",
+                    description = "Reads on-screen app controls and browser addresses to match your rules locally. Nothing is sent online.",
+                    isDone = hasAccessibility && connected,
+                    buttonLabel = if (connected && hasAccessibility) "Enabled" else if (hasAccessibility) "Reconnect" else "Enable",
                     onClick = { DeviceOptimizationHelper.openAccessibilitySettings(context) }
                 )
             }
@@ -189,6 +260,22 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     onClick = { DeviceOptimizationHelper.openOverlaySettings(context) }
                 )
             }
+
+            if (!hasAccessibility && Build.VERSION.SDK_INT >= 33) {
+                item {
+                    TextButton(onClick = { DeviceOptimizationHelper.openAppInfoForRestrictedSettings(context) }) {
+                        Text("Accessibility greyed out? Open App info")
+                    }
+                    Text("In the three-dot menu, look for Allow restricted settings, then return here.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item {
+                TextButton(onClick = { extras = !extras }) {
+                    Text(if (extras) "Hide optional permissions" else "Show optional permissions")
+                }
+            }
+            if (!extras) return@LazyColumn
 
             item {
                 SetupPermissionCard(
@@ -286,7 +373,7 @@ private fun SetupPermissionCard(
         containerColor = if (isDone) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -306,17 +393,13 @@ private fun SetupPermissionCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ForgeStatusKeycap(
                     label = if (isDone) "Ready" else requirementLabel,
                     active = isDone,
                     dotColor = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (secondaryLabel != null && onSecondaryClick != null) {
                         OutlinedButton(
                             onClick = onSecondaryClick,

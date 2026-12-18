@@ -9,7 +9,25 @@ permissions:
   contents: write
 
 jobs:
+  signing:
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Check whether automatic release signing is configured
+        id: check
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Upload the locally signed release. CI will never distribute a debug signature."
+          fi
+
   release:
+    needs: signing
+    if: needs.signing.outputs.configured == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

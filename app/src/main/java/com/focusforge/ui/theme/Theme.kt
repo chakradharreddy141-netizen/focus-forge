@@ -20,16 +20,16 @@ private val InkPrimaryText = Color(0xFFEEF0F5)
 private val InkSecondaryText = Color(0xFFA3A9B8)
 private val InkHairline = Color(0x1AEEF0F5)
 
-private val ForgeTeal = Color(0xFF3AAFA9)
+private val ForgeTeal = Color(0xFF80E2C6)
 private val ForgeTealDeep = Color(0xFF132D2D)
 private val ForgeTealLight = Color(0xFFA7E4DF)
 private val WarmEmber = Color(0xFFD97742)
 private val WarmEmberLight = Color(0xFFF6D5C0)
 private val CalmNegativeDark = Color(0xFFE5484D)
 
-private val LightInkBg = Color(0xFFF5F7FA)
+private val LightInkBg = Color(0xFFF3F6F3)
 private val LightInkSurface = Color(0xFFFFFFFF)
-private val LightInkRaised = Color(0xFFECEFF4)
+private val LightInkRaised = Color(0xFFE7EFEB)
 private val LightInkText = Color(0xFF111827)
 private val LightInkSecondary = Color(0xFF4B5565)
 private val LightInkHairline = Color(0x14111827)
@@ -39,11 +39,11 @@ private val WarmEmberDark = Color(0xFFB45309)
 
 private val DarkColorScheme = darkColorScheme(
     primary = ForgeTeal,
-    onPrimary = Color(0xFF07080D),
+    onPrimary = Color(0xFF062D27),
     primaryContainer = ForgeTealDeep,
     onPrimaryContainer = ForgeTealLight,
     secondary = WarmEmber,
-    onSecondary = Color(0xFF07080D),
+    onSecondary = Color(0xFF062D27),
     secondaryContainer = Color(0xFF2B1C14),
     onSecondaryContainer = WarmEmberLight,
     tertiary = Color(0xFF4CC38A),
@@ -56,15 +56,15 @@ private val DarkColorScheme = darkColorScheme(
     outline = InkHairline,
     outlineVariant = InkHairline,
     error = CalmNegativeDark,
-    onError = Color(0xFF07080D),
+    onError = Color(0xFF062D27),
     errorContainer = Color(0xFF2B1316),
     onErrorContainer = Color(0xFFF8B4B8)
 )
 
 private val AmoledColorScheme = DarkColorScheme.copy(
     background = Color.Black,
-    surface = Color(0xFF0B0D12),
-    surfaceVariant = Color(0xFF151923)
+    surface = Color(0xFF101918),
+    surfaceVariant = Color(0xFF182523)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -109,7 +109,7 @@ fun FocusForgeTheme(
             val context = LocalContext.current
             if (darkTheme) {
                 val base = dynamicDarkColorScheme(context)
-                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF0B0D12)) else base
+                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF101918)) else base
             } else {
                 dynamicLightColorScheme(context)
             }

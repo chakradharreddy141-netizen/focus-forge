@@ -17,15 +17,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.focusforge.domain.model.FocusType
 import com.focusforge.domain.model.Streak
 import com.focusforge.domain.model.UsageLog
-import com.focusforge.service.FocusTimerService.TimerState
 import com.focusforge.ui.components.ForgeCard
 import com.focusforge.ui.components.ForgeMetricTile
 import com.focusforge.ui.components.ForgeSectionHeader
 import com.focusforge.ui.components.ForgeStatusKeycap
-import com.focusforge.ui.components.ForgeWorkshopCanvas
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import com.focusforge.util.DeviceOptimizationHelper
 
 @Composable
@@ -38,7 +38,13 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val hasOverlay = remember(state.isServiceRunning) { DeviceOptimizationHelper.canDrawOverlays(context) }
+    var hasAccess by remember { mutableStateOf(DeviceOptimizationHelper.isAccessibilityEnabled(context)) }
+    var hasOverlay by remember { mutableStateOf(DeviceOptimizationHelper.canDrawOverlays(context)) }
+    LifecycleResumeEffect(state.isServiceRunning) {
+        hasAccess = DeviceOptimizationHelper.isAccessibilityEnabled(context)
+        hasOverlay = DeviceOptimizationHelper.canDrawOverlays(context)
+        onPauseOrDispose { }
+    }
     var showIntentionDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -46,19 +52,13 @@ fun HomeScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Quiet Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "FocusForge",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("FocusForge", fontSize = 28.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold)
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
@@ -70,168 +70,14 @@ fun HomeScreen(
             }
         }
 
-        // 2. Hero Card: Today's Intention, Active Timer Controls & Calm Workshop Bench
         item {
-            val isRunningOrPaused = state.activeTimerState == TimerState.RUNNING ||
-                state.activeTimerState == TimerState.PAUSED
-            val sessionProgress = when {
-                !isRunningOrPaused || state.activeTotalMs <= 0L -> 0f
-                else -> (state.activeElapsedMs.toFloat() / state.activeTotalMs.toFloat()).coerceIn(0.02f, 1f)
-            }
-
-            ForgeCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (isRunningOrPaused) {
-                                    state.activePlanTitle ?: state.activeFocusType.name.lowercase().replaceFirstChar { it.uppercase() }
-                                } else {
-                                    "Today's intention"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            if (isRunningOrPaused) {
-                                val displayMs = if (state.activeFocusType == FocusType.STOPWATCH) {
-                                    state.activeElapsedMs
-                                } else {
-                                    state.activeRemainingMs
-                                }
-                                val totalSec = (displayMs / 1000L).coerceAtLeast(0L)
-                                val min = totalSec / 60L
-                                val sec = totalSec % 60L
-                                Text(
-                                    text = "%02d:%02d".format(min, sec),
-                                    fontSize = 36.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                    color = if (state.activeTimerState == TimerState.RUNNING)
-                                        MaterialTheme.colorScheme.secondary
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (state.activeTimerState == TimerState.RUNNING) "Session in progress" else "Session paused",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Text(
-                                    text = state.todayIntention.ifBlank { "Choose a focus" },
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (state.totalCompletedFocusMinutes > 0) {
-                                        "Cumulative focus: ${formatMinutes(state.totalCompletedFocusMinutes)}"
-                                    } else {
-                                        "Start an intentional session when ready"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        ForgeWorkshopCanvas(
-                            cumulativeFocusMinutes = state.totalCompletedFocusMinutes,
-                            isFocusActive = state.isFocusActive,
-                            sessionProgress = sessionProgress,
-                            modifier = Modifier.size(width = 104.dp, height = 88.dp)
-                        )
-                    }
-
-                    // Primary + Secondary Action Row
-                    if (isRunningOrPaused) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (state.activeTimerState == TimerState.RUNNING) viewModel.pauseActiveFocus()
-                                    else viewModel.resumeActiveFocus()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                            ) {
-                                Text(
-                                    text = if (state.activeTimerState == TimerState.RUNNING) "Pause" else "Resume",
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { viewModel.finishEarlyActiveFocus() },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(44.dp)
-                            ) {
-                                Text("Done")
-                            }
-                            TextButton(
-                                onClick = { viewModel.stopActiveFocus() },
-                                modifier = Modifier.height(44.dp)
-                            ) {
-                                Text("Stop")
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = onNavigateToFocus,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                            ) {
-                                Text("Start focus", fontWeight = FontWeight.Medium)
-                            }
-                            OutlinedButton(
-                                onClick = { showIntentionDialog = true },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(44.dp)
-                            ) {
-                                Text(if (state.todayIntention.isBlank()) "Set intention" else "Edit")
-                            }
-                        }
-                    }
-                }
-            }
+            StudyPanel(state, viewModel, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
         }
-
-        // 3. Truthful Protection Status Strip
         item {
-            val protectionFullyReady = state.isServiceRunning && hasOverlay
-            val statusTitle = when {
-                protectionFullyReady -> "Protection active"
-                state.isServiceRunning && !hasOverlay -> "Overlay permission needed"
-                else -> "Protection paused"
-            }
-            val statusDetail = when {
-                protectionFullyReady ->
-                    "Monitoring ${state.activeRuleCount} block rules locally on this device"
-                state.isServiceRunning && !hasOverlay ->
-                    "Focus timer and stats work; allow Display Over Other Apps to show shields"
-                else ->
-                    "Focus timer and stats work; enable Accessibility Service to guard blocked apps and sites"
-            }
+            val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
+            val protectionFullyReady = protection == Protection.READY
+            val statusTitle = protection.title
+            val statusDetail = protection.detail
             val statusDotColor = when {
                 protectionFullyReady -> MaterialTheme.colorScheme.tertiary
                 state.isServiceRunning -> MaterialTheme.colorScheme.secondary
@@ -241,7 +87,7 @@ fun HomeScreen(
             ForgeCard(
                 onClick = {
                     when {
-                        !state.isServiceRunning -> DeviceOptimizationHelper.openAccessibilitySettings(context)
+                        !hasAccess || !state.isServiceRunning -> DeviceOptimizationHelper.openAccessibilitySettings(context)
                         !hasOverlay -> DeviceOptimizationHelper.openOverlaySettings(context)
                         else -> onNavigateToBlocks()
                     }
@@ -294,14 +140,14 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f),
                     label = "Focus today",
                     value = formatMinutes(state.todayFocusMinutes),
-                    detail = "${state.activeRuleCount} block rules",
+                    detail = if (state.activeRuleCount == 1) "1 block rule" else "${state.activeRuleCount} block rules",
                     valueColor = MaterialTheme.colorScheme.primary
                 )
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
                     label = "Blocked",
                     value = "${state.todayBlockedCount}",
-                    detail = "attempts gated"
+                    detail = "attempts"
                 )
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
@@ -330,7 +176,7 @@ fun HomeScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Daily behavior notes",
+                            text = "Daily insights",
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -360,7 +206,7 @@ fun HomeScreen(
         if (state.topBlockedApps.isNotEmpty()) {
             item {
                 ForgeSectionHeader(
-                    title = "Most gated today",
+                    title = "Most blocked today",
                     action = {
                         TextButton(onClick = onNavigateToBlocks) { Text("Edit rules") }
                     }
@@ -380,7 +226,7 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Write one plain focus for today. Leave blank to clear.",
+                        text = "What would make this session worthwhile?",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

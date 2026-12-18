@@ -99,7 +99,7 @@ FocusForge requests only device-local permissions needed for enforcement, clearl
 FocusForge/
 ├── .github/workflows/
 │   ├── build.yml                    # Runs unit tests and uploads debug APK on push/PR
-│   └── release.yml                  # Publishes unsigned release APK on v* tags
+│   └── release.yml                  # Publishes on v* tags when release signing is configured
 ├── app/
 │   ├── schemas/                     # Exported Room database schemas (v1 through v5)
 │   └── src/
@@ -128,7 +128,11 @@ FocusForge/
 ## Build & Installation
 
 ### Option 1: Install Pre-Built APK (GitHub Releases)
-You can download standalone release builds from the [GitHub Releases](https://github.com/chakradharreddy141-netizen/focus-forge/releases) page or compile directly from source below.
+[Download the latest signed APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/latest) or build from source below.
+
+**Upgrading from v1.6.0** — The GitHub APK used a temporary debug certificate. Version 1.7.0 uses a dedicated release key, so Android requires a fresh installation. Export your settings under **Settings → Backup & Share Config** before uninstalling. Uninstalling removes local data. The configuration backup excludes private journals, session history and usage logs. Keep your current installation if you need that history.
+
+Choose a timer or a distraction during setup. Home starts a study timer in one tap and shows the next step if blocking needs attention. Under **Blocks → Websites**, enter a rule and tap **Test a link** to preview its scope without opening the address.
 
 > **Note on Google Play Protect Warnings**:
 > Standalone APKs requesting Android Accessibility access may trigger an automated Play Protect prompt when sideloaded outside Google Play. Do **not** disable Google Play Protect system-wide. Instead, build and install locally from source via Android Studio or `./gradlew assembleDebug` / `adb install app/build/outputs/apk/debug/app-debug.apk`. Maintainers distributing signed release APKs publicly can also submit builds through the [Google Play Protect Developer Appeal Form](https://support.google.com/googleplay/android-developer/contact/protectappeals).
@@ -154,7 +158,7 @@ See [SETUP_GUIDE.md](SETUP_GUIDE.md) for step-by-step instructions covering USB 
 
 ### CI/CD Workflows
 - Pushing to `main` or opening a pull request triggers [`.github/workflows/build.yml`](.github/workflows/build.yml) to execute `testDebugUnitTest` and upload a build artifact (`FocusForge-debug-apk`).
-- Pushing a version tag such as `v1.0.0` triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to publish a release APK under GitHub Releases.
+- The [release workflow](.github/workflows/release.yml) signs version tags only when the matching release credentials are configured. Otherwise upload a locally signed APK and SHA-256 checksum to GitHub Releases. Keep the key outside the repository. The v1.7.0 certificate fingerprint is `88c0d630d97ae671bdd75cc66f16b97462d4ebf4aeb67384c1bd6a695197d7a4`.
 
 ---
 

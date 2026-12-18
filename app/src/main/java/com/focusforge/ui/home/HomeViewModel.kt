@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focusforge.data.db.BehaviorEventDao
 import com.focusforge.data.db.BlockRuleDao
+import com.focusforge.data.db.BlockedSiteDao
+import com.focusforge.domain.model.FocusBlockMode
 import com.focusforge.data.db.DailyProgressLogDao
 import com.focusforge.data.db.DailyStepLogDao
 import com.focusforge.data.db.FocusSessionDao
@@ -18,7 +20,6 @@ import com.focusforge.data.usage.HealthConnectStepSyncManager
 import com.focusforge.data.usage.UsageStatsRepository
 import com.focusforge.domain.analytics.PersonalityAnalyzer
 import com.focusforge.domain.model.BehaviorEvent
-import com.focusforge.domain.model.BlockRule
 import com.focusforge.domain.model.DailyProgressLog
 import com.focusforge.domain.model.DailyStepLog
 import com.focusforge.domain.model.FocusSession
@@ -78,7 +79,7 @@ private data class LiveTimerSnapshot(
 private data class CoreHomeSnapshot(
     val isServiceRunning: Boolean,
     val timer: LiveTimerSnapshot,
-    val rules: List<BlockRule>,
+    val ruleCount: Int,
     val streaks: List<Streak>,
     val todayLogs: Triple<LocalDate, List<UsageLog>, DailyStepLog?>,
     val settings: FocusForgeSettings
@@ -96,6 +97,7 @@ private data class BehaviorHomeSnapshot(
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val blockRuleDao: BlockRuleDao,
+    private val blockedSiteDao: BlockedSiteDao,
     private val streakDao: StreakDao,
     private val usageLogDao: UsageLogDao,
     private val journalEntryDao: JournalEntryDao,
@@ -143,7 +145,9 @@ class HomeViewModel @Inject constructor(
         combine(
             BlockAccessibilityService.isRunningFlow,
             liveTimerFlow,
-            blockRuleDao.getEnabledRules()
+            combine(blockRuleDao.getEnabledRules(), blockedSiteDao.getAllSites()) { rules, sites ->
+                rules.size + sites.count { it.isEnabled }
+            }
         ) { running, timer, rules -> Triple(running, timer, rules) },
         combine(
             streakDao.getActiveStreaks(),
@@ -154,7 +158,7 @@ class HomeViewModel @Inject constructor(
         CoreHomeSnapshot(
             isServiceRunning = left.first,
             timer = left.second,
-            rules = left.third,
+            ruleCount = left.third,
             streaks = right.first,
             todayLogs = right.second,
             settings = right.third
@@ -185,7 +189,7 @@ class HomeViewModel @Inject constructor(
             stepLogs = listOfNotNull(stepLog),
             focusSessions = beh.sessions,
             streaks = core.streaks,
-            activeRulesCount = core.rules.size,
+            activeRulesCount = core.ruleCount,
             historicalLogs = beh.historyLogs
         )
 
@@ -210,7 +214,7 @@ class HomeViewModel @Inject constructor(
             activeElapsedMs = core.timer.elapsedMs,
             activeTotalMs = core.timer.totalMs,
             activePlanTitle = core.timer.title,
-            activeRuleCount = core.rules.size,
+            activeRuleCount = core.ruleCount,
             todayFocusMinutes = todayFocusMins,
             totalCompletedFocusMinutes = totalFocusMins,
             todayIntention = activeIntention,
@@ -242,6 +246,18 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.setTodayIntention(intention, LocalDate.now().toString())
         }
+    }
+
+    fun startStudy(minutes: Int): Boolean {
+        if (minutes !in setOf(15, 25, 50)) return false
+        val intent = Intent(context, FocusTimerService::class.java).apply {
+            action = FocusTimerService.ACTION_START
+            putExtra(FocusTimerService.EXTRA_DURATION_MS, minutes * 60_000L)
+            putExtra(FocusTimerService.EXTRA_FOCUS_TYPE, FocusType.TIMER.name)
+            putExtra(FocusTimerService.EXTRA_BLOCK_MODE, FocusBlockMode.FOCUS.name)
+            putExtra(FocusTimerService.EXTRA_PLAN_TITLE, "Study session")
+        }
+        return runCatching { context.startForegroundService(intent) != null }.getOrDefault(false)
     }
 
     fun pauseActiveFocus() = sendTimerAction(FocusTimerService.ACTION_PAUSE)

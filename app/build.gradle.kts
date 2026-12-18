@@ -15,8 +15,8 @@ android {
         applicationId = "com.focusforge"
         minSdk = 26 // Android 8+ for UsageStats reliability
         targetSdk = 35 // Android 15
-        versionCode = 9
-        versionName = "1.6.0"
+        versionCode = 10
+        versionName = "1.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -32,7 +32,7 @@ android {
             }
         }
     } else {
-        logger.warn("FocusForge: RELEASE_KEYSTORE_PATH not set; release build will fall back to debug keystore (NOT for public store distribution).")
+        logger.warn("FocusForge: RELEASE_KEYSTORE_PATH not set; release builds will remain unsigned.")
     }
 
     buildTypes {
@@ -42,7 +42,7 @@ android {
             signingConfig = if (releaseKeystorePath != null) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
