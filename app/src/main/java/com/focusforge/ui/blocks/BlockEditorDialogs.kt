@@ -1,5 +1,6 @@
 package com.focusforge.ui.blocks
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.focusforge.data.detectors.ContentDetectors
+import com.focusforge.R
+import com.focusforge.data.detectors.SiteAddress
+import com.focusforge.data.detectors.isSiteKeyword
 import com.focusforge.domain.engine.ChallengeProblemGenerator
 import com.focusforge.domain.model.*
 import java.time.DayOfWeek
@@ -20,6 +29,46 @@ import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+
+@Composable
+private fun SiteRuleTest(pattern: String) {
+    var expanded by remember { mutableStateOf(false) }
+    // Intentionally not saveable. Example URLs stay out of persistence and history.
+    var sample by remember { mutableStateOf("") }
+    TextButton(
+        onClick = { expanded = !expanded },
+        contentPadding = PaddingValues(horizontal = 0.dp)
+    ) {
+        Text(stringResource(if (expanded) R.string.site_test_hide else R.string.site_test_show))
+    }
+    AnimatedVisibility(visible = expanded) {
+        val matches = remember(pattern, sample) {
+            sample.isNotBlank() && ContentDetectors.matchSiteRule(
+                sample, listOf(BlockedSite(pattern = pattern)), adultShieldEnabled = false
+            ) != null
+        }
+        OutlinedTextField(
+            value = sample,
+            onValueChange = { sample = it },
+            label = { Text(stringResource(R.string.site_test_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                val message = when {
+                    sample.isBlank() -> R.string.site_test_hint
+                    matches -> R.string.site_test_match
+                    else -> R.string.site_test_no_match
+                }
+                Text(
+                    stringResource(message),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    fontWeight = if (sample.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (matches) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        )
+    }
+}
 
 @Composable
 fun SiteRuleEditorDialog(
@@ -32,6 +81,10 @@ fun SiteRuleEditorDialog(
 ) {
     val isEdit = existingSite != null
     var pattern by remember(existingSite?.id) { mutableStateOf(existingSite?.pattern ?: "") }
+    val address = remember(pattern) { SiteAddress.parseRule(pattern) }
+    val pathOnly = remember(pattern) { SiteAddress.pathOnlyRule(pattern) }
+    val valid = isSiteKeyword(pattern) || address != null || pathOnly != null
+    val hasPath = !address?.path.isNullOrEmpty()
     var category by remember(existingSite?.id) { mutableStateOf(existingSite?.category ?: SiteCategory.CUSTOM) }
     var challenge by remember(existingSite?.id) { mutableStateOf(existingSite?.unlockChallenge ?: UnlockChallenge.HOLD) }
     var holdDuration by remember(existingSite?.id) { mutableIntStateOf(existingSite?.holdDurationSec ?: 7) }
@@ -52,7 +105,7 @@ fun SiteRuleEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEdit) "Edit ${existingSite!!.pattern}" else "Block Website or Keyword") },
+        title = { Text(stringResource(if (isEdit) R.string.site_rule_edit else R.string.site_rule_new)) },
         text = {
             LazyColumn(
                 modifier = Modifier.heightIn(max = 480.dp),
@@ -62,11 +115,23 @@ fun SiteRuleEditorDialog(
                     OutlinedTextField(
                         value = pattern,
                         onValueChange = { pattern = it },
-                        label = { Text("Domain or path") },
-                        placeholder = { Text("e.g. m.youtube.com/shorts, reddit.com") },
+                        label = { Text(stringResource(R.string.site_rule_label)) },
+                        isError = pattern.isNotBlank() && !valid,
+                        supportingText = {
+                            Text(when {
+                                pattern.isBlank() -> stringResource(R.string.site_rule_hint)
+                                !valid -> stringResource(R.string.site_rule_invalid)
+                                pathOnly != null -> stringResource(R.string.site_rule_path_only, pathOnly)
+                                address == null -> stringResource(R.string.site_rule_keyword)
+                                hasPath -> stringResource(R.string.site_rule_path, address.path, address.authority)
+                                else -> stringResource(R.string.site_rule_domain, address.authority)
+                            })
+                        },
+                        placeholder = { Text("youtube.com/shorts") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (valid) SiteRuleTest(pattern.trim())
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(SiteCategory.entries) { cat ->
@@ -79,14 +144,14 @@ fun SiteRuleEditorDialog(
                     }
                 }
 
-                if (pattern.contains("/")) {
+                if (hasPath) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = snapBackToSafeUrl, onCheckedChange = { snapBackToSafeUrl = it })
                             Column {
-                                Text("Instant Snap-Back (Stay in Browser)", fontWeight = FontWeight.Medium)
+                                Text(stringResource(R.string.site_rule_snap_back), fontWeight = FontWeight.Medium)
                                 Text(
-                                    text = "Redirects Opera/Chrome back to ${pattern.substringBefore('/')} without closing the browser.",
+                                    text = stringResource(R.string.site_rule_redirect),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -133,10 +198,10 @@ fun SiteRuleEditorDialog(
                         if (useSchedule) LocalTime.of(endHour, 0) else null,
                         selectedDays.ifEmpty { DayOfWeek.entries.toSet() },
                         isStrictMode,
-                        snapBackToSafeUrl && pattern.contains("/")
+                        snapBackToSafeUrl && hasPath
                     )
                 },
-                enabled = pattern.isNotBlank()
+                enabled = valid
             ) {
                 Text(if (isEdit) "Save Changes" else "Block Website")
             }

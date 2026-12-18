@@ -27,4 +27,21 @@
     <string name="onboarding_usage_desc">Tracks your screen time so you can see usage reports and enforce daily limits.</string>
     <string name="onboarding_battery_title">Battery Optimization</string>
     <string name="onboarding_battery_desc">Prevents aggressive Android battery savers from killing FocusForge in the background. Essential for reliable blocking.</string>
+    <string name="site_rule_new">New website rule</string>
+    <string name="site_rule_edit">Edit website rule</string>
+    <string name="site_rule_snap_back">Return home</string>
+    <string name="site_test_show">Test a link</string>
+    <string name="site_test_hide">Hide link test</string>
+    <string name="site_test_label">Example address</string>
+    <string name="site_test_hint">Checks this rule only. Nothing is opened or saved.</string>
+    <string name="site_test_match">Matches this rule when active.</string>
+    <string name="site_test_no_match">Does not match this rule.</string>
+    <string name="site_rule_label">Website, path or keyword</string>
+    <string name="site_rule_hint">Try a domain, a path on that domain, or a keyword.</string>
+    <string name="site_rule_invalid">Enter a domain and optional path without a login, query or fragment.</string>
+    <string name="site_rule_domain">Blocks %1$s and its subdomains. Other sites with similar names stay open.</string>
+    <string name="site_rule_path_only">Covers %1$s and pages under it on every website. Add a domain to narrow the rule.</string>
+    <string name="site_rule_path">Covers %1$s and pages under it on %2$s and its subdomains.</string>
+    <string name="site_rule_keyword">Matches text in the address bar, including parts of words. URL queries and fragments are ignored.</string>
+    <string name="site_rule_redirect">Redirect to the site’s homepage instead of showing a challenge.</string>
 </resources>

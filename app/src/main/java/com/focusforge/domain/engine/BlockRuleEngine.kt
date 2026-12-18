@@ -4,6 +4,7 @@ import com.focusforge.data.db.BlockRuleDao
 import com.focusforge.data.db.BlockedSiteDao
 import com.focusforge.data.db.FocusPlanDao
 import com.focusforge.data.detectors.ContentDetectors
+import com.focusforge.data.detectors.SiteAddress
 import com.focusforge.data.prefs.FocusForgePreferences
 import com.focusforge.data.prefs.FocusForgeSettings
 import com.focusforge.data.usage.UsageStatsRepository
@@ -468,22 +469,11 @@ class BlockRuleEngine @Inject constructor(
         )
 
         fun resolveSafeBrowserRedirect(pattern: String, rawUrl: String? = null): SafeBrowserRedirect {
-            val cleanPat = pattern.trim()
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .trimEnd('/')
-            val isSubPath = cleanPat.contains("/")
-            if (isSubPath) {
-                val rawClean = rawUrl.orEmpty().trim()
-                    .removePrefix("https://")
-                    .removePrefix("http://")
-                val rawHost = rawClean.substringBefore('/').substringBefore('?').trim()
-                    .takeIf { it.contains('.') && !it.contains(' ') }
-                val patHost = cleanPat.substringBefore('/').substringBefore('?').trim()
-                    .takeIf { it.contains('.') && !it.contains(' ') }
-                val targetHost = rawHost ?: patHost
-                val url = if (!targetHost.isNullOrBlank()) "https://$targetHost/" else "https://www.google.com/"
-                return SafeBrowserRedirect(safeUrl = url, isSubPath = true)
+            val rule = SiteAddress.parse(pattern)
+            if (rule != null && rule.path.isNotEmpty()) {
+                val current = rawUrl?.let { SiteAddress.parse(it) }
+                val target = current?.takeIf { it.matches(rule) } ?: rule
+                return SafeBrowserRedirect(safeUrl = "https://${target.authority}/", isSubPath = true)
             }
             return SafeBrowserRedirect(safeUrl = "https://www.google.com/", isSubPath = false)
         }

@@ -306,23 +306,39 @@ object ContentDetectors {
         customSites: List<BlockedSite>,
         adultShieldEnabled: Boolean
     ): SiteMatch? {
-        val normalized = rawUrl.trim().lowercase()
-        if (normalized.isBlank()) return null
+        val address = SiteAddress.parse(rawUrl)
+        val searchable = address?.let { it.host + it.path }
+            ?: rawUrl.substringBefore('?').substringBefore('#').trim().lowercase()
+        if (searchable.isEmpty()) return null
 
-        val orderedSites = customSites
-            .filter { it.isEnabled }
+        val orderedSites = customSites.filter { it.isEnabled }
             .sortedByDescending { it.pattern.trim().length }
 
         for (site in orderedSites) {
-            val pat = site.pattern.trim().lowercase()
-            if (pat.isNotBlank() && normalized.contains(pat)) {
-                return SiteMatch(matchedPattern = site.pattern, site = site)
+            val pattern = site.pattern.trim()
+            val pathOnly = SiteAddress.pathOnlyRule(pattern)
+            val matches = when {
+                pathOnly != null -> address?.matchesPath(pathOnly) == true
+                isSiteKeyword(pattern) -> searchable.contains(pattern, ignoreCase = true)
+                else -> {
+                    // A legacy pasted URL can include a query or fragment. Never widen
+                    // that restriction to every page at the same path.
+                    val base = pattern.substringBefore('?').substringBefore('#')
+                    val rule = SiteAddress.parseRule(base) ?: continue
+                    val suffix = pattern.removePrefix(base)
+                    address?.matches(rule) == true && (suffix.isEmpty() ||
+                        (address.path == rule.path && rawUrl.trim().let { url ->
+                            val start = url.indexOfAny(charArrayOf('?', '#'))
+                            start >= 0 && url.substring(start).equals(suffix, ignoreCase = true)
+                        }))
+                }
             }
+            if (matches) return SiteMatch(matchedPattern = site.pattern, site = site)
         }
 
         if (adultShieldEnabled) {
             for (keyword in adultShieldKeywords) {
-                if (normalized.contains(keyword)) {
+                if (searchable.contains(keyword)) {
                     return SiteMatch(matchedPattern = keyword, site = null, isAdultShieldMatch = true)
                 }
             }
