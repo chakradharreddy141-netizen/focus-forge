@@ -14,6 +14,7 @@ import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
+import com.focusforge.service.BlockAccessibilityService
 import com.focusforge.service.FocusForgeDeviceAdmin
 
 /**
@@ -24,16 +25,16 @@ object DeviceOptimizationHelper {
 
     fun isAccessibilityEnabled(context: Context): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val expectedId = "${context.packageName}/.service.BlockAccessibilityService"
+        val expected = ComponentName(context, BlockAccessibilityService::class.java)
         val enabledServices = Settings.Secure.getString(
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: ""
-        if (enabledServices.contains(context.packageName, ignoreCase = true)) {
+        if (enabledServices.split(':').any { ComponentName.unflattenFromString(it) == expected }) {
             return true
         }
         return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo.serviceInfo.packageName == context.packageName || it.id == expectedId }
+            .any { ComponentName.unflattenFromString(it.id) == expected }
     }
 
     fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)

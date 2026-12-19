@@ -27,7 +27,7 @@ import com.focusforge.domain.model.*
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.TextStyle
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 
 @Composable
@@ -435,7 +435,7 @@ internal fun ScheduleCustomizationSection(
                         onClick = {
                             onSelectedDaysChange(if (day in selectedDays) selectedDays - day else selectedDays + day)
                         },
-                        label = { Text(day.getDisplayName(TextStyle.NARROW, Locale.getDefault())) }
+                        label = { Text(day.getDisplayName(TextStyle.NARROW, LocalConfiguration.current.locales[0])) }
                     )
                 }
             }

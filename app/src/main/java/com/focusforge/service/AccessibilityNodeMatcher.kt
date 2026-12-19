@@ -256,13 +256,22 @@ object AccessibilityNodeMatcher {
                 ?: continue
             if (nodes.isEmpty()) continue
 
+            if (detector.feature == FeatureTarget.SHORTS && pkg == "com.google.android.youtube" &&
+                resId in SHORTS_VIEW_IDS
+            ) {
+                if (nodes.any {
+                        val rect = rectOf(it)
+                        matchesShortsView(
+                            resId, rect.top, rect.bottom, screenH,
+                            resId.endsWith("tab_shorts") && isNodeOrParentSelected(it)
+                        )
+                    }
+                ) return true
+                continue
+            }
             val isNavTab = resId.endsWith("_tab") || resId.contains("pivot_bar_tab")
             if (isNavTab) {
                 if (nodes.any { isNodeOrParentSelected(it) }) return true
-                continue
-            }
-            if (resId == "com.google.android.youtube:id/reel_recycler") {
-                if (nodes.any { rectOf(it).height() >= screenH * 0.65f }) return true
                 continue
             }
             if (detector.feature == FeatureTarget.STORIES && pkg == "com.instagram.android") {

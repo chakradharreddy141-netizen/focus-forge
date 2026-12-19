@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -50,9 +51,12 @@ fun HoldToUnlock(
     onGoBack: () -> Unit,
     onUnlocked: () -> Unit
 ) {
-    var isHolding by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var unlockedFired by remember { mutableStateOf(false) }
+    val durationMs = durationSec.coerceAtLeast(1) * 1000L
+    var startedAt by remember(durationMs) { mutableStateOf<Long?>(null) }
+    val isHolding = startedAt != null
+    var progress by remember(durationMs) { mutableFloatStateOf(0f) }
+    var unlockedFired by remember(durationMs) { mutableStateOf(false) }
+    val complete by rememberUpdatedState(onUnlocked)
     val haptic = LocalHapticFeedback.current
 
     val pulseScale by rememberInfiniteTransition(label = "pulse").animateFloat(
@@ -65,22 +69,25 @@ fun HoldToUnlock(
         label = "pulseScale"
     )
 
-    LaunchedEffect(isHolding) {
-        if (isHolding && !unlockedFired) {
-            val stepMs = 50L
-            val totalSteps = (durationSec.coerceAtLeast(1) * 1000L) / stepMs
-            for (i in 1..totalSteps) {
-                delay(stepMs)
-                if (!isHolding) break
-                progress = i.toFloat() / totalSteps.toFloat()
+    fun finishHold() {
+        if (unlockedFired) return
+        unlockedFired = true
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        complete()
+    }
+
+    // MotionEvent timestamps and uptimeMillis use the same monotonic clock.
+    LaunchedEffect(startedAt, durationMs) {
+        val start = startedAt ?: return@LaunchedEffect
+        while (startedAt == start && !unlockedFired) {
+            val elapsed = (SystemClock.uptimeMillis() - start).coerceAtLeast(0L)
+            if (elapsed >= durationMs) {
+                progress = 1f
+                finishHold()
+                break
             }
-            if (isHolding && progress >= 0.99f && !unlockedFired) {
-                unlockedFired = true
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onUnlocked()
-            }
-        } else if (!unlockedFired) {
-            progress = 0f
+            progress = elapsed.toFloat() / durationMs
+            delay(minOf(50L, durationMs - elapsed))
         }
     }
 
@@ -94,12 +101,19 @@ fun HoldToUnlock(
                     if (isHolding) accentColor.copy(alpha = 0.25f + progress * 0.5f)
                     else Color.White.copy(alpha = 0.08f)
                 )
-                .pointerInput(Unit) {
+                .pointerInput(durationMs) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        isHolding = true
-                        waitForUpOrCancellation()
-                        isHolding = false
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        startedAt = down.uptimeMillis
+                        try {
+                            val up = waitForUpOrCancellation()
+                            if (up != null && up.uptimeMillis - down.uptimeMillis >= durationMs) {
+                                finishHold()
+                            }
+                        } finally {
+                            startedAt = null
+                            progress = 0f
+                        }
                     }
                 },
             contentAlignment = Alignment.Center

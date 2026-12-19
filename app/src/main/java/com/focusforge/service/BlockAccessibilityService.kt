@@ -116,7 +116,10 @@ class BlockAccessibilityService : AccessibilityService() {
         }
 
         val now = System.currentTimeMillis()
-        if (!isWindowChange && now - lastContentScanMs < CONTENT_SCAN_THROTTLE_MS) return
+        // A tab click can arrive immediately after a content event. Never drop that transition.
+        if (!isWindowChange && event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            now - lastContentScanMs < CONTENT_SCAN_THROTTLE_MS
+        ) return
         lastContentScanMs = now
 
         val metrics = resources.displayMetrics
@@ -269,13 +272,15 @@ class BlockAccessibilityService : AccessibilityService() {
     }
 
     private fun performInstantFeatureRedirect(decision: BlockRuleEngine.BlockDecision) {
-        val root = rootInActiveWindow
+        val root = rootInActiveWindow ?: return
+        // The user may have switched apps during the asynchronous rule lookup.
+        if (root.packageName?.toString() != decision.packageName) return
         val metrics = resources.displayMetrics
         val screenW = metrics.widthPixels.coerceAtLeast(1)
         val screenH = metrics.heightPixels.coerceAtLeast(1)
         val now = System.currentTimeMillis()
 
-        if (decision.redirectToInstagramDm && root != null) {
+        if (decision.redirectToInstagramDm) {
             if (now - lastDmRedirectMs > 1200L && AccessibilityNodeMatcher.tryClickInstagramInbox(root, screenW, screenH)) {
                 lastDmRedirectMs = now
                 if (decision.featureBlocked != FeatureTarget.FEED) {
@@ -286,7 +291,7 @@ class BlockAccessibilityService : AccessibilityService() {
             if (decision.featureBlocked == FeatureTarget.FEED) return
         }
 
-        if (decision.packageName == "com.google.android.youtube" && root != null &&
+        if (decision.packageName == "com.google.android.youtube" &&
             AccessibilityNodeMatcher.tryClickYouTubeHome(root, screenW, screenH)
         ) {
             showToast("Blocked by FocusForge")

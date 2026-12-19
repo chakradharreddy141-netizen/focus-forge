@@ -24,7 +24,7 @@ import com.focusforge.domain.timer.AmbientSound
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.TextStyle
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 
 @Composable
@@ -159,7 +159,7 @@ fun FocusPlanEditorDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = d.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                                        text = d.getDisplayName(TextStyle.NARROW, LocalConfiguration.current.locales[0]),
                                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp

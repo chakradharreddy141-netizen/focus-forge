@@ -77,6 +77,14 @@ class UnlockSessionManager @Inject constructor() {
         return true
     }
 
+    // An explicit new block should take effect even during a previous five-minute pass.
+    fun revokeAppAccess(packageName: String) {
+        activePasses.remove(appKey(packageName))
+        val prefix = featureKey(packageName, "")
+        activePasses.keys.removeIf { it.startsWith(prefix) }
+        briefSuppressions.remove(packageName)
+    }
+
     fun revokeAll() {
         activePasses.clear()
     }

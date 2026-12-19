@@ -69,93 +69,9 @@ class BlockRuleEngine @Inject constructor(
         val today = DayOfWeek.from(LocalDate.now())
         val nowInstant = Instant.now()
 
-        // 1. Evaluate explicit per-app BlockRules in deterministic priority:
-        //    Nuclear > FULL_APP > TIME_BUDGET > FEATURE_ONLY
-        val orderedRules = rules.filter { it.isEnabled }.sortedBy { rule ->
-            when {
-                rule.isNuclearMode -> 0
-                rule.blockType == BlockType.FULL_APP -> 1
-                rule.blockType == BlockType.TIME_BUDGET -> 2
-                else -> 3
-            }
-        }
-
-        for (rule in orderedRules) {
-            if (rule.isNuclearMode) {
-                val expires = rule.nuclearExpiresAt
-                if (expires == null || nowInstant.isBefore(expires)) {
-                    return BlockDecision(
-                        appName = rule.appName,
-                        packageName = packageName,
-                        challenge = UnlockChallenge.NONE,
-                        isNuclear = true,
-                        isStrict = true,
-                        customReason = "Nuclear Mode active. Zero overrides until timer ends."
-                    )
-                }
-            }
-
-            if (!isWithinSchedule(rule.scheduleStart, rule.scheduleEnd, rule.daysOfWeek, nowTime, today)) {
-                continue
-            }
-
-            when (rule.blockType) {
-                BlockType.FULL_APP -> {
-                    if (!unlockSessionManager.isAppUnlocked(packageName)) {
-                        return BlockDecision(
-                            appName = rule.appName,
-                            packageName = packageName,
-                            challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
-                            holdDurationSec = rule.holdDurationSec,
-                            targetSteps = rule.targetSteps,
-                            mathOperation = rule.mathOperation,
-                            mathDifficulty = rule.mathDifficulty,
-                            customSentence = rule.customSentence,
-                            isStrict = rule.isStrictMode
-                        )
-                    }
-                }
-                BlockType.TIME_BUDGET -> {
-                    val budget = rule.dailyBudgetMinutes ?: 30
-                    val usedToday = usageStatsRepository.getTodayMinutesForPackage(packageName)
-                    if (usedToday >= budget && !unlockSessionManager.isAppUnlocked(packageName)) {
-                        return BlockDecision(
-                            appName = rule.appName,
-                            packageName = packageName,
-                            challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
-                            holdDurationSec = rule.holdDurationSec,
-                            targetSteps = rule.targetSteps,
-                            mathOperation = rule.mathOperation,
-                            mathDifficulty = rule.mathDifficulty,
-                            customSentence = rule.customSentence,
-                            isStrict = rule.isStrictMode,
-                            customReason = "Daily budget reached (${usedToday}m / ${budget}m used today)."
-                        )
-                    }
-                }
-                BlockType.FEATURE_ONLY -> {
-                    val matchedFeature = detectedFeatures.firstOrNull { it in rule.featureTargets }
-                    if (matchedFeature != null &&
-                        !unlockSessionManager.isFeatureUnlocked(packageName, matchedFeature.name)
-                    ) {
-                        val useInstant = settings.instantFeatureBlock && !rule.isStrictMode
-                        return BlockDecision(
-                            appName = rule.appName,
-                            packageName = packageName,
-                            challenge = rule.unlockChallenge,
-                            holdDurationSec = rule.holdDurationSec,
-                            targetSteps = rule.targetSteps,
-                            mathOperation = rule.mathOperation,
-                            mathDifficulty = rule.mathDifficulty,
-                            customSentence = rule.customSentence,
-                            isStrict = rule.isStrictMode,
-                            featureBlocked = matchedFeature,
-                            instantBackRedirect = useInstant
-                        )
-                    }
-                }
-            }
-        }
+        evaluateRules(packageName, rules, detectedFeatures, settings, unlockSessionManager, nowTime, today, nowInstant) {
+            usageStatsRepository.getTodayMinutesForPackage(packageName)
+        }?.let { return it }
 
         // 2. Active Focus Timer Session (live service or persisted deadline fallback after process kill)
         val hasWholeAppRule = rules.any {
@@ -383,6 +299,108 @@ class BlockRuleEngine @Inject constructor(
     }
 
     companion object {
+        internal suspend fun evaluateRules(
+            packageName: String,
+            rules: List<BlockRule>,
+            detectedFeatures: Set<FeatureTarget>,
+            settings: FocusForgeSettings,
+            unlockSessionManager: UnlockSessionManager,
+            nowTime: LocalTime,
+            today: DayOfWeek,
+            nowInstant: Instant,
+            usedMinutes: suspend () -> Int
+        ): BlockDecision? {
+            // 1. Evaluate explicit per-app BlockRules in deterministic priority:
+            //    Nuclear > FULL_APP > TIME_BUDGET > FEATURE_ONLY
+            val orderedRules = rules.filter { it.isEnabled }.sortedBy { rule ->
+                when {
+                    rule.isNuclearMode && (rule.nuclearExpiresAt == null || nowInstant.isBefore(rule.nuclearExpiresAt)) -> 0
+                    rule.blockType == BlockType.FULL_APP -> 1
+                    rule.blockType == BlockType.TIME_BUDGET -> 2
+                    else -> 3
+                }
+            }
+
+            for (rule in orderedRules) {
+                if (rule.isNuclearMode) {
+                    val expires = rule.nuclearExpiresAt
+                    if (expires == null || nowInstant.isBefore(expires)) {
+                        return BlockDecision(
+                            appName = rule.appName,
+                            packageName = packageName,
+                            challenge = UnlockChallenge.NONE,
+                            isNuclear = true,
+                            isStrict = true,
+                            customReason = "Nuclear Mode active. Zero overrides until timer ends."
+                        )
+                    }
+                }
+
+                if (!isWithinSchedule(rule.scheduleStart, rule.scheduleEnd, rule.daysOfWeek, nowTime, today)) {
+                    continue
+                }
+
+                when (rule.blockType) {
+                    BlockType.FULL_APP -> {
+                        if (!unlockSessionManager.isAppUnlocked(packageName)) {
+                            return BlockDecision(
+                                appName = rule.appName,
+                                packageName = packageName,
+                                challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
+                                holdDurationSec = rule.holdDurationSec,
+                                targetSteps = rule.targetSteps,
+                                mathOperation = rule.mathOperation,
+                                mathDifficulty = rule.mathDifficulty,
+                                customSentence = rule.customSentence,
+                                isStrict = rule.isStrictMode
+                            )
+                        }
+                    }
+                    BlockType.TIME_BUDGET -> {
+                        val budget = rule.dailyBudgetMinutes ?: 30
+                        val usedToday = usedMinutes()
+                        if (usedToday >= budget && !unlockSessionManager.isAppUnlocked(packageName)) {
+                            return BlockDecision(
+                                appName = rule.appName,
+                                packageName = packageName,
+                                challenge = if (rule.isStrictMode) UnlockChallenge.NONE else rule.unlockChallenge,
+                                holdDurationSec = rule.holdDurationSec,
+                                targetSteps = rule.targetSteps,
+                                mathOperation = rule.mathOperation,
+                                mathDifficulty = rule.mathDifficulty,
+                                customSentence = rule.customSentence,
+                                isStrict = rule.isStrictMode,
+                                customReason = "Daily budget reached (${usedToday}m / ${budget}m used today)."
+                            )
+                        }
+                    }
+                    BlockType.FEATURE_ONLY -> {
+                        val matchedFeature = detectedFeatures.firstOrNull {
+                            it in rule.featureTargets && !unlockSessionManager.isFeatureUnlocked(packageName, it.name)
+                        }
+                        if (matchedFeature != null) {
+                            val useInstant = settings.instantFeatureBlock && !rule.isStrictMode
+                            return BlockDecision(
+                                appName = rule.appName,
+                                packageName = packageName,
+                                challenge = rule.unlockChallenge,
+                                holdDurationSec = rule.holdDurationSec,
+                                targetSteps = rule.targetSteps,
+                                mathOperation = rule.mathOperation,
+                                mathDifficulty = rule.mathDifficulty,
+                                customSentence = rule.customSentence,
+                                isStrict = rule.isStrictMode,
+                                featureBlocked = matchedFeature,
+                                instantBackRedirect = useInstant
+                            )
+                        }
+                    }
+                }
+            }
+
+            return null
+        }
+
         private val EMERGENCY_SAFE_PACKAGES = setOf(
             "com.android.phone",
             "com.android.server.telecom",

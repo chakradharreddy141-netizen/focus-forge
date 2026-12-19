@@ -29,7 +29,7 @@ import com.focusforge.util.DeviceOptimizationHelper
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JavaTextStyle
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun StatsScreen(
@@ -278,7 +278,7 @@ fun WeeklyBarChart(summary: List<DaySummary>) {
             ) {
                 summary.forEach { day ->
                     Text(
-                        text = day.date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, Locale.getDefault()),
+                        text = day.date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, LocalConfiguration.current.locales[0]),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

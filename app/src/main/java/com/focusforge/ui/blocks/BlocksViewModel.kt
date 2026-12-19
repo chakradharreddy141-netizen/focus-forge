@@ -254,10 +254,6 @@ class BlocksViewModel @Inject constructor(
     fun closeNuclearSiteDialog() { _nuclearTargetSite.value = null }
     fun clearBanner() { _statusBanner.value = null }
 
-    /**
-     * Toggles a single platform feature switch (e.g., Instagram Reels, YouTube Shorts).
-     * Operates strictly on FEATURE_ONLY rules so FULL_APP / TIME_BUDGET rules are never overwritten.
-     */
     fun togglePlatformFeature(
         packageName: String,
         appName: String,
@@ -265,107 +261,51 @@ class BlocksViewModel @Inject constructor(
         enabled: Boolean
     ) {
         viewModelScope.launch {
-            val allForPkg = blockRuleDao.getAllRulesOnce().filter { it.packageName == packageName }
-            val featureRules = allForPkg.filter { it.blockType == BlockType.FEATURE_ONLY }
-            val current = featureRules.firstOrNull()
-            if (current != null && isLocked(current)) {
-                _statusBanner.value = "$appName feature shield is locked by Nuclear Mode."
-                return@launch
-            }
-
-            featureRules.drop(1).forEach { blockRuleDao.deleteRule(it) }
-
-            val currentTargets = current?.featureTargets?.toMutableSet() ?: mutableSetOf()
-            if (enabled) currentTargets.add(feature) else currentTargets.remove(feature)
-
             val settings = preferences.getSnapshot()
-
-            if (current == null) {
-                if (enabled) {
-                    blockRuleDao.insertRule(
-                        BlockRule(
-                            packageName = packageName,
-                            appName = appName,
-                            blockType = BlockType.FEATURE_ONLY,
-                            featureTargets = currentTargets.toList(),
-                            unlockChallenge = settings.featureChallengeType,
-                            holdDurationSec = settings.featureHoldSec,
-                            targetSteps = settings.featureTargetSteps,
-                            mathOperation = settings.featureMathOp,
-                            mathDifficulty = settings.featureMathDiff,
-                            customSentence = settings.featureCustomSentence,
-                            isEnabled = true
-                        )
-                    )
-                    ensureForegroundService()
-                }
-            } else {
-                if (currentTargets.isEmpty()) {
-                    blockRuleDao.deleteRule(current)
-                } else {
-                    blockRuleDao.updateRule(
-                        current.copy(
-                            featureTargets = currentTargets.toList(),
-                            isEnabled = true
-                        )
-                    )
-                    ensureForegroundService()
-                }
-            }
-
-            recordBehaviorEvent(
-                type = if (enabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+            val rule = BlockRule(
                 packageName = packageName,
                 appName = appName,
-                detail = "FEATURE:${feature.name}"
+                blockType = BlockType.FEATURE_ONLY,
+                featureTargets = listOf(feature),
+                unlockChallenge = settings.featureChallengeType,
+                holdDurationSec = settings.featureHoldSec,
+                targetSteps = settings.featureTargetSteps,
+                mathOperation = settings.featureMathOp,
+                mathDifficulty = settings.featureMathDiff,
+                customSentence = settings.featureCustomSentence
             )
+            applyPlatformSwitch(rule, enabled, "FEATURE:${feature.name}")
         }
     }
 
-    /**
-     * Toggles blocking the ENTIRE app from Platform Cards.
-     * Operates strictly on FULL_APP rules and cleans up any active FULL_APP rows when disabled.
-     */
-    fun togglePlatformFullBlock(
-        packageName: String,
-        appName: String,
-        enabled: Boolean
-    ) {
+    fun togglePlatformFullBlock(packageName: String, appName: String, enabled: Boolean) {
         viewModelScope.launch {
-            val fullRules = blockRuleDao.getAllRulesOnce().filter {
-                it.packageName == packageName && it.blockType == BlockType.FULL_APP
-            }
-            if (fullRules.any { isLocked(it) }) {
-                _statusBanner.value = "$appName is locked by Nuclear Mode."
-                return@launch
-            }
-
-            if (enabled) {
-                val primary = fullRules.firstOrNull()
-                fullRules.drop(1).forEach { blockRuleDao.deleteRule(it) }
-                if (primary == null) {
-                    blockRuleDao.insertRule(
-                        BlockRule(
-                            packageName = packageName,
-                            appName = appName,
-                            blockType = BlockType.FULL_APP,
-                            unlockChallenge = UnlockChallenge.HOLD,
-                            holdDurationSec = 7,
-                            isEnabled = true
-                        )
-                    )
-                } else {
-                    blockRuleDao.updateRule(primary.copy(isEnabled = true))
-                }
-                ensureForegroundService()
-                recordBehaviorEvent(BehaviorEventType.BLOCK_ENABLED, packageName, appName, "FULL_APP")
-            } else {
-                fullRules.forEach { rule ->
-                    blockRuleDao.updateRule(rule.copy(isEnabled = false))
-                }
-                recordBehaviorEvent(BehaviorEventType.BLOCK_DISABLED, packageName, appName, "FULL_APP")
-            }
+            val rule = BlockRule(
+                packageName = packageName,
+                appName = appName,
+                blockType = BlockType.FULL_APP,
+                unlockChallenge = UnlockChallenge.HOLD,
+                holdDurationSec = 7
+            )
+            applyPlatformSwitch(rule, enabled, "FULL_APP")
         }
+    }
+
+    private suspend fun applyPlatformSwitch(rule: BlockRule, enabled: Boolean, detail: String) {
+        if (!blockRuleDao.setPlatformRule(rule, enabled)) {
+            _statusBanner.value = "${rule.appName} is locked by Nuclear Mode."
+            return
+        }
+        if (enabled) {
+            unlockSessionManager.revokeAppAccess(rule.packageName)
+            ensureForegroundService()
+        }
+        recordBehaviorEvent(
+            type = if (enabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
+            packageName = rule.packageName,
+            appName = rule.appName,
+            detail = detail
+        )
     }
 
     fun addRule(
@@ -386,11 +326,9 @@ class BlocksViewModel @Inject constructor(
         isStrictMode: Boolean
     ) {
         viewModelScope.launch {
-            val allForPkg = blockRuleDao.getAllRulesOnce().filter { it.packageName == packageName }
-            val matchingExisting = if (blockType == BlockType.FEATURE_ONLY) {
-                allForPkg.firstOrNull { it.blockType == BlockType.FEATURE_ONLY }
-            } else {
-                allForPkg.firstOrNull { it.blockType != BlockType.FEATURE_ONLY }
+            val matchingExisting = blockRuleDao.getSavedRules(packageName).firstOrNull {
+                it.blockType == blockType && (blockType != BlockType.FEATURE_ONLY ||
+                    it.featureTargets.toSet() == featureTargets.toSet())
             }
 
             if (matchingExisting != null && isLocked(matchingExisting)) {
@@ -443,6 +381,7 @@ class BlocksViewModel @Inject constructor(
 
             _showAddRuleDialog.value = false
             _preselectedApp.value = null
+            unlockSessionManager.revokeAppAccess(packageName)
             ensureForegroundService()
             recordBehaviorEvent(
                 type = BehaviorEventType.BLOCK_ADDED,
@@ -505,6 +444,10 @@ class BlocksViewModel @Inject constructor(
         val nextEnabled = !rule.isEnabled
         viewModelScope.launch {
             blockRuleDao.updateRule(rule.copy(isEnabled = nextEnabled))
+            if (nextEnabled) {
+                unlockSessionManager.revokeAppAccess(rule.packageName)
+                ensureForegroundService()
+            }
             recordBehaviorEvent(
                 type = if (nextEnabled) BehaviorEventType.BLOCK_ENABLED else BehaviorEventType.BLOCK_DISABLED,
                 packageName = rule.packageName,

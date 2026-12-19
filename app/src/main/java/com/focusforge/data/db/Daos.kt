@@ -1,12 +1,25 @@
 package com.focusforge.data.db
 
 import androidx.room.*
+import com.focusforge.domain.engine.platformEdits
 import com.focusforge.domain.model.*
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 @Dao
 interface BlockRuleDao {
+    @Query("SELECT * FROM block_rules WHERE packageName = :pkg ORDER BY createdAt DESC, id DESC")
+    suspend fun getSavedRules(pkg: String): List<BlockRule>
+
+    @Transaction
+    suspend fun setPlatformRule(target: BlockRule, enabled: Boolean): Boolean {
+        val edits = platformEdits(getSavedRules(target.packageName), target, enabled) ?: return false
+        for (rule in edits) {
+            if (rule.id == 0L) insertRule(rule) else updateRule(rule)
+        }
+        return true
+    }
+
     @Query("SELECT * FROM block_rules ORDER BY createdAt DESC")
     fun getAllRules(): Flow<List<BlockRule>>
 
