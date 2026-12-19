@@ -1,5 +1,7 @@
 package com.focusforge.ui.blocks
 
+import com.focusforge.ui.components.Scene
+import com.focusforge.ui.components.SceneHeader
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -22,34 +24,18 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    Scaffold(
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    if (selectedTab == 0) viewModel.showAddRuleDialog()
-                    else viewModel.showAddSiteDialog()
-                }
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add block")
-            }
-        }
-    ) { padding ->
+    Scaffold { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                    text = "Shields",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Toggle individual distractions or whole apps",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            val count = if (selectedTab == 0) state.rules.count { it.isEnabled } else state.sites.count { it.isEnabled }
+            SceneHeader("Shields", "$count enabled · " + if (selectedTab == 0) "App rules" else "Website rules",
+                Scene.PINES, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), selectedTab.toFloat()) {
+                IconButton(onClick = {
+                    if (selectedTab == 0) viewModel.showAddRuleDialog() else viewModel.showAddSiteDialog()
+                }) { Icon(Icons.Default.Add, if (selectedTab == 0) "Add app rule" else "Add website") }
             }
 
             TabRow(selectedTabIndex = selectedTab) {

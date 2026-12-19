@@ -1,6 +1,8 @@
 package com.focusforge.ui.streaks
 
 import android.provider.Settings
+import com.focusforge.ui.components.Scene
+import com.focusforge.ui.components.SceneHeader
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -48,13 +50,7 @@ import java.time.LocalDate
 fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Scaffold(
-        floatingActionButton = {
-            FloatingActionButton(onClick = { viewModel.showAddDialog() }) {
-                Icon(Icons.Outlined.Add, contentDescription = "Add intention", modifier = Modifier.size(20.dp))
-            }
-        }
-    ) { padding ->
+    Scaffold { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -63,32 +59,10 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Rhythm",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Optional check-ins; rest days never erase completed progress",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.openWallpaperStudio() },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Outlined.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Wallpaper")
-                    }
+                SceneHeader("Rhythm", if (state.streaks.isEmpty()) "Start a daily intention" else "Rest days keep your progress",
+                    Scene.DUNES, phase = (state.streaks.size / 7f)) {
+                    IconButton(onClick = { viewModel.openWallpaperStudio() }) { Icon(Icons.Outlined.Wallpaper, "Wallpaper") }
+                    IconButton(onClick = { viewModel.showAddDialog() }) { Icon(Icons.Outlined.Add, "Add intention") }
                 }
             }
 
@@ -102,30 +76,37 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "Choose a quiet rhythm to follow",
+                                text = "What do you want to repeat?",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "Pick a template below or tap the add button for a custom intention.",
+                                text = "Choose a habit or tap + to name your own. Missing a day keeps your earlier check-ins.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val presets = listOf(
-                                    Icons.Outlined.Block to "Short-form pause",
-                                    Icons.Outlined.Timer to "Daily focus block",
-                                    Icons.Outlined.MenuBook to "Evening reading",
-                                    Icons.Outlined.DirectionsWalk to "Outdoor walk"
-                                )
-                                items(presets) { (icon, label) ->
-                                    AssistChip(
-                                        onClick = { viewModel.createStreak(label, "", true) },
-                                        leadingIcon = {
-                                            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        },
-                                        label = { Text(label) }
-                                    )
+                            val presets = listOf(
+                                Icons.Outlined.Block to "Short-form pause",
+                                Icons.Outlined.Timer to "Daily focus block",
+                                Icons.Outlined.MenuBook to "Evening reading",
+                                Icons.Outlined.DirectionsWalk to "Outdoor walk"
+                            )
+                            presets.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.height(IntrinsicSize.Min)) {
+                                    pair.forEach { (icon, label) ->
+                                        Surface(
+                                            onClick = { viewModel.createStreak(label, "", true) },
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            shape = MaterialTheme.shapes.medium,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = .09f)
+                                        ) {
+                                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                                                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

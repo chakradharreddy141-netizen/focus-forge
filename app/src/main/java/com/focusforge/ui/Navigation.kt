@@ -1,6 +1,9 @@
 package com.focusforge.ui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -68,9 +71,11 @@ fun FocusForgeNavHost(
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = androidx.compose.ui.unit.Dp(0f)) {
                     bottomNavItems.forEach { screen ->
                         val selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true
+                        val lift by animateFloatAsState(if (selected) 1.1f else 1f, label = "Tab emphasis")
                         NavigationBarItem(
                             icon = {
                                 Icon(
+                                    modifier = Modifier.graphicsLayer { scaleX = lift; scaleY = lift },
                                     imageVector = if (selected) screen.selectedIcon else screen.unselectedIcon,
                                     contentDescription = screen.label
                                 )
@@ -110,13 +115,14 @@ fun FocusForgeNavHost(
         NavHost(
             navController = navController,
             startDestination = Screen.Home.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             composable(Screen.Home.route) {
                 HomeScreen(
                     onOpenSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToBlocks = { navigateTab(Screen.Blocks.route) },
                     onNavigateToFocus = { navigateTab(Screen.Focus.route) },
+                    onNavigateToStats = { navigateTab(Screen.Stats.route) },
                     onNavigateToPersonality = { navController.navigate(Screen.Personality.route) }
                 )
             }

@@ -41,14 +41,14 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("When a blocked feature is opened", fontWeight = FontWeight.SemiBold)
+                    Text("When you open a blocked feature", fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = state.instantFeatureBlock,
                             onClick = { viewModel.setInstantFeatureBlock(true) },
                             leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Snap Back (Instant)") },
+                            label = { Text("Go back") },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
@@ -81,7 +81,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Note: In-app detectors (Reels, Shorts, Ad-Skip, Study Mode) are best-effort accessibility checks and depend on third-party UI layouts.",
+                        text = if (state.instantFeatureBlock) "Return immediately. App updates can change which features are detected." else "Complete a challenge for temporary access. Detection depends on the app layout.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

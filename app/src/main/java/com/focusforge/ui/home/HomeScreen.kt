@@ -33,6 +33,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit = {},
     onNavigateToBlocks: () -> Unit = {},
     onNavigateToFocus: () -> Unit = {},
+    onNavigateToStats: () -> Unit = {},
     onNavigateToPersonality: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -59,7 +60,7 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("FocusForge", fontSize = 28.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold)
                 }
-                IconButton(onClick = onOpenSettings) {
+                FilledTonalIconButton(onClick = onOpenSettings) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = "Settings",
@@ -139,6 +140,7 @@ fun HomeScreen(
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
                     label = "Focus today",
+                    onClick = onNavigateToFocus,
                     value = formatMinutes(state.todayFocusMinutes),
                     detail = if (state.activeRuleCount == 1) "1 block rule" else "${state.activeRuleCount} block rules",
                     valueColor = MaterialTheme.colorScheme.primary
@@ -146,14 +148,16 @@ fun HomeScreen(
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
                     label = "Blocked",
+                    onClick = onNavigateToBlocks,
                     value = "${state.todayBlockedCount}",
                     detail = "attempts"
                 )
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
                     label = "Screen time",
+                    onClick = { if (state.hasUsagePermission) onNavigateToStats() else DeviceOptimizationHelper.openUsageAccessSettings(context) },
                     value = if (state.hasUsagePermission) formatMinutes(state.todayScreenTimeMinutes) else "Off",
-                    detail = if (state.hasUsagePermission) "${state.todaySteps} steps" else "Grant access"
+                    detail = if (state.hasUsagePermission) "${state.todaySteps} steps" else "Set up"
                 )
             }
         }

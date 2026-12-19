@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
@@ -32,7 +33,7 @@ fun ForgeCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     onClick: (() -> Unit)? = null,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 22.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
@@ -45,7 +46,7 @@ fun ForgeCard(
             color = containerColor,
             border = border
         ) {
-            Column(content = content)
+            Column(Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(.055f), Color.Transparent))), content = content)
         }
     } else {
         Surface(
@@ -54,7 +55,7 @@ fun ForgeCard(
             color = containerColor,
             border = border
         ) {
-            Column(content = content)
+            Column(Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(.055f), Color.Transparent))), content = content)
         }
     }
 }
@@ -123,13 +124,14 @@ fun ForgeMetricTile(
     value: String,
     detail: String,
     modifier: Modifier = Modifier,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: (() -> Unit)? = null
 ) {
-    ForgeCard(modifier = modifier, cornerRadius = 12.dp) {
+    ForgeCard(modifier = modifier, cornerRadius = 18.dp, onClick = onClick) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 10.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
@@ -141,8 +143,8 @@ fun ForgeMetricTile(
             )
             Text(
                 text = value,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = if (value.length > 5) 17.sp else 23.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = valueColor,
                 style = TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1

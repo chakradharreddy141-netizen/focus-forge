@@ -1,5 +1,7 @@
 package com.focusforge.ui.stats
 
+import com.focusforge.ui.components.Scene
+import com.focusforge.ui.components.SceneHeader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,27 +46,13 @@ fun StatsScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Insights",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        SceneHeader("Insights",
+            if (selectedTab == 0) "${state.todayBlockedCount} blocked today" else "Your daily patterns",
+            Scene.TIDE, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), selectedTab.toFloat()) {
             if (selectedTab == 0) {
                 IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
-                    Icon(
-                        Icons.Outlined.Refresh,
-                        contentDescription = "Refresh usage",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (state.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp)
+                    else Icon(Icons.Outlined.Refresh, "Refresh usage")
                 }
             }
         }
@@ -115,9 +103,9 @@ fun StatsScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Usage access missing", fontWeight = FontWeight.Medium)
+                                Text("See time by app", fontWeight = FontWeight.Medium)
                                 Text(
-                                    text = "App time data is unavailable until Android Usage Access is granted. Focus session totals remain accurate.",
+                                    text = "Allow usage access for a weekly breakdown. Focus sessions are tracked separately.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -141,29 +129,45 @@ fun StatsScreen(
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
                         label = "Today",
-                        value = if (state.hasUsagePermission) formatMinutes(state.todayTotalMinutes) else "No access",
-                        detail = "7d avg ${formatMinutes(state.weekTotalMinutes / 7)}"
+                        value = if (state.hasUsagePermission) formatMinutes(state.todayTotalMinutes) else "Off",
+                        detail = if (state.hasUsagePermission) "7d avg ${formatMinutes(state.weekTotalMinutes / 7)}" else "Set up",
+                        onClick = if (state.hasUsagePermission) null else ({ DeviceOptimizationHelper.openUsageAccessSettings(context) })
                     )
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
                         label = "Blocked",
                         value = "${state.todayBlockedCount}",
-                        detail = "${state.weekBlockedCount} this week"
+                        detail = "${state.weekBlockedCount} this week",
+                        onClick = onNavigateToBlocks
                     )
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
                         label = "Focus total",
                         value = formatMinutes(state.totalFocusMinutes),
                         detail = "${state.focusSessions.size} sessions",
-                        valueColor = MaterialTheme.colorScheme.primary
+                        valueColor = MaterialTheme.colorScheme.primary,
+                        onClick = onNavigateToFocus
                     )
                 }
             }
 
-            item {
+            if (state.hasUsagePermission) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ForgeSectionHeader(title = "Weekly screen time")
                     WeeklyBarChart(summary = state.weekSummary)
+                }
+            }
+
+            if (!state.hasUsagePermission && state.focusSessions.isEmpty()) {
+                item {
+                    ForgeCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Your first session", style = MaterialTheme.typography.titleLarge)
+                            Text("Finish a timer to see your focus time here. No extra permissions needed.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(onClick = onNavigateToFocus) { Text("Choose a timer") }
+                        }
+                    }
                 }
             }
 

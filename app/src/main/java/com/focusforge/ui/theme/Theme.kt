@@ -1,6 +1,10 @@
 package com.focusforge.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
@@ -52,6 +56,8 @@ private val DarkColorScheme = darkColorScheme(
     surface = InkSurface,
     onSurface = InkPrimaryText,
     surfaceVariant = InkRaised,
+    surfaceContainerHighest = InkRaised,
+    surfaceContainer = InkSurface,
     onSurfaceVariant = InkSecondaryText,
     outline = InkHairline,
     outlineVariant = InkHairline,
@@ -64,6 +70,8 @@ private val DarkColorScheme = darkColorScheme(
 private val AmoledColorScheme = DarkColorScheme.copy(
     background = Color.Black,
     surface = Color(0xFF101918),
+    surfaceContainerHighest = Color(0xFF142220),
+    surfaceContainer = Color(0xFF101918),
     surfaceVariant = Color(0xFF182523)
 )
 
@@ -82,6 +90,8 @@ private val LightColorScheme = lightColorScheme(
     surface = LightInkSurface,
     onSurface = LightInkText,
     surfaceVariant = LightInkRaised,
+    surfaceContainerHighest = LightInkSurface,
+    surfaceContainer = LightInkRaised,
     onSurfaceVariant = LightInkSecondary,
     outline = LightInkHairline,
     outlineVariant = LightInkHairline,
@@ -132,7 +142,11 @@ fun FocusForgeTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography(),
+        shapes = Shapes(medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(26.dp)),
+        typography = Typography().run {
+            copy(titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp),
+                titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp))
+        },
         content = content
     )
 }

@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.focusforge.ui.components.Scene
+import com.focusforge.ui.components.SceneHeader
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.PermissionController
@@ -136,7 +138,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionHeader("Permissions & Device Setup") }
+            item { SceneHeader("Device access", "Choose what FocusForge can use", Scene.NIGHT) }
 
             item {
                 PermissionCard(
@@ -591,7 +593,7 @@ fun PermissionCard(
             containerColor = if (isGranted)
                 MaterialTheme.colorScheme.surfaceVariant
             else
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                MaterialTheme.colorScheme.surface
         )
     ) {
         Row(
@@ -605,7 +607,7 @@ fun PermissionCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (isGranted) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = title, fontWeight = FontWeight.Medium)
