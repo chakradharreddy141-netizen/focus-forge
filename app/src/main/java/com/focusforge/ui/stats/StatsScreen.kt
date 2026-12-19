@@ -85,6 +85,7 @@ fun StatsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item { com.focusforge.ui.WeeklyCard(state) }
             if (!state.hasUsagePermission) {
                 item {
                     ForgeCard(
@@ -128,23 +129,23 @@ fun StatsScreen(
                 ) {
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        label = "Today",
+                        label = "Today", glyph = Icons.Outlined.PhoneAndroid,
                         value = if (state.hasUsagePermission) formatMinutes(state.todayTotalMinutes) else "Off",
                         detail = if (state.hasUsagePermission) "7d avg ${formatMinutes(state.weekTotalMinutes / 7)}" else "Set up",
                         onClick = if (state.hasUsagePermission) null else ({ DeviceOptimizationHelper.openUsageAccessSettings(context) })
                     )
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        label = "Blocked",
+                        label = "Blocked", glyph = Icons.Outlined.Shield,
                         value = "${state.todayBlockedCount}",
                         detail = "${state.weekBlockedCount} this week",
                         onClick = onNavigateToBlocks
                     )
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
-                        label = "Focus total",
+                        label = "Focus total", glyph = Icons.Outlined.Timer,
                         value = formatMinutes(state.totalFocusMinutes),
-                        detail = "${state.focusSessions.size} sessions",
+                        detail = if (state.focusSessions.size == 1) "1 session" else "${state.focusSessions.size} sessions",
                         valueColor = MaterialTheme.colorScheme.primary,
                         onClick = onNavigateToFocus
                     )

@@ -3,6 +3,7 @@ package com.focusforge.ui.streaks
 import android.provider.Settings
 import com.focusforge.ui.components.Scene
 import com.focusforge.ui.components.SceneHeader
+import com.focusforge.ui.components.tactile
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -97,7 +98,7 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
                                     pair.forEach { (icon, label) ->
                                         Surface(
                                             onClick = { viewModel.createStreak(label, "", true) },
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            modifier = Modifier.weight(1f).fillMaxHeight().tactile(),
                                             shape = MaterialTheme.shapes.medium,
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = .09f)
                                         ) {

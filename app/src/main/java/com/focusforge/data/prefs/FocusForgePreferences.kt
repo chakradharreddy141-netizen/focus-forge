@@ -38,7 +38,9 @@ enum class FlipClockTheme(val label: String) {
     INDIGO_NIGHT("Indigo Moon"),
     TEAL_ALPINE("Teal Pines"),
     WINTER_SLEIGH("Winter Moon"),
-    RETRO_AMBER("Retro Amber")
+    RETRO_AMBER("Retro Amber"),
+    AURORA("Aurora"),
+    ORCHID("Orchid")
 }
 
 enum class FlipClockFont(val label: String) {

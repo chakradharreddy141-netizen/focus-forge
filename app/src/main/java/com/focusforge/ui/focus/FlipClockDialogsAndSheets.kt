@@ -964,8 +964,9 @@ internal fun FlipClockCustomizerDialog(
                 item {
                     Text("Theme & Scenic Backdrop", fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(6.dp))
+                    val themeContext = LocalContext.current
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(FlipClockTheme.entries) { theme ->
+                        items(availableThemes(themeContext)) { theme ->
                             val swatch = FlipClockPalette.from(theme)
                             val selected = currentTheme == theme
                             Column(

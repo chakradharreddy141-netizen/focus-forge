@@ -1,6 +1,7 @@
 package com.focusforge.ui.onboarding
 
 import android.Manifest
+import com.focusforge.ui.components.tactile
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
@@ -51,6 +52,7 @@ import com.focusforge.util.DeviceOptimizationHelper
 
 private enum class Goal(val title: String, val detail: String) {
     TIMER("Just the timer", "Start studying with no permissions."),
+    REELS("Block Reels", "Keep Instagram messages available."),
     SHORTS("Block Shorts", "Keep regular YouTube videos available."),
     YOUTUBE("Block all of YouTube", "Pause the entire Android app."),
     CUSTOM("Choose other distractions", "Pick your apps and websites in Blocks.")
@@ -58,6 +60,13 @@ private enum class Goal(val title: String, val detail: String) {
 
 @HiltViewModel
 class SetupViewModel @Inject constructor(private val rules: BlockRuleDao) : ViewModel() {
+    suspend fun saveReels() {
+        val app = "com.instagram.android"
+        if (rules.getAllRulesOnce().any { it.packageName == app &&
+                (it.blockType == BlockType.FULL_APP || FeatureTarget.REELS in it.featureTargets) }) return
+        rules.insertRule(BlockRule(packageName = app, appName = "Instagram",
+            blockType = BlockType.FEATURE_ONLY, featureTargets = listOf(FeatureTarget.REELS)))
+    }
     suspend fun saveYoutubeRule(shortsOnly: Boolean) {
         val app = "com.google.android.youtube"
         val type = if (shortsOnly) BlockType.FEATURE_ONLY else BlockType.FULL_APP
@@ -72,6 +81,11 @@ class SetupViewModel @Inject constructor(private val rules: BlockRuleDao) : View
 fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel()) {
     var goal by rememberSaveable { mutableStateOf(Goal.TIMER) }
     var permissions by rememberSaveable { mutableStateOf(false) }
+    var planning by rememberSaveable { mutableStateOf(false) }
+    if (planning) com.focusforge.ui.PlanDialog({ planning = false }) {
+        planning = false
+        if (goal == Goal.TIMER) onFinish() else permissions = true
+    }
     var extras by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -127,7 +141,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
             Surface(color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
                     if (!permissions) {
-                        Text("Runs offline. Change your goal anytime in Blocks.",
+                        Text("Edit your plan on Home and your rules in Blocks.",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(bottom = 10.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -136,15 +150,15 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     Button(
                         enabled = !saving,
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                        modifier = Modifier.fillMaxWidth().tactile().heightIn(min = 54.dp),
                         onClick = {
                             when {
-                                goal == Goal.TIMER -> onFinish()
-                                !permissions -> permissions = true
+                                !permissions -> planning = true
                                 else -> {
                                     saving = true
                                     scope.launch {
                                         try {
+                                            if (goal == Goal.REELS) setup.saveReels()
                                             if (goal == Goal.SHORTS || goal == Goal.YOUTUBE) {
                                                 setup.saveYoutubeRule(goal == Goal.SHORTS)
                                             }
@@ -164,8 +178,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                         }
                     ) {
                         Text(when {
-                            goal == Goal.TIMER -> "Open my timer"
-                            !permissions -> "Set up blocking"
+                            !permissions -> "Choose my daily plan"
                             goal == Goal.CUSTOM -> "Continue to Home"
                             hasAccessibility && connected && hasOverlay -> "Save and continue"
                             else -> "Save rule and finish setup later"
@@ -208,7 +221,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Icon(when (choice) {
                                     Goal.TIMER -> Icons.Outlined.Timer
-                                    Goal.SHORTS -> Icons.Outlined.VideoLibrary
+                                    Goal.REELS, Goal.SHORTS -> Icons.Outlined.VideoLibrary
                                     Goal.YOUTUBE -> Icons.Outlined.Block
                                     Goal.CUSTOM -> Icons.Outlined.Tune
                                 }, null, modifier = Modifier.size(22.dp))
@@ -232,6 +245,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                 Text(goal.title, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Text(when (goal) {
+                    Goal.REELS -> "FocusForge checks Instagram’s visible controls for Reels. Detection depends on the app layout."
                     Goal.SHORTS -> "FocusForge checks the YouTube app’s visible controls for Shorts. Detection depends on its layout. Add browser rules separately in Blocks."
                     Goal.YOUTUBE -> "This rule covers the YouTube app. Browser rules are separate."
                     else -> "After setup, open Blocks to choose what to pause."

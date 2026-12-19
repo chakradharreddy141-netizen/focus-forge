@@ -2,6 +2,7 @@ package com.focusforge.ui.focus
 
 import android.content.Context
 import android.os.BatteryManager
+import com.focusforge.ui.components.tactile
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -215,11 +216,12 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                         }
 
                         // Theme shortcuts
+                        val themeContext = LocalContext.current
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(FlipClockTheme.entries) { theme ->
+                            items(availableThemes(themeContext)) { theme ->
                                 val swatch = FlipClockPalette.from(theme)
                                 val selected = state.flipTheme == theme
                                 Box(
@@ -553,7 +555,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                     FilterChip(
                                         selected = selected,
                                         onClick = { viewModel.selectAmbientSound(if (selected) AmbientSound.NONE else sound) },
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).tactile(),
                                         shape = RoundedCornerShape(16.dp),
                                         leadingIcon = { Icon(if (selected) Icons.Default.GraphicEq else icon, null, Modifier.size(18.dp)) },
                                         label = { Text(sound.label, modifier = Modifier.padding(vertical = 8.dp)) }

@@ -1,5 +1,7 @@
 package com.focusforge.ui.home
 
+import com.focusforge.ui.dailyPlan
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +41,13 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var plan by remember { mutableStateOf(context.dailyPlan()) }
+    var editingPlan by remember { mutableStateOf(false) }
+    if (editingPlan) com.focusforge.ui.PlanDialog({ editingPlan = false }) {
+        plan = it
+        editingPlan = false
+    }
+    com.focusforge.ui.Promotion(state)
     var hasAccess by remember { mutableStateOf(DeviceOptimizationHelper.isAccessibilityEnabled(context)) }
     var hasOverlay by remember { mutableStateOf(DeviceOptimizationHelper.canDrawOverlays(context)) }
     LifecycleResumeEffect(state.isServiceRunning) {
@@ -60,6 +69,7 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("FocusForge", fontSize = 28.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold)
                 }
+                TextButton(onClick = { editingPlan = true }) { Text("My plan") }
                 FilledTonalIconButton(onClick = onOpenSettings) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
@@ -72,14 +82,15 @@ fun HomeScreen(
         }
 
         item {
-            StudyPanel(state, viewModel, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
+            StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
         }
         item {
             val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
             val protectionFullyReady = protection == Protection.READY
-            val statusTitle = protection.title
-            val statusDetail = protection.detail
+            val statusTitle = if (state.activeRuleCount == 0) "Choose a distraction" else protection.title
+            val statusDetail = if (state.activeRuleCount == 0) "Block Shorts, an entire app or a website." else protection.detail
             val statusDotColor = when {
+                state.activeRuleCount == 0 -> MaterialTheme.colorScheme.primary
                 protectionFullyReady -> MaterialTheme.colorScheme.tertiary
                 state.isServiceRunning -> MaterialTheme.colorScheme.secondary
                 else -> MaterialTheme.colorScheme.error
@@ -88,6 +99,7 @@ fun HomeScreen(
             ForgeCard(
                 onClick = {
                     when {
+                        state.activeRuleCount == 0 -> onNavigateToBlocks()
                         !hasAccess || !state.isServiceRunning -> DeviceOptimizationHelper.openAccessibilitySettings(context)
                         !hasOverlay -> DeviceOptimizationHelper.openOverlaySettings(context)
                         else -> onNavigateToBlocks()
@@ -139,7 +151,7 @@ fun HomeScreen(
             ) {
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "Focus today",
+                    label = "Focus today", glyph = Icons.Outlined.Timer,
                     onClick = onNavigateToFocus,
                     value = formatMinutes(state.todayFocusMinutes),
                     detail = if (state.activeRuleCount == 1) "1 block rule" else "${state.activeRuleCount} block rules",
@@ -147,14 +159,14 @@ fun HomeScreen(
                 )
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "Blocked",
+                    label = "Blocked", glyph = Icons.Outlined.Shield,
                     onClick = onNavigateToBlocks,
                     value = "${state.todayBlockedCount}",
                     detail = "attempts"
                 )
                 ForgeMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "Screen time",
+                    label = "Screen time", glyph = Icons.Outlined.PhoneAndroid,
                     onClick = { if (state.hasUsagePermission) onNavigateToStats() else DeviceOptimizationHelper.openUsageAccessSettings(context) },
                     value = if (state.hasUsagePermission) formatMinutes(state.todayScreenTimeMinutes) else "Off",
                     detail = if (state.hasUsagePermission) "${state.todaySteps} steps" else "Set up"
@@ -162,44 +174,11 @@ fun HomeScreen(
             }
         }
 
-        // 5. Calm Behavioral Insights Shortcut (non-competitive)
         item {
-            ForgeCard(onClick = onNavigateToPersonality) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Psychology,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Daily insights",
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${state.archetypeTitle} · Focus score ${state.disciplineScore}/100",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            com.focusforge.ui.personality.RankPanel(state.rank, state.earnedToday, onNavigateToPersonality)
         }
 
+        item { com.focusforge.ui.MedalShelf(state.medalDays, onNavigateToFocus) }
         if (state.activeStreaks.isNotEmpty()) {
             item { ForgeSectionHeader(title = "Active rhythm") }
             items(state.activeStreaks.take(3), key = { it.id }) { streak ->

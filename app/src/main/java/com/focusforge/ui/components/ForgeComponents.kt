@@ -36,12 +36,14 @@ fun ForgeCard(
     cornerRadius: Dp = 22.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    val colors = MaterialTheme.colorScheme
+    val border = BorderStroke(1.dp, Brush.linearGradient(listOf(
+        colors.onSurface.copy(.16f), colors.primary.copy(.05f), colors.onSurface.copy(.09f))))
     val shape = RoundedCornerShape(cornerRadius)
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.tactile(.982f),
             shape = shape,
             color = containerColor,
             border = border
@@ -125,6 +127,7 @@ fun ForgeMetricTile(
     detail: String,
     modifier: Modifier = Modifier,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    glyph: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: (() -> Unit)? = null
 ) {
     ForgeCard(modifier = modifier, cornerRadius = 18.dp, onClick = onClick) {
@@ -134,6 +137,13 @@ fun ForgeMetricTile(
                 .padding(horizontal = 10.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (glyph != null) {
+                Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary.copy(.11f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(glyph, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.height(2.dp))
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -143,7 +153,7 @@ fun ForgeMetricTile(
             )
             Text(
                 text = value,
-                fontSize = if (value.length > 5) 17.sp else 23.sp,
+                fontSize = if (value.length > 5) 16.sp else 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = valueColor,
                 style = TextStyle(fontFeatureSettings = "tnum"),

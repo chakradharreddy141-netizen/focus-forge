@@ -381,7 +381,7 @@ class FocusTimerViewModel @Inject constructor(
     fun setFlipBurnInProtection(enabled: Boolean) { viewModelScope.launch { preferences.setFlipBurnInProtection(enabled) } }
 
     fun cycleFlipTheme() {
-        val entries = FlipClockTheme.entries
+        val entries = availableThemes(context)
         val next = entries[(entries.indexOf(uiState.value.flipTheme) + 1) % entries.size]
         setFlipTheme(next)
     }
@@ -583,4 +583,15 @@ class FocusTimerViewModel @Inject constructor(
             Intent(context, FocusTimerService::class.java).setAction(FocusTimerService.ACTION_FINISH_EARLY)
         )
     }
+}
+
+internal fun availableThemes(context: Context): List<FlipClockTheme> {
+    val days = context.getSharedPreferences("quick-study", 0).getInt("medalDays", 0)
+    return FlipClockTheme.entries.filter {
+        when (it) {
+            FlipClockTheme.AURORA -> days >= 3
+            FlipClockTheme.ORCHID -> days >= 7
+            else -> true
+        }
+    }.sortedByDescending { it == FlipClockTheme.AURORA || it == FlipClockTheme.ORCHID }
 }

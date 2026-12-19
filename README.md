@@ -12,6 +12,16 @@ FocusForge eliminates infinite-scroll traps, enforces mindful friction before di
 
 FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
+## Preview 1.9.0
+
+[Download FocusForge Preview for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v1.9.0/FocusForge-Preview-v1.9.0.apk) · [Installation and release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v1.9.0)
+
+- **Home → My plan** pairs a daily focus target with a routine cue. You can use the timer without granting blocking permissions.
+- **Stats → Weekly review** compares completed days. Screen-time estimates require usage records for both seven-day periods.
+- **Home → Your collection** awards medals for days with at least ten minutes of completed focus. Aurora and Orchid unlock on days three and seven. Rest days keep earned progress.
+
+The signed Preview installs separately as `com.focusforge.preview`. Choose Update for an existing Preview installation. The source defaults to the original app identity.
+
 ## Desk clock · 1.8.0
 
 ![Blue hour landscape clock on Android](docs/clock/landscape.png)
@@ -66,7 +76,9 @@ Inspects active browser URL bars locally across Chrome, Brave, Edge, Firefox, Op
 
 ### 6. 18-Tier Discipline Ranks, Quests, Protection & Backup
 - **Screen Time Analytics**: Uses `UsageStatsManager` to track merged foreground intervals, 7-day history, and daily budget enforcement (`StatsScreen`).
-- **18-Tier Rank Progression & Quests**: Persists daily metrics, focus sessions, steps, and real-world offline wins day by day (`daily_progress_logs`) to progress from **Bronze 1..3** through **Silver**, **Gold**, **Platinum**, **Diamond**, and **Spartan 1..3** (`RankSystem`, `PersonalityScreen`), with harder XP thresholds at upper ranks and daily quests to advance faster.
+- **Personal progress**. Tap the medal on Home to check the last seven days, XP earned today and the next of 18 ranks. Tap **How XP works** to open the full ladder. Missing a day costs nothing. There is no public leaderboard.
+- **Daily XP**. Each completed focus minute earns 1 XP up to 120 minutes. The first resisted distraction earns 10 XP. Every 1,000 steps earns 4 XP up to 12,000 steps. Passive phone use and simply adding a rule earn nothing.
+- **Milestones**. Earn another 20, 35 and 55 XP at 10, 25 and 45 total focus minutes respectively. An optional 6,000-step goal adds 40 XP. Logging one offline activity earns 60 XP. Editing it does not award a second bonus. Existing daily XP totals are protected when scoring changes.
 - **Bedtime Guardian**: Scheduled overnight wind-down protection window wrapping accurately across midnight.
 - **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.
 - **Anti-Tamper, Dialer Safety & Nuclear Lock**: Optional timed strict lockout (`strictLockUntilEpochMs`), Device Admin uninstall prompt (`FocusForgeDeviceAdmin`), and deliberate 45-second Hold override protection for Settings access (`antiTamperGuard`). Emergency and dialer apps are never blocked.

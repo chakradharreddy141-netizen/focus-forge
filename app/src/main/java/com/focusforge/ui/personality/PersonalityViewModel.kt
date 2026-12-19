@@ -153,10 +153,7 @@ class PersonalityViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             uiState.mapNotNull { it.report?.todayProgressLog }.distinctUntilChanged().collect { todayLog ->
-                val existing = dailyProgressLogDao.getForDate(todayLog.date)
-                if (existing != todayLog) {
-                    dailyProgressLogDao.upsert(todayLog)
-                }
+                dailyProgressLogDao.recordProgress(todayLog)
             }
         }
         refreshAnalysis()
@@ -175,7 +172,7 @@ class PersonalityViewModel @Inject constructor(
             val today = LocalDate.now()
             val currentReport = uiState.value.report
             val existing = dailyProgressLogDao.getForDate(today)
-            val baseLog = currentReport?.todayProgressLog ?: existing ?: DailyProgressLog(date = today)
+            val baseLog = currentReport?.todayProgressLog?.takeIf { it.date == today } ?: existing ?: DailyProgressLog(date = today)
             val updatedBreakdown = RankSystem.calculateDailyXp(
                 steps = baseLog.steps,
                 screenMinutes = baseLog.screenMinutes,
@@ -189,8 +186,8 @@ class PersonalityViewModel @Inject constructor(
             val priorXp = dailyProgressLogDao.getAllLogsAscOnce()
                 .filter { it.date != today }
                 .sumOf { it.totalXpEarnedToday }
-            val newRank = RankSystem.rankForXp(priorXp + updatedBreakdown.totalXp)
-            dailyProgressLogDao.upsert(
+            val newRank = RankSystem.rankForXp(priorXp + maxOf(updatedBreakdown.totalXp, existing?.totalXpEarnedToday ?: 0))
+            dailyProgressLogDao.recordProgress(
                 baseLog.copy(
                     baseXp = updatedBreakdown.baseXp,
                     questXp = updatedBreakdown.questXp,
@@ -198,7 +195,7 @@ class PersonalityViewModel @Inject constructor(
                     completedQuestIds = updatedBreakdown.completedQuestIds,
                     offlineQuestNote = clean,
                     rankTitleAtEnd = newRank.currentRank.title
-                )
+                ), editingNote = true
             )
         }
     }

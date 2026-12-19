@@ -191,7 +191,7 @@ object PersonalityAnalyzer {
             hasData = hasData
         )
 
-        val dailyXp = RankSystem.calculateDailyXp(
+        val calculated = RankSystem.calculateDailyXp(
             steps = totalSteps,
             screenMinutes = todayScreenMins,
             resistedCount = resistedCount,
@@ -202,7 +202,9 @@ object PersonalityAnalyzer {
             offlineQuestNote = persistedTodayNote
         )
 
-        val priorDays = historicalLogs.filter { it.date != today }
+        val dailyXp = RankSystem.preserveEarned(calculated,
+            historicalLogs.firstOrNull { it.date == today }?.totalXpEarnedToday ?: 0)
+        val priorDays = historicalLogs.filter { it.date < today }
         val cumulativeXp = priorDays.sumOf { it.totalXpEarnedToday } + dailyXp.totalXp
         val rankProgress = RankSystem.rankForXp(cumulativeXp)
 

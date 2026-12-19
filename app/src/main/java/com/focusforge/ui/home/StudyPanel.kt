@@ -1,5 +1,16 @@
 package com.focusforge.ui.home
 
+import com.focusforge.ui.components.tactile
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -66,11 +77,11 @@ internal fun Horizon(modifier: Modifier, progress: Float = 0f) {
 
 @Composable
 internal fun StudyPanel(
-    state: HomeUiState, viewModel: HomeViewModel, edit: () -> Unit, more: () -> Unit
+    state: HomeUiState, viewModel: HomeViewModel, plan: com.focusforge.ui.DailyPlan, edit: () -> Unit, more: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("quick-study", 0) }
-    var minutes by remember { mutableIntStateOf(prefs.getInt("duration", 25)) }
+    var minutes by remember(plan) { mutableIntStateOf(prefs.getInt("duration", 10)) }
     val running = state.activeTimerState == TimerState.RUNNING
     val active = running || state.activeTimerState == TimerState.PAUSED
     val elapsed = state.activeElapsedMs
@@ -81,7 +92,7 @@ internal fun StudyPanel(
         else -> (state.activeRemainingMs.coerceAtLeast(0) + 999) / 1000
     }
     var failed by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Night)) {
+    Column(Modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(26.dp)).background(Night)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 164.dp)) {
             Horizon(Modifier.matchParentSize(), progress)
             Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
@@ -89,16 +100,24 @@ internal fun StudyPanel(
                     running -> "IN SESSION"
                     active -> "PAUSED"
                     state.activeTimerState == TimerState.FINISHED -> "SESSION COMPLETE"
-                    else -> "STUDY TIMER"
+                    else -> "FOCUS TIMER"
                 }, color = Mint, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
-                    fontWeight = FontWeight.Medium, fontSize = if (seconds >= 6000) 43.sp else 54.sp,
-                    letterSpacing = (-2).sp, lineHeight = 65.sp, maxLines = 1)
+                AnimatedContent(
+                    targetState = seconds,
+                    transitionSpec = {
+                        (slideInVertically { it / 3 } + fadeIn(tween(165))) togetherWith
+                            (slideOutVertically { -it / 3 } + fadeOut(tween(115)))
+                    }, label = "Clock roll"
+                ) { time ->
+                    Text("%02d:%02d".format(time / 60, time % 60), color = Color.White,
+                        fontWeight = FontWeight.Medium, fontSize = if (time >= 6000) 43.sp else 54.sp,
+                        letterSpacing = (-2).sp, lineHeight = 65.sp, maxLines = 1)
+                }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = edit)
                     .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Edit, null, tint = Mint, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(state.todayIntention.ifBlank { "Set an intention" }, color = Color.White,
+                    Text(state.todayIntention.ifBlank { "What will you work on?" }, color = Color.White,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                 }
             }
@@ -106,18 +125,29 @@ internal fun StudyPanel(
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!active) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (choice in listOf(15,25,50)) {
-                        val selected = minutes == choice
-                        val bg by animateColorAsState(if (selected) Color(0xFF355D53) else Color.Transparent, label = "Duration")
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(bg)
-                            .semantics { this.selected = selected }
-                            .clickable(role = Role.Button) {
-                                minutes = choice
-                                prefs.edit().putInt("duration", choice).apply()
-                            }.heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
-                            Text("$choice min", color = if (selected) Mint else Color(0xFFBED5D1),
-                                fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                val choices = listOf(10, 15, 25, 50)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BoxWithConstraints(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        .background(Color(0x66071519)).padding(3.dp)) {
+                        val cell = maxWidth / choices.size
+                        val x by animateDpAsState(cell * choices.indexOf(minutes).coerceAtLeast(0),
+                            spring(.83f, 425f), label = "Duration slider")
+                        Box(Modifier.offset(x=x).width(cell).height(48.dp)
+                            .background(Color(0xFF284E49), RoundedCornerShape(16.dp))
+                            .border(1.dp,Mint.copy(.24f),RoundedCornerShape(16.dp)))
+                        Row(Modifier.fillMaxWidth()) {
+                            choices.forEach { choice ->
+                                val selected = choice == minutes
+                                Box(Modifier.weight(1f).height(48.dp).tactile(.92f)
+                                    .semantics { this.selected = selected }
+                                    .clickable(role=Role.Button, onClickLabel="Set $choice minutes") {
+                                        minutes = choice
+                                        prefs.edit().putInt("duration",choice).apply()
+                                    }, contentAlignment=Alignment.Center) {
+                                    Text("${choice}m", color=if(selected) Mint else Color(0xFFBED5D1),
+                                        fontSize=14.sp, fontWeight=if(selected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
                         }
                     }
                     IconButton(onClick = more) { Icon(Icons.Outlined.Tune, "Timer settings and plans", tint = Mint) }
@@ -135,17 +165,29 @@ internal fun StudyPanel(
                         active -> viewModel.resumeActiveFocus()
                         else -> failed = !viewModel.startStudy(minutes)
                     }
-                }, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Night),
-                    contentPadding = PaddingValues(10.dp), shape = RoundedCornerShape(16.dp)) {
+                }, modifier = Modifier.weight(1f).tactile(.95f).heightIn(min = 56.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFC0F9E7),Mint,Color(0xFF73D8B9))),RoundedCornerShape(28.dp))
+                    .border(1.dp,Color.White.copy(.5f),RoundedCornerShape(28.dp)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Night),
+                    contentPadding = PaddingValues(10.dp), shape = RoundedCornerShape(28.dp)) {
                     Icon(if (running) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(5.dp))
-                    Text(if (running) "Pause" else if (active) "Resume" else "Start studying", fontWeight = FontWeight.Bold)
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = if (running) "Pause" else if (active) "Resume" else "Start focus",
+                        label = "Timer action"
+                    ) { Text(it, fontWeight = FontWeight.Bold) }
                 }
                 if (active) {
                     TextButton(onClick = viewModel::finishEarlyActiveFocus) { Text("Done", color = Mint) }
                     IconButton(onClick = viewModel::stopActiveFocus) { Icon(Icons.Outlined.Stop, "Stop without saving", tint = Color.White) }
                 }
+            }
+            if (!active) {
+                val left = plan.goal - state.todayFocusMinutes
+                val hint = if (left <= 0) "Daily goal reached · ${plan.goal} min" else
+                    "${plan.cue} · $left min left of ${plan.goal} today"
+                Text(hint, color = Mint, modifier = Modifier.align(Alignment.CenterHorizontally),
+                    style = MaterialTheme.typography.labelMedium)
             }
             if (failed && !active) Text("Timer couldn’t start. Open timer settings and retry.", color = Color.White)
         }

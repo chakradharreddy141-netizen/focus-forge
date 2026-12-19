@@ -52,6 +52,12 @@ data class FlipClockPalette(
 ) {
     companion object {
         fun from(theme: FlipClockTheme): FlipClockPalette = when (theme) {
+            FlipClockTheme.AURORA -> FlipClockPalette(
+                Color(0xFF031E25), Color(0xFF144B51), Color(0xFF083238), Color(0xFF01191E),
+                Color(0xFFBDFFE4), Color(0xFF9CDDD6), Color(0xFF74FFB4), Color(0xFF113A43))
+            FlipClockTheme.ORCHID -> FlipClockPalette(
+                Color(0xFF1D1028), Color(0xFF52295C), Color(0xFF371B44), Color(0xFF150A1C),
+                Color(0xFFFFDFEC), Color(0xFFDFBCED), Color(0xFFFFA2C8), Color(0xFF422249))
             FlipClockTheme.MIDNIGHT -> FlipClockPalette(
                 background = Color(0xFF000000),
                 cardTop = Color(0xFF20313B),
@@ -176,6 +182,39 @@ fun FlipClockBackdropCanvas(
         val w = size.width
         val h = size.height
         when (theme) {
+            FlipClockTheme.AURORA -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF051425), palette.background, Color(0xFF0C4041))))
+                repeat(6) { i ->
+                    val y = h * (.63f + i * .065f)
+                    val ribbon = Path().apply {
+                        moveTo(0f, y)
+                        cubicTo(w * .43f, y - h * .5f, w * .74f, y + h * .25f, w, y - h * .52f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(ribbon, Brush.verticalGradient(
+                        listOf(Color(0x227B9AFF), Color(0x1902EBB9), Color.Transparent),
+                        startY = y - h * .48f, endY = y + h * .12f))
+                }
+                repeat(40) { i ->
+                    drawCircle(Color.White.copy(alpha = .32f), w * .0014f,
+                        Offset(w * ((i * 47) % 101) / 101f, h * ((i * 31) % 59) / 100f))
+                }
+            }
+            FlipClockTheme.ORCHID -> {
+                drawRect(Brush.radialGradient(listOf(Color(0xFF68395F), palette.background),
+                    center = Offset(w * .18f, h), radius = w * .83f))
+                repeat(8) { i ->
+                    val petal = Path().apply {
+                        moveTo(w * .74f, h * 1.08f)
+                        cubicTo(w * (.25f + i * .11f), h * .81f, w * (.05f + i * .18f),
+                            h * (.58f - i * .046f), w * .74f, h * 1.08f)
+                        close()
+                    }
+                    drawPath(petal, Color(0x16FFC1E4))
+                }
+            }
             FlipClockTheme.CORAL_BEACH -> {
                 // Warm sunset sky subtle glow
                 drawRect(

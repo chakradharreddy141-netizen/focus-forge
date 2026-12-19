@@ -1,5 +1,11 @@
 package com.focusforge.ui.blocks
 
+import com.focusforge.ui.components.tactile
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,12 +64,13 @@ internal fun PlatformShieldCard(
 ) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
 
-    Card {
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "Expand")
+    com.focusforge.ui.components.ForgeCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .tactile().clickable { expanded = !expanded }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -88,7 +95,7 @@ internal fun PlatformShieldCard(
                     )
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = Icons.Default.ExpandMore, modifier = Modifier.rotate(turn),
                     contentDescription = null
                 )
             }
@@ -116,10 +123,12 @@ internal fun FeatureToggleRow(
     isDanger: Boolean = false,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val indicator by animateColorAsState(
+        if (checked && enabled) MaterialTheme.colorScheme.primary.copy(.11f) else Color.Transparent, label = "Rule")
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().tactile().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(indicator).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -148,7 +157,7 @@ internal fun FeatureToggleRow(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
 }
 

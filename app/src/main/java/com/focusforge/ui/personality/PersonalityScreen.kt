@@ -49,7 +49,7 @@ fun PersonalityScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Personality Development", fontWeight = FontWeight.Bold) },
+                title = { Text("Your progress", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -128,6 +128,20 @@ fun PersonalityDashboardContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 18-Tier Rank Hero Card (Bronze 1 -> Spartan 3)
+        item {
+            RankProgressHeroCard(report = report)
+        }
+
+        // Daily Rank-Up Quests Card
+        item {
+            QuestsCard(
+                quests = report.dailyXp.quests,
+                offlineNote = report.todayProgressLog.offlineQuestNote,
+                onOpenOfflineQuestDialog = { showOfflineQuestDialog = true }
+            )
+        }
+
         // Health Connect Full-Day Step Sync Card (matches Google Fit / wearables)
         if (!state.hasHealthConnectStepsPermission &&
             state.healthConnectStatus != HealthConnectStepSyncManager.Status.UNAVAILABLE
@@ -226,25 +240,25 @@ fun PersonalityDashboardContent(
                         FilterChip(
                             selected = state.analysisCadenceDaily,
                             onClick = { viewModel.setAnalysisCadenceDaily(true) },
-                            label = { Text("Once Daily (Recommended)") },
+                            label = { Text("Daily") },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = !state.analysisCadenceDaily,
                             onClick = { viewModel.setAnalysisCadenceDaily(false) },
-                            label = { Text("Real-Time Updates") },
+                            label = { Text("Live") },
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     val cadenceNote = if (state.analysisCadenceDaily) {
                         if (report.isEndOfDayWindow) {
-                            "Evening digest ready: reviewing your full day once avoids dashboard obsession while capturing late-night habits."
+                            "Your evening summary is ready."
                         } else {
-                            "Daily Digest mode: full reflection locks in after 8:00 PM tonight (live preview shown below)."
+                            "Check back after 8 pm for a full day’s trends."
                         }
                     } else {
-                        "Live mode: scores, churn, and remedies adjust immediately on every app unlock or block toggle."
+                        "Patterns update as you use your shields."
                     }
                     Text(
                         text = cadenceNote,
@@ -253,20 +267,6 @@ fun PersonalityDashboardContent(
                     )
                 }
             }
-        }
-
-        // 18-Tier Rank Hero Card (Bronze 1 -> Spartan 3)
-        item {
-            RankProgressHeroCard(report = report)
-        }
-
-        // Daily Rank-Up Quests Card
-        item {
-            QuestsCard(
-                quests = report.dailyXp.quests,
-                offlineNote = report.todayProgressLog.offlineQuestNote,
-                onOpenOfflineQuestDialog = { showOfflineQuestDialog = true }
-            )
         }
 
         // Telemetry Summary Row (Steps, Screen Time, Resistance, Rule Churn)

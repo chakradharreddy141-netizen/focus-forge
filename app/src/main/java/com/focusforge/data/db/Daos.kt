@@ -234,6 +234,17 @@ interface FocusPlanDao {
 
 @Dao
 interface DailyProgressLogDao {
+    @Transaction
+    suspend fun recordProgress(log: DailyProgressLog, editingNote: Boolean = false) {
+        val previous = getForDate(log.date)
+        if (previous == log) return
+        if (previous != null && !editingNote &&
+            (previous.offlineQuestNote != log.offlineQuestNote || previous.totalXpEarnedToday >= log.totalXpEarnedToday)
+        ) return
+        val keep = maxOf(previous?.totalXpEarnedToday ?: 0, log.totalXpEarnedToday)
+        upsert(log.copy(totalXpEarnedToday = keep, baseXp = keep - log.questXp))
+    }
+
     @Query("SELECT * FROM daily_progress_logs ORDER BY date DESC")
     fun getAllLogs(): Flow<List<DailyProgressLog>>
 

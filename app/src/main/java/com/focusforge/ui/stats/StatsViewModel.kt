@@ -30,6 +30,9 @@ data class StatsUiState(
     val todayLogs: List<UsageLog> = emptyList(),
     val todayTotalMinutes: Int = 0,
     val todayBlockedCount: Int = 0,
+    val today: LocalDate = LocalDate.now(),
+    val screenHistory: Map<LocalDate, Int> = emptyMap(),
+    val focusHistory: Map<LocalDate, Int> = emptyMap(),
     val weekSummary: List<DaySummary> = emptyList(),
     val weekTotalMinutes: Int = 0,
     val weekBlockedCount: Int = 0,
@@ -50,7 +53,7 @@ class StatsViewModel @Inject constructor(
     private val _isSyncing = MutableStateFlow(false)
 
     private val dateLogsFlow = currentDateFlow().flatMapLatest { today ->
-        val weekStart = today.minusDays(6)
+        val weekStart = today.minusDays(14)
         combine(
             usageLogDao.getLogsForDate(today),
             usageLogDao.getLogsForRange(weekStart, today)
@@ -76,19 +79,22 @@ class StatsViewModel @Inject constructor(
             )
         }
 
+        val completed = sessions.filter { it.status == SessionStatus.COMPLETED }
         StatsUiState(
             hasUsagePermission = usageStatsRepository.hasUsagePermission(),
             isSyncing = syncing,
             todayLogs = todayLogs.sortedByDescending { it.totalMinutes },
             todayTotalMinutes = todayLogs.sumOf { it.totalMinutes },
             todayBlockedCount = todayLogs.sumOf { it.blockedCount },
+            today = today,
+            screenHistory = weekLogs.groupBy { it.date }.mapValues { (_, logs) -> logs.sumOf { it.totalMinutes } },
+            focusHistory = completed.groupBy { it.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+                .mapValues { (_, sessionsOnDay) -> sessionsOnDay.sumOf { it.completedMinutes } },
             weekSummary = weekSummary,
             weekTotalMinutes = weekSummary.sumOf { it.totalMinutes },
             weekBlockedCount = weekSummary.sumOf { it.blockedCount },
-            focusSessions = sessions,
-            totalFocusMinutes = sessions
-                .filter { it.status == SessionStatus.COMPLETED }
-                .sumOf { it.completedMinutes },
+            focusSessions = completed,
+            totalFocusMinutes = completed.sumOf { it.completedMinutes },
             journalEntries = journals
         )
     }.stateIn(

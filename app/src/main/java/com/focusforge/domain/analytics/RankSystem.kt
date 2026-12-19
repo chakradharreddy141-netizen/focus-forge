@@ -49,8 +49,8 @@ data class DailyXpBreakdown(
 
 object RankSystem {
 
-    const val QUEST_HOLD_THE_LINE = "iron_walls"
-    const val QUEST_URGE_CIRCUIT = "urge_master"
+    const val QUEST_START = "focus_10"
+    const val QUEST_RHYTHM = "focus_25"
     const val QUEST_DEEP_WORK = "deep_work"
     const val QUEST_BODY_OVER_SCROLL = "stride_goal"
     const val QUEST_OFFLINE_CRAFT = "offline_craft"
@@ -110,6 +110,14 @@ object RankSystem {
         )
     }
 
+    fun nextFocusGoal(minutes: Int): Int? = listOf(10, 25, 45).firstOrNull { it > minutes }
+
+    // A day is counted once, even after edits or a change in scoring rules.
+    fun preserveEarned(current: DailyXpBreakdown, previous: Int): DailyXpBreakdown {
+        val retained = (previous - current.totalXp).coerceAtLeast(0)
+        return current.copy(baseXp = current.baseXp + retained, totalXp = current.totalXp + retained)
+    }
+
     fun calculateDailyXp(
         steps: Int,
         screenMinutes: Int,
@@ -120,45 +128,36 @@ object RankSystem {
         focusMinutes: Int,
         offlineQuestNote: String
     ): DailyXpBreakdown {
-        val urgeXp = (resistedCount.coerceAtLeast(0) * 18).coerceAtMost(120)
-        val focusXp = ((focusMinutes.coerceAtLeast(0) / 10) * 8).coerceAtMost(120)
-        val movementXp = ((steps.coerceAtLeast(0) / 1000) * 6).coerceAtMost(72)
-        val restraintXp = when {
-            screenMinutes <= 0 -> 0
-            screenMinutes <= 180 -> 35
-            screenMinutes <= 240 -> 20
-            screenMinutes <= 300 -> 10
-            else -> 0
-        }
-        val presenceXp = if (steps > 0 || resistedCount > 0 || focusMinutes > 0 || screenMinutes > 0) 15 else 0
-        val baseXp = urgeXp + focusXp + movementXp + restraintXp + presenceXp
-
-        val holdLineDone = activeRulesCount > 0 && clearedRulesCount == 0 && unlockedCount <= 1
-        val urgeMasterDone = resistedCount >= 3
+        // No points for opening the phone, accumulating triggers or merely saving a rule.
+        val focus = focusMinutes.coerceAtLeast(0)
+        val baseXp = focus.coerceAtMost(120) + (steps.coerceIn(0, 12000) / 1000) * 4 +
+            if (resistedCount > 0) 10 else 0
+        val startDone = focus >= 10
+        val rhythmDone = focus >= 25
         val deepWorkDone = focusMinutes >= 45
         val strideGoalDone = steps >= 6000
         val offlineDone = offlineQuestNote.isNotBlank()
 
         val quests = listOf(
             DailyQuestStatus(
-                id = QUEST_HOLD_THE_LINE,
-                title = "Hold the Line",
-                description = "Keep your active shields intact (0 cleared rules, <= 1 unlock today)",
-                rewardXp = 50,
-                isCompleted = holdLineDone,
-                progressLabel = if (holdLineDone) "Complete" else "$clearedRulesCount cleared / $unlockedCount unlocks"
+                id = QUEST_START,
+                title = "Make a start",
+                description = "Finish 10 focused minutes",
+                rewardXp = 20,
+                isCompleted = startDone,
+                progressLabel = "${focus.coerceAtMost(10)}/10 min"
             ),
             DailyQuestStatus(
-                id = QUEST_URGE_CIRCUIT,
-                title = "Urge Circuit Breaker",
-                description = "Resist at least 3 distracted app/site triggers today",
-                rewardXp = 45,
-                isCompleted = urgeMasterDone,
-                progressLabel = "${resistedCount.coerceAtMost(3)}/3 resisted"
+                id = QUEST_RHYTHM,
+                title = "Find your rhythm",
+                description = "Build up to 25 minutes across sessions",
+                rewardXp = 35,
+                isCompleted = rhythmDone,
+                progressLabel = "${focus.coerceAtMost(25)}/25 min"
             ),
             DailyQuestStatus(
                 id = QUEST_DEEP_WORK,
-                title = "Deep Work Block",
+                title = "Deep work",
                 description = "Complete 45+ minutes in Focus Timer sessions today",
                 rewardXp = 55,
                 isCompleted = deepWorkDone,
@@ -166,15 +165,15 @@ object RankSystem {
             ),
             DailyQuestStatus(
                 id = QUEST_BODY_OVER_SCROLL,
-                title = "Body Over Scroll",
-                description = "Walk 6,000+ steps instead of mindless scrolling",
+                title = "Take a walk",
+                description = "Reach 6,000 steps if tracking is on",
                 rewardXp = 40,
                 isCompleted = strideGoalDone,
                 progressLabel = "${steps.coerceAtMost(6000)}/6,000 steps"
             ),
             DailyQuestStatus(
                 id = QUEST_OFFLINE_CRAFT,
-                title = "Real-World Offline Quest",
+                title = "Time offline",
                 description = "Log one meaningful offline action today (book, sport, craft, walk)",
                 rewardXp = 60,
                 isCompleted = offlineDone,

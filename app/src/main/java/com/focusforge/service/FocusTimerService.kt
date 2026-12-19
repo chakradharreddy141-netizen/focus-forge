@@ -366,12 +366,11 @@ class FocusTimerService : Service() {
             val recordedMinutes = if (completed && active.type != FocusType.STOPWATCH && remainingMs.value == 0L) {
                 active.durationMinutes
             } else {
-                val mins = (elapsedMs.value / 60000L).toInt()
-                if (completed && elapsedMs.value > 0L) maxOf(1, mins) else mins
+                (elapsedMs.value.coerceAtLeast(0L) / 60_000L).toInt()
             }
             focusSessionDao.updateSession(active.copy(
                 completedMinutes = recordedMinutes,
-                status = if (completed) SessionStatus.COMPLETED else SessionStatus.ABANDONED
+                status = if (completed && recordedMinutes > 0) SessionStatus.COMPLETED else SessionStatus.ABANDONED
             ))
         }
         preferences.clearActiveTimerState()

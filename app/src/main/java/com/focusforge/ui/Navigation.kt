@@ -1,6 +1,20 @@
 package com.focusforge.ui
 
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.focusforge.ui.components.tactile
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,37 +82,37 @@ fun FocusForgeNavHost(
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = androidx.compose.ui.unit.Dp(0f)) {
-                    bottomNavItems.forEach { screen ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true
-                        val lift by animateFloatAsState(if (selected) 1.1f else 1f, label = "Tab emphasis")
-                        NavigationBarItem(
-                            icon = {
-                                Icon(
-                                    modifier = Modifier.graphicsLayer { scaleX = lift; scaleY = lift },
-                                    imageVector = if (selected) screen.selectedIcon else screen.unselectedIcon,
-                                    contentDescription = screen.label
-                                )
-                            },
-                            label = { Text(screen.label) },
-                            selected = selected,
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            onClick = {
-                                navController.navigate(screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                val index = bottomNavItems.indexOfFirst { it.route == currentDestination?.route }.coerceAtLeast(0)
+                val colors = MaterialTheme.colorScheme
+                val capsule = RoundedCornerShape(32.dp)
+                BoxWithConstraints(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+                    .fillMaxWidth().clip(capsule).background(colors.surface)
+                    .border(1.dp, colors.onSurface.copy(.12f), capsule).padding(5.dp)) {
+                    val tab = maxWidth / bottomNavItems.size
+                    val left by animateDpAsState(tab * index, spring(.79f, 380f), label = "Selected tab")
+                    Box(Modifier.offset(x = left).width(tab).height(60.dp)
+                        .background(colors.primary, RoundedCornerShape(28.dp)))
+                    Row(Modifier.fillMaxWidth().selectableGroup()) {
+                        bottomNavItems.forEachIndexed { i, screen ->
+                            val active = i == index
+                            val tint by animateColorAsState(if (active) colors.onPrimary else colors.onSurfaceVariant,
+                                tween(160), label = "Tab ink")
+                            val scale by animateFloatAsState(if (active) 1.1f else .94f, spring(.58f,420f),label="Tab lift")
+                            Column(Modifier.weight(1f).height(60.dp).tactile(.90f).clip(capsule)
+                                .selectable(active, role = Role.Tab, onClick = {
+                                    if (!active) navController.navigate(screen.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                }), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                                Icon(if (active) screen.selectedIcon else screen.unselectedIcon, null,
+                                    Modifier.size(21.dp).graphicsLayer { scaleX=scale; scaleY=scale }, tint=tint)
+                                Text(screen.label, color=tint, fontSize=11.sp, lineHeight=14.sp,
+                                    fontWeight=if(active) FontWeight.Bold else FontWeight.Medium, maxLines=1)
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -115,6 +129,12 @@ fun FocusForgeNavHost(
         NavHost(
             navController = navController,
             startDestination = Screen.Home.route,
+            enterTransition = {
+                val direction = if (bottomNavItems.indexOfFirst { it.route == targetState.destination.route } >
+                    bottomNavItems.indexOfFirst { it.route == initialState.destination.route }) 1 else -1
+                fadeIn(tween(190)) + slideInHorizontally(tween(280)) { direction * it / 9 }
+            },
+            exitTransition = { fadeOut(tween(120)) + scaleOut(tween(160), targetScale = .98f) },
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             composable(Screen.Home.route) {
