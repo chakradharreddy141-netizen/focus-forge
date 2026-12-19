@@ -166,7 +166,6 @@ internal fun FullscreenFlipClockOverlay(
     landscapeScale: Float,
     brightness: Float,
     burnInProtection: Boolean,
-    hideNotificationsFullscreen: Boolean,
     activeSound: AmbientSound,
     now: ZonedDateTime,
     timerFirst: String,
@@ -192,7 +191,8 @@ internal fun FullscreenFlipClockOverlay(
     ) {
         val view = LocalView.current
         val context = LocalContext.current
-        var showHud by remember { mutableStateOf(false) }
+        val deskDnd = rememberDeskControls(now.second)
+        var showHud by remember { mutableStateOf(true) }
 
         val dialogWindow = (view.parent as? DialogWindowProvider)?.window
             ?: (context as? ComponentActivity)?.window
@@ -210,7 +210,7 @@ internal fun FullscreenFlipClockOverlay(
             }
         }
 
-        DisposableEffect(view, keepScreenOn, brightness, hideNotificationsFullscreen) {
+        DisposableEffect(view, keepScreenOn, brightness, palette.background) {
             val prevKeepOn = view.keepScreenOn
             view.keepScreenOn = keepScreenOn
 
@@ -234,16 +234,6 @@ internal fun FullscreenFlipClockOverlay(
                 }
             }
 
-            // Silence incoming notification pop-ups via DND during Fullscreen Desk mode if access granted
-            val notifMgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            var previousInterruptionFilter: Int? = null
-            if (hideNotificationsFullscreen && notifMgr.isNotificationPolicyAccessGranted) {
-                previousInterruptionFilter = notifMgr.currentInterruptionFilter
-                if (previousInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALARMS) {
-                    runCatching { notifMgr.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS) }
-                }
-            }
-
             onDispose {
                 view.keepScreenOn = prevKeepOn
                 dialogWindow?.let { win ->
@@ -253,11 +243,7 @@ internal fun FullscreenFlipClockOverlay(
                     win.attributes = attrs
                     WindowCompat.getInsetsController(win, view).show(WindowInsetsCompat.Type.systemBars())
                 }
-                previousInterruptionFilter?.let { prev ->
-                    if (notifMgr.isNotificationPolicyAccessGranted) {
-                        runCatching { notifMgr.setInterruptionFilter(prev) }
-                    }
-                }
+
             }
         }
 
@@ -278,6 +264,7 @@ internal fun FullscreenFlipClockOverlay(
                 modifier = Modifier.matchParentSize()
             )
 
+            if (theme == FlipClockTheme.MIDNIGHT) Horizon(palette, now.second, showSeconds)
             val stageWidth = maxWidth
             val stageHeight = maxHeight
             val isLandscape = stageWidth > stageHeight
@@ -343,7 +330,7 @@ internal fun FullscreenFlipClockOverlay(
 
                     if (isLandscape) {
                         val count = if (thirdText != null) 3 else 2
-                        val maxSide = minOf((stageWidth - 48.dp) / count, stageHeight * 0.90f)
+                        val maxSide = minOf((stageWidth - 48.dp) / count, stageHeight * 0.76f)
                         val side = (maxSide * landscapeScale.coerceIn(0.55f, 1.0f)).coerceIn(96.dp, 350.dp)
                         val digitSp = (side.value * 0.54f).sp
                         val tileGap = (18.dp * landscapeScale.coerceIn(0.6f, 1.0f)).coerceIn(10.dp, 22.dp)
@@ -399,7 +386,7 @@ internal fun FullscreenFlipClockOverlay(
                             }
                         } else {
                             val cardW = (stageWidth * 0.80f).coerceIn(220.dp, 340.dp)
-                            val cardH = minOf(cardW * 0.92f, (stageHeight - 108.dp) / 2f).coerceIn(190.dp, 310.dp)
+                            val cardH = minOf(cardW * 0.92f, (stageHeight - 158.dp) / 2f).coerceIn(112.dp, 310.dp)
                             val digitSp = (minOf(cardW, cardH).value * 0.56f).sp
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(26.dp),
@@ -489,24 +476,14 @@ internal fun FullscreenFlipClockOverlay(
                     }
                     Surface(
                         onClick = {
-                            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                            if (!nm.isNotificationPolicyAccessGranted) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
+                            deskDnd.toggle()
                         },
                         color = palette.chipContainer.copy(alpha = 0.9f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        val dndReady = (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                            .isNotificationPolicyAccessGranted
                         Text(
-                            text = if (hideNotificationsFullscreen && dndReady) "Alerts Silenced" else "Allow DND",
-                            color = if (hideNotificationsFullscreen && dndReady) palette.accent else palette.subtleText,
+                            text = deskDnd.label,
+                            color = if (deskDnd.on && !palette.isLightSurface) palette.accent else palette.digitColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -947,7 +924,6 @@ internal fun FlipClockCustomizerDialog(
     landscapeScale: Float,
     brightness: Float,
     burnInProtection: Boolean,
-    hideNotificationsFullscreen: Boolean,
     onSelectTheme: (FlipClockTheme) -> Unit,
     onSelectFont: (FlipClockFont) -> Unit,
     onSelectDisplayStyle: (FlipClockDisplayStyle) -> Unit,
@@ -959,12 +935,9 @@ internal fun FlipClockCustomizerDialog(
     onChangeLandscapeScale: (Float) -> Unit,
     onChangeBrightness: (Float) -> Unit,
     onToggleBurnInProtection: (Boolean) -> Unit,
-    onToggleHideNotifications: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val notifMgr = remember { context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager }
-    val dndGranted = notifMgr.isNotificationPolicyAccessGranted
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1096,17 +1069,7 @@ internal fun FlipClockCustomizerDialog(
                     SettingSwitchRow("Show Date & Weekday", showDate, onToggleDate)
                     SettingSwitchRow("Mechanical Flip Click Sound", flipTickSound, onToggleFlipTickSound)
                     SettingSwitchRow("OLED Burn-In Shift", burnInProtection, onToggleBurnInProtection)
-                    SettingSwitchRow("Hide Notifications in Fullscreen", hideNotificationsFullscreen) { checked ->
-                        onToggleHideNotifications(checked)
-                        if (checked && !dndGranted) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        }
-                    }
+                    Text("Tap DND in the fullscreen clock to silence alerts for that session.", style = MaterialTheme.typography.bodySmall)
                     SettingSwitchRow("Keep Screen Awake", keepScreenOn, onToggleKeepScreenOn)
                 }
             }

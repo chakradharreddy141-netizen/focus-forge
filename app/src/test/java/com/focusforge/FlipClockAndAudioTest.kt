@@ -20,12 +20,12 @@ class FlipClockAndAudioTest {
         assertEquals(labels.size, labels.distinct().size)
         assertTrue(labels.all { it.isNotBlank() })
         assertEquals("Off", AmbientSound.NONE.label)
-        assertEquals("Real Rain", AmbientSound.RAIN.label)
-        assertEquals("Ocean Waves", AmbientSound.BROWN_NOISE.label)
-        assertEquals("Campfire", AmbientSound.FIREPLACE.label)
-        assertEquals("Wind & Chimes", AmbientSound.FOREST_WIND.label)
-        assertEquals("432Hz Focus Pad", AmbientSound.FOCUS_DRONE.label)
-        assertEquals("Soft Desk Fan", AmbientSound.WHITE_NOISE.label)
+        assertEquals("Rainfall", AmbientSound.RAIN.label)
+        assertEquals("Ocean waves", AmbientSound.BROWN_NOISE.label)
+        assertEquals("Fireplace", AmbientSound.FIREPLACE.label)
+        assertEquals("Birdsong", AmbientSound.FOREST_WIND.label)
+        assertEquals("Summer night", AmbientSound.FOCUS_DRONE.label)
+        assertEquals("Coffee shop", AmbientSound.WHITE_NOISE.label)
     }
 
     @Test
@@ -67,7 +67,7 @@ class FlipClockAndAudioTest {
         assertFalse(defaults.flipTickSoundEnabled)
         assertEquals(0.88f, defaults.flipLandscapeScale, 0.001f)
         assertTrue(defaults.flipBurnInProtection)
-        assertTrue(defaults.flipHideNotificationsFullscreen)
+        assertEquals(6, AmbientSound.entries.mapNotNull { it.recording }.distinct().size)
         assertEquals(-1f, defaults.flipBrightness, 0.001f)
         assertEquals("", defaults.todayIntention)
         assertEquals("", defaults.todayIntentionDate)

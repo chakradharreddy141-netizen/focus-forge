@@ -83,7 +83,6 @@ data class FocusUiState(
     val flipLandscapeScale: Float = 0.88f,
     val flipBrightness: Float = -1f,
     val flipBurnInProtection: Boolean = true,
-    val flipHideNotificationsFullscreen: Boolean = true,
     val flipWorldZones: List<String> = emptyList(),
     val showFlipCustomizer: Boolean = false,
     val showWorldClockModal: Boolean = false,
@@ -273,7 +272,6 @@ class FocusTimerViewModel @Inject constructor(
             flipLandscapeScale = settings.flipLandscapeScale,
             flipBrightness = settings.flipBrightness,
             flipBurnInProtection = settings.flipBurnInProtection,
-            flipHideNotificationsFullscreen = settings.flipHideNotificationsFullscreen,
             flipWorldZones = settings.flipWorldZones,
             showFlipCustomizer = flipUi.customizerOpen,
             showWorldClockModal = flipUi.worldModalOpen,
@@ -381,7 +379,6 @@ class FocusTimerViewModel @Inject constructor(
     fun setFlipLandscapeScale(scale: Float) { viewModelScope.launch { preferences.setFlipLandscapeScale(scale) } }
     fun setFlipBrightness(brightness: Float) { viewModelScope.launch { preferences.setFlipBrightness(brightness) } }
     fun setFlipBurnInProtection(enabled: Boolean) { viewModelScope.launch { preferences.setFlipBurnInProtection(enabled) } }
-    fun setFlipHideNotificationsFullscreen(enabled: Boolean) { viewModelScope.launch { preferences.setFlipHideNotificationsFullscreen(enabled) } }
 
     fun cycleFlipTheme() {
         val entries = FlipClockTheme.entries

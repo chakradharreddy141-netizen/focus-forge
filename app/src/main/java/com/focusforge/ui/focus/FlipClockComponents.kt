@@ -54,13 +54,13 @@ data class FlipClockPalette(
         fun from(theme: FlipClockTheme): FlipClockPalette = when (theme) {
             FlipClockTheme.MIDNIGHT -> FlipClockPalette(
                 background = Color(0xFF000000),
-                cardTop = Color(0xFF1D1D1F),
-                cardBottom = Color(0xFF19191B),
+                cardTop = Color(0xFF20313B),
+                cardBottom = Color(0xFF15232E),
                 hingeLine = Color(0xFF000000),
-                digitColor = Color(0xFFC8C8CA),
-                subtleText = Color(0xFFB4B4B8),
+                digitColor = Color(0xFFFFF4DF),
+                subtleText = Color(0xFFD8E7E5),
                 accent = Color(0xFF64FFDA),
-                chipContainer = Color(0xFF18181B)
+                chipContainer = Color(0xFF0A1923)
             )
             FlipClockTheme.PAPER_LIGHT -> FlipClockPalette(
                 background = Color(0xFFF4F4F6),
@@ -500,7 +500,7 @@ fun SplitFlapTile(
             )
         }
 
-        // Signature razor-clean horizontal split line across center (no clunky metal side clips)
+        // Split line and two recessed hinge pins
         val splitHeight = if (palette.isLightSurface) 1.5.dp else 2.5.dp
         Box(
             modifier = Modifier
@@ -509,6 +509,14 @@ fun SplitFlapTile(
                 .background(palette.hingeLine)
                 .align(Alignment.Center)
         )
+        Canvas(Modifier.matchParentSize()) {
+            val r = size.minDimension * .015f
+            for (x in listOf(size.width * .055f, size.width * .945f)) {
+                val middle = center.y
+                drawLine(palette.hingeLine, Offset(x, middle - 2*r), Offset(x, middle + 2*r), r * 2, StrokeCap.Round)
+                drawLine(palette.subtleText.copy(.48f), Offset(x, middle - 1.55f*r), Offset(x, middle + 1.55f*r), r * .7f, StrokeCap.Round)
+            }
+        }
     }
 }
 
@@ -528,7 +536,11 @@ private fun FlapHalfSurface(
         modifier = Modifier
             .fillMaxSize()
             .clip(clipShape)
-            .background(baseColor),
+            .background(Brush.verticalGradient(listOf(
+                androidx.compose.ui.graphics.lerp(baseColor, Color.White, if (isTop) .065f else .02f),
+                baseColor,
+                androidx.compose.ui.graphics.lerp(baseColor, Color.Black, .08f)
+            ))),
         contentAlignment = Alignment.Center
     ) {
         Text(

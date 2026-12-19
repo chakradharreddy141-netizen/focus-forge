@@ -30,7 +30,7 @@ enum class WallpaperTemplate {
 }
 
 enum class FlipClockTheme(val label: String) {
-    MIDNIGHT("Pure Black"),
+    MIDNIGHT("Blue hour"),
     PAPER_LIGHT("Paper White"),
     WARM_CREAM("Warm Oat"),
     CORAL_BEACH("Coral Coast"),
@@ -107,7 +107,6 @@ data class FocusForgeSettings(
     val flipLandscapeScale: Float = 0.88f,
     val flipBrightness: Float = -1f,
     val flipBurnInProtection: Boolean = true,
-    val flipHideNotificationsFullscreen: Boolean = true,
     val todayIntention: String = "",
     val todayIntentionDate: String = "",
     val flipWorldZonesCsv: String = "America/New_York,Europe/London,Asia/Tokyo"
@@ -178,7 +177,6 @@ class FocusForgePreferences @Inject constructor(
         val FLIP_LANDSCAPE_SCALE = floatPreferencesKey("flip_landscape_scale")
         val FLIP_BRIGHTNESS = floatPreferencesKey("flip_brightness")
         val FLIP_BURN_IN_PROTECTION = booleanPreferencesKey("flip_burn_in_protection")
-        val FLIP_HIDE_NOTIFS_FULLSCREEN = booleanPreferencesKey("flip_hide_notifs_fullscreen")
         val TODAY_INTENTION = stringPreferencesKey("today_intention")
         val TODAY_INTENTION_DATE = stringPreferencesKey("today_intention_date")
         val FLIP_WORLD_ZONES = stringPreferencesKey("flip_world_zones")
@@ -257,7 +255,6 @@ class FocusForgePreferences @Inject constructor(
             flipLandscapeScale = (prefs[Keys.FLIP_LANDSCAPE_SCALE] ?: 0.88f).coerceIn(0.55f, 1.0f),
             flipBrightness = prefs[Keys.FLIP_BRIGHTNESS] ?: -1f,
             flipBurnInProtection = prefs[Keys.FLIP_BURN_IN_PROTECTION] ?: true,
-            flipHideNotificationsFullscreen = prefs[Keys.FLIP_HIDE_NOTIFS_FULLSCREEN] ?: true,
             todayIntention = prefs[Keys.TODAY_INTENTION] ?: "",
             todayIntentionDate = prefs[Keys.TODAY_INTENTION_DATE] ?: "",
             flipWorldZonesCsv = prefs[Keys.FLIP_WORLD_ZONES] ?: "America/New_York,Europe/London,Asia/Tokyo"
@@ -365,7 +362,6 @@ class FocusForgePreferences @Inject constructor(
         it[Keys.FLIP_BRIGHTNESS] = if (brightness < 0f) -1f else brightness.coerceIn(0.05f, 1.0f)
     }
     suspend fun setFlipBurnInProtection(enabled: Boolean) = update { it[Keys.FLIP_BURN_IN_PROTECTION] = enabled }
-    suspend fun setFlipHideNotificationsFullscreen(enabled: Boolean) = update { it[Keys.FLIP_HIDE_NOTIFS_FULLSCREEN] = enabled }
     suspend fun setTodayIntention(intention: String, dateStr: String) = update {
         it[Keys.TODAY_INTENTION] = intention.trim()
         it[Keys.TODAY_INTENTION_DATE] = dateStr

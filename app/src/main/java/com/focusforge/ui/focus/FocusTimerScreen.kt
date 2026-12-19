@@ -92,15 +92,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
         }.getOrNull()
     }
 
-    Scaffold(
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { viewModel.openNewPlanDialog() },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Add Routine") }
-            )
-        }
-    ) { padding ->
+    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -108,7 +100,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Flip Clock Stage Surface matching com.wssc.simpleclock ("Flip Clock: World Clock")
+            // Clock preview
             item {
                 Box(
                     modifier = Modifier
@@ -121,6 +113,9 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                         modifier = Modifier.matchParentSize()
                     )
 
+                    if (state.flipTheme == FlipClockTheme.MIDNIGHT) {
+                        Horizon(palette, nowZoned.second, false, Modifier.matchParentSize(), compact = true)
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -143,7 +138,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                                 )
                                 Text(
                                     text = if (state.timerState == TimerState.RUNNING) "Focus shield engaged"
-                                    else "${state.flipTheme.label} · Tap clock for full desk view",
+                                    else "Tap for desk mode",
                                     color = palette.subtleText,
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -219,7 +214,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             }
                         }
 
-                        // Quick Theme Swatch Strip (1-tap live switch across all 9 Simple Flip Clock themes)
+                        // Theme shortcuts
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -257,7 +252,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             }
                         }
 
-                        // Hero Clock Stage (Exact shot_0 / shot_2 / shot_4 / shot_6 styles; tap enters Fullscreen)
+                        // Tap to enter desk mode
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -522,7 +517,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 }
             }
 
-            // 3. Acoustic Soundscape Synthesizer (6 distinct 44.1kHz procedural environments)
+            // 3. Offline field recordings
             item {
                 ForgeCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -534,7 +529,7 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Acoustic soundscapes", fontWeight = FontWeight.Medium)
+                                Text("Field recordings", fontWeight = FontWeight.Medium)
                             }
                             if (state.activeSound != AmbientSound.NONE) {
                                 TextButton(onClick = { viewModel.selectAmbientSound(AmbientSound.NONE) }) {
@@ -543,13 +538,27 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(AmbientSound.entries) { sound ->
-                                FilterChip(
-                                    selected = state.activeSound == sound,
-                                    onClick = { viewModel.selectAmbientSound(sound) },
-                                    label = { Text(sound.label) }
-                                )
+                        AmbientSound.entries.drop(1).chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { sound ->
+                                    val selected = state.activeSound == sound
+                                    val icon = when (sound) {
+                                        AmbientSound.RAIN -> Icons.Default.WaterDrop
+                                        AmbientSound.BROWN_NOISE -> Icons.Default.Waves
+                                        AmbientSound.FIREPLACE -> Icons.Default.LocalFireDepartment
+                                        AmbientSound.FOREST_WIND -> Icons.Default.Park
+                                        AmbientSound.FOCUS_DRONE -> Icons.Default.Nightlight
+                                        else -> Icons.Default.Coffee
+                                    }
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { viewModel.selectAmbientSound(if (selected) AmbientSound.NONE else sound) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(16.dp),
+                                        leadingIcon = { Icon(if (selected) Icons.Default.GraphicEq else icon, null, Modifier.size(18.dp)) },
+                                        label = { Text(sound.label, modifier = Modifier.padding(vertical = 8.dp)) }
+                                    )
+                                }
                             }
                         }
                         if (state.activeSound != AmbientSound.NONE) {
@@ -703,7 +712,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 landscapeScale = state.flipLandscapeScale,
                 brightness = state.flipBrightness,
                 burnInProtection = state.flipBurnInProtection,
-                hideNotificationsFullscreen = state.flipHideNotificationsFullscreen,
                 activeSound = state.activeSound,
                 now = nowZoned,
                 timerFirst = timerFirst,
@@ -745,7 +753,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 landscapeScale = state.flipLandscapeScale,
                 brightness = state.flipBrightness,
                 burnInProtection = state.flipBurnInProtection,
-                hideNotificationsFullscreen = state.flipHideNotificationsFullscreen,
                 onSelectTheme = { viewModel.setFlipTheme(it) },
                 onSelectFont = { viewModel.setFlipFont(it) },
                 onSelectDisplayStyle = { viewModel.setFlipDisplayStyle(it) },
@@ -757,7 +764,6 @@ fun FocusTimerScreen(viewModel: FocusTimerViewModel = hiltViewModel()) {
                 onChangeLandscapeScale = { viewModel.setFlipLandscapeScale(it) },
                 onChangeBrightness = { viewModel.setFlipBrightness(it) },
                 onToggleBurnInProtection = { viewModel.setFlipBurnInProtection(it) },
-                onToggleHideNotifications = { viewModel.setFlipHideNotificationsFullscreen(it) },
                 onDismiss = { viewModel.closeFlipCustomizer() }
             )
         }

@@ -10,7 +10,17 @@
 
 FocusForge eliminates infinite-scroll traps, enforces mindful friction before distracting apps open, and builds durable focus habits without subscriptions, ads, accounts, or cloud telemetry.
 
-The entire app runs locally on your device. FocusForge intentionally declares **zero `INTERNET` permission** in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml), making it physically impossible for your app usage, screen time, journal entries, or accessibility events to leave your phone.
+FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
+
+## Desk clock · 1.8.0
+
+![Blue hour landscape clock on Android](docs/clock/landscape.png)
+
+Tap the clock in Focus to fill the screen. Turn your phone sideways to put it on a desk, even with system rotation locked. Tap again to reveal the controls.
+
+**DND is optional every time.** Granting permission leaves alerts unchanged. Tap DND to allow alarms only for this clock session. Tap again or close the clock to end it. If Android is already managing DND, the clock leaves it alone.
+
+Choose from six [field recordings](app/src/main/assets/SOUNDS.md) and set the volume before you settle in. Tap the active sound to stop it.
 
 ---
 
@@ -45,7 +55,7 @@ When a restricted app or time-capped feature triggers a gate (`BlockOverlayActiv
 ### 3. Flip Clock Desk Studio, Focus Routines & Ambient Audio
 - **3D Mechanical Split-Flap Flip Clock**: True 3D page-turn animations across Clock, Pomodoro, Countdown Timer, and Stopwatch modes with portrait and edge-to-edge landscape fullscreen Desk Mode, keep-screen-on support, 5 themes (`Classic Obsidian`, `Paper Ivory`, `Retro Amber`, `Mint Desk`, `Slate Ink`), 3 font styles, 12h/24h toggle, and optional seconds/date strip.
 - **Offline World Clocks, Floating Overlay & Widget**: Track multiple global city time zones offline via `ZoneId`, launch a draggable mini Floating Flip Clock overlay (`FloatingClockService`), or pin the minimalist `FlipClockWidgetProvider` directly to your home screen.
-- **Calm Focus Routines & Audio Synthesizer**: Schedule named sessions with **Normal / Focus / Strict** intensity modes alongside procedural offline audio (**Rain**, **Brown Noise**, **White Noise**, **40Hz Focus Drone**) in [`AmbientSoundEngine.kt`](app/src/main/java/com/focusforge/domain/timer/AmbientSoundEngine.kt) and live `Data Stream Today` metrics.
+- **Focus routines** combine a schedule with a blocking mode and an offline recording.
 
 ### 4. Browser Website Shield (Smart Sub-Path Snap-Back)
 Inspects active browser URL bars locally across Chrome, Brave, Edge, Firefox, Opera (`com.opera.browser`, Mini, GX), Vivaldi, Kiwi, DuckDuckGo, Samsung Internet, and HeyTap Browser to enforce custom rules or the offline Adult Shield. Sub-path rules such as `m.youtube.com/shorts` can snap back or return directly to `https://m.youtube.com/` inside the browser so you never lose access to the browser or get trapped reloading a Shorts tab.
@@ -130,7 +140,7 @@ FocusForge/
 ### Option 1: Install Pre-Built APK (GitHub Releases)
 [Download the latest signed APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/latest) or build from source below.
 
-**Upgrading from v1.6.0** — The GitHub APK used a temporary debug certificate. Version 1.7.0 uses a dedicated release key, so Android requires a fresh installation. Export your settings under **Settings → Backup & Share Config** before uninstalling. Uninstalling removes local data. The configuration backup excludes private journals, session history and usage logs. Keep your current installation if you need that history.
+**Already using Preview?** Choose the Preview APK to keep your settings. Standard 1.7.x installations use the standard APK. The original 1.6.0 GitHub release used a different signer. Keep it installed if you need its history and install Preview alongside it. Transfer supported settings through **Settings → Backup & Share Config**. Journals, session history and usage logs remain in the old app. Enable just one accessibility service.
 
 Choose a timer or a distraction during setup. Home starts a study timer in one tap and shows the next step if blocking needs attention. Under **Blocks → Websites**, enter a rule and tap **Test a link** to preview its scope without opening the address.
 

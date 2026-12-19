@@ -53,6 +53,7 @@
         <!-- Main Activity -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize"
             android:exported="true"
             android:theme="@style/Theme.FocusForge">
             <intent-filter>
