@@ -31,6 +31,7 @@ data class StatsUiState(
     val todayTotalMinutes: Int = 0,
     val todayBlockedCount: Int = 0,
     val today: LocalDate = LocalDate.now(),
+    val appAttempts: Map<LocalDate, Map<String, Int>> = emptyMap(),
     val screenHistory: Map<LocalDate, Int> = emptyMap(),
     val focusHistory: Map<LocalDate, Int> = emptyMap(),
     val weekSummary: List<DaySummary> = emptyList(),
@@ -87,6 +88,8 @@ class StatsViewModel @Inject constructor(
             todayTotalMinutes = todayLogs.sumOf { it.totalMinutes },
             todayBlockedCount = todayLogs.sumOf { it.blockedCount },
             today = today,
+            appAttempts = weekLogs.filter { it.blockedCount > 0 }.groupBy { it.date }
+                .mapValues { (_, day) -> day.groupBy { it.appName }.mapValues { (_, rows) -> rows.sumOf { it.blockedCount } } },
             screenHistory = weekLogs.groupBy { it.date }.mapValues { (_, logs) -> logs.sumOf { it.totalMinutes } },
             focusHistory = completed.groupBy { it.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
                 .mapValues { (_, sessionsOnDay) -> sessionsOnDay.sumOf { it.completedMinutes } },

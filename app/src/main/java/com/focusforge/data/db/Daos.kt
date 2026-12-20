@@ -8,6 +8,15 @@ import java.time.LocalDate
 
 @Dao
 interface BlockRuleDao {
+    @Transaction
+    suspend fun applyProfile(selected: List<BlockRule>, profile: com.focusforge.domain.engine.Profile): Boolean {
+        val edits = com.focusforge.domain.engine.scheduleEdits(
+            selected, getAllRulesOnce(), profile, java.time.Instant.now()
+        ) ?: return false
+        for (rule in edits) updateRule(rule)
+        return true
+    }
+
     @Query("SELECT * FROM block_rules WHERE packageName = :pkg ORDER BY createdAt DESC, id DESC")
     suspend fun getSavedRules(pkg: String): List<BlockRule>
 

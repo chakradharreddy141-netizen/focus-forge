@@ -22,9 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focusforge.domain.model.Streak
 import com.focusforge.domain.model.UsageLog
 import com.focusforge.ui.components.ForgeCard
-import com.focusforge.ui.components.ForgeMetricTile
 import com.focusforge.ui.components.ForgeSectionHeader
-import com.focusforge.ui.components.ForgeStatusKeycap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -82,100 +80,15 @@ fun HomeScreen(
         }
 
         item {
-            StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
+            Column {
+                SessionReceipt(state, plan.goal)
+                StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
+            }
         }
+        item { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality) }
         item {
             val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
-            val protectionFullyReady = protection == Protection.READY
-            val statusTitle = if (state.activeRuleCount == 0) "Choose a distraction" else protection.title
-            val statusDetail = if (state.activeRuleCount == 0) "Block Shorts, an entire app or a website." else protection.detail
-            val statusDotColor = when {
-                state.activeRuleCount == 0 -> MaterialTheme.colorScheme.primary
-                protectionFullyReady -> MaterialTheme.colorScheme.tertiary
-                state.isServiceRunning -> MaterialTheme.colorScheme.secondary
-                else -> MaterialTheme.colorScheme.error
-            }
-
-            ForgeCard(
-                onClick = {
-                    when {
-                        state.activeRuleCount == 0 -> onNavigateToBlocks()
-                        !hasAccess || !state.isServiceRunning -> DeviceOptimizationHelper.openAccessibilitySettings(context)
-                        !hasOverlay -> DeviceOptimizationHelper.openOverlaySettings(context)
-                        else -> onNavigateToBlocks()
-                    }
-                }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ForgeStatusKeycap(
-                                label = statusTitle,
-                                active = protectionFullyReady,
-                                dotColor = statusDotColor
-                            )
-                        }
-                        Text(
-                            text = statusDetail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        // 4. Factual Evidence Row (numbers only, tabular numerals)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ForgeMetricTile(
-                    modifier = Modifier.weight(1f),
-                    label = "Focus today", glyph = Icons.Outlined.Timer,
-                    onClick = onNavigateToFocus,
-                    value = formatMinutes(state.todayFocusMinutes),
-                    detail = if (state.activeRuleCount == 1) "1 block rule" else "${state.activeRuleCount} block rules",
-                    valueColor = MaterialTheme.colorScheme.primary
-                )
-                ForgeMetricTile(
-                    modifier = Modifier.weight(1f),
-                    label = "Blocked", glyph = Icons.Outlined.Shield,
-                    onClick = onNavigateToBlocks,
-                    value = "${state.todayBlockedCount}",
-                    detail = "attempts"
-                )
-                ForgeMetricTile(
-                    modifier = Modifier.weight(1f),
-                    label = "Screen time", glyph = Icons.Outlined.PhoneAndroid,
-                    onClick = { if (state.hasUsagePermission) onNavigateToStats() else DeviceOptimizationHelper.openUsageAccessSettings(context) },
-                    value = if (state.hasUsagePermission) formatMinutes(state.todayScreenTimeMinutes) else "Off",
-                    detail = if (state.hasUsagePermission) "${state.todaySteps} steps" else "Set up"
-                )
-            }
-        }
-
-        item {
-            com.focusforge.ui.personality.RankPanel(state.rank, state.earnedToday, onNavigateToPersonality)
+            ShieldSummary(state, protection, onNavigateToBlocks)
         }
 
         item { com.focusforge.ui.MedalShelf(state.medalDays, onNavigateToFocus) }

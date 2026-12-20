@@ -529,7 +529,7 @@ object PersonalityAnalyzer {
         if (offlineNoteBlank) {
             add(
                 HabitRemedy(
-                    title = "Claim Today's Offline Quest (+60 XP)",
+                    title = "Claim Today's Offline Quest (+10 XP)",
                     reason = "Real growth happens off-screen: reading, training, cooking, or talking face to face.",
                     actionStep = "Step away from the phone for 20 minutes to finish one offline activity, then log it above.",
                     category = RemedyCategory.OFFLINE

@@ -111,7 +111,7 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
                         }
                     }
                 }
-                Text("${minutes.sum()} min recorded in 7 days · ${minutes.count { it>0 }} focus days",
+                Text("${minutes.sum()} min recorded in 7 days · ${minutes.count { it>0 }} focus ${if (minutes.count { it > 0 } == 1) "day" else "days"}",
                     style=MaterialTheme.typography.bodyMedium)
                 Text("Today  ·  ${report.dailyXp.baseXp} base XP  +  ${report.dailyXp.questXp} bonus XP",
                     style=MaterialTheme.typography.bodySmall)
@@ -216,7 +216,7 @@ internal fun QuestsCard(
                     ) {
                         Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (offlineNote.isBlank()) "Log time offline (+60 XP)" else "Edit today’s note")
+                        Text(if (offlineNote.isBlank()) "Log time offline (+10 XP)" else "Edit today’s note")
                     }
                 }
                 HorizontalDivider()
@@ -310,7 +310,7 @@ internal fun OfflineQuestDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(note) }, enabled = note.isNotBlank()) {
-                Text(if (initialNote.isBlank()) "Save +60 XP" else "Save changes")
+                Text(if (initialNote.isBlank()) "Save +10 XP" else "Save changes")
             }
         },
         dismissButton = {

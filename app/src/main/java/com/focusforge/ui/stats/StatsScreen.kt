@@ -85,7 +85,7 @@ fun StatsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item { com.focusforge.ui.WeeklyCard(state) }
+            item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
             if (!state.hasUsagePermission) {
                 item {
                     ForgeCard(

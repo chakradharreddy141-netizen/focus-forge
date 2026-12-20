@@ -45,7 +45,7 @@ private val Night = Color(0xFF0A2728)
 
 /** The sun travels from the high ridge to the horizon as the session progresses. */
 @Composable
-internal fun Horizon(modifier: Modifier, progress: Float = 0f) {
+internal fun Horizon(modifier: Modifier, progress: Float = 0f, days: Int = 0) {
     val position by animateFloatAsState(progress.coerceIn(0f, 1f), tween(820), label = "Sun position")
     Canvas(modifier) {
         val w = size.width
@@ -71,6 +71,19 @@ internal fun Horizon(modifier: Modifier, progress: Float = 0f) {
             }
             drawPath(ridge, Color(color))
         }
+        // Each qualifying day grows a new pine along the ridge.
+        repeat(days.coerceIn(0, 30)) { i ->
+            val x = w * (.985f - ((i * 11) % 30) * .017f)
+            val base = h * (.85f + .065f * sin(x / w * 9f))
+            val height = h * (.11f + .022f * (i % 5))
+            val pine = Path().apply {
+                moveTo(x, base - height)
+                lineTo(x + height * .21f, base)
+                lineTo(x - height * .21f, base)
+                close()
+            }
+            drawPath(pine, Color(0xFF0B3433))
+        }
         drawRect(Brush.horizontalGradient(listOf(Color(0xEF0A2529), Color(0xB40A2529), Color.Transparent), endX = w * .77f))
     }
 }
@@ -94,7 +107,8 @@ internal fun StudyPanel(
     var failed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(26.dp)).background(Night)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 164.dp)) {
-            Horizon(Modifier.matchParentSize(), progress)
+            Horizon(Modifier.matchParentSize(),
+                if (active) progress else state.todayFocusMinutes.toFloat() / plan.goal, state.medalDays)
             Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
                 Text(when {
                     running -> "IN SESSION"

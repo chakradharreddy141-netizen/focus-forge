@@ -38,6 +38,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { ProtectionPanel(state, viewModel) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(modifier = Modifier.padding(14.dp)) {

@@ -28,3 +28,29 @@ fun weeklyReview(today: LocalDate, focus: Map<LocalDate, Int>, screen: Map<Local
 }
 
 fun earnedDays(previous: Int, totals: Collection<Int>) = maxOf(previous, totals.count { it >= 10 })
+
+data class RoutineInsight(val time: String, val days: Int)
+data class DistractionInsight(val app: String, val attempts: Int, val days: Int)
+
+// Count distinct dates so repeatedly restarting a timer cannot create a routine.
+fun routineInsight(today: LocalDate, starts: List<java.time.LocalDateTime>): RoutineInsight? {
+    val groups = starts.filter { it.toLocalDate() in today.minusDays(13)..today }
+        .groupBy { when (it.hour) {
+            in 5..11 -> "morning"
+            in 12..16 -> "afternoon"
+            in 17..21 -> "evening"
+            else -> "night"
+        } }.mapValues { (_, times) -> times.map { it.toLocalDate() }.distinct().size }
+    val best = groups.maxByOrNull { it.value } ?: return null
+    if (best.value < 3 || groups.values.count { it == best.value } > 1) return null
+    return RoutineInsight(best.key, best.value)
+}
+
+fun repeatedDistraction(today: LocalDate, logs: Map<LocalDate, Map<String, Int>>): DistractionInsight? =
+    logs.filterKeys { it in today.minusDays(6)..today }.values
+        .flatMap { it.entries }.filter { it.value > 0 && it.key.isNotBlank() }
+        .groupBy { it.key }.map { (app, records) ->
+            DistractionInsight(app, records.sumOf { it.value }, records.size)
+        }.filter { it.days >= 2 && it.attempts >= 3 }
+        .sortedWith(compareByDescending<DistractionInsight> { it.days }.thenByDescending { it.attempts }.thenBy { it.app })
+        .firstOrNull()

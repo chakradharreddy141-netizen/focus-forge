@@ -52,7 +52,7 @@ import com.focusforge.util.DeviceOptimizationHelper
 
 private enum class Goal(val title: String, val detail: String) {
     TIMER("Just the timer", "Start studying with no permissions."),
-    REELS("Block Reels", "Keep Instagram messages available."),
+    REELS("Block Reels", "Combine with either YouTube option."),
     SHORTS("Block Shorts", "Keep regular YouTube videos available."),
     YOUTUBE("Block all of YouTube", "Pause the entire Android app."),
     CUSTOM("Choose other distractions", "Pick your apps and websites in Blocks.")
@@ -80,6 +80,8 @@ class SetupViewModel @Inject constructor(private val rules: BlockRuleDao) : View
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel()) {
     var goal by rememberSaveable { mutableStateOf(Goal.TIMER) }
+    var reels by rememberSaveable { mutableStateOf(false) }
+    val combined = reels && (goal == Goal.SHORTS || goal == Goal.YOUTUBE)
     var permissions by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
     if (planning) com.focusforge.ui.PlanDialog({ planning = false }) {
@@ -158,7 +160,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                                     saving = true
                                     scope.launch {
                                         try {
-                                            if (goal == Goal.REELS) setup.saveReels()
+                                            if (reels) setup.saveReels()
                                             if (goal == Goal.SHORTS || goal == Goal.YOUTUBE) {
                                                 setup.saveYoutubeRule(goal == Goal.SHORTS)
                                             }
@@ -207,13 +209,24 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     }
                 }
                 item {
-                    Text("How would you like to start?", modifier = Modifier.padding(vertical = 6.dp),
+                    Text("What would you like to pause?", modifier = Modifier.padding(vertical = 6.dp),
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Goal.entries.forEach { choice ->
                     item(key = choice.name) {
-                        val chosen = choice == goal
-                        Surface(onClick = { goal = choice }, shape = RoundedCornerShape(18.dp),
+                        val chosen = if (choice == Goal.REELS) reels else choice == goal
+                        Surface(onClick = {
+                            when (choice) {
+                                Goal.REELS -> {
+                                    reels = !reels
+                                    if (goal != Goal.SHORTS && goal != Goal.YOUTUBE)
+                                        goal = if (reels) Goal.REELS else Goal.TIMER
+                                }
+                                Goal.SHORTS, Goal.YOUTUBE -> goal = if (!chosen) choice
+                                    else if (reels) Goal.REELS else Goal.TIMER
+                                else -> { reels = false; goal = choice }
+                            }
+                        }, shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth().semantics { selected = chosen },
                             color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
@@ -229,7 +242,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                                     Text(choice.title, fontWeight = FontWeight.SemiBold)
                                     Text(choice.detail, style = MaterialTheme.typography.bodySmall)
                                 }
-                                RadioButton(selected = chosen, onClick = null)
+                                Checkbox(checked = chosen, onCheckedChange = null)
                             }
                         }
                     }
@@ -242,9 +255,9 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     Spacer(Modifier.width(6.dp))
                     Text("Change goal")
                 }
-                Text(goal.title, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (combined) "Reels + " + (if (goal == Goal.SHORTS) "Shorts" else "YouTube") else goal.title, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text(when (goal) {
+                Text((if (combined) "Instagram Reels will also be blocked. " else "") + when (goal) {
                     Goal.REELS -> "FocusForge checks Instagram’s visible controls for Reels. Detection depends on the app layout."
                     Goal.SHORTS -> "FocusForge checks the YouTube app’s visible controls for Shorts. Detection depends on its layout. Add browser rules separately in Blocks."
                     Goal.YOUTUBE -> "This rule covers the YouTube app. Browser rules are separate."

@@ -19,7 +19,7 @@ class RankProgressTest {
     }
     @Test fun offlineEditsDoNotMultiplyPoints() {
         val first = xp(note="Walk")
-        assertEquals(60, first.totalXp)
+        assertEquals(10, first.totalXp)
         assertEquals(first, RankSystem.preserveEarned(xp(note="Walk with a friend"), first.totalXp))
     }
     @Test fun lowerStepReadingsCannotReduceSavedXp() {

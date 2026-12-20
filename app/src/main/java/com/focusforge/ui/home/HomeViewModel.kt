@@ -61,6 +61,10 @@ data class HomeUiState(
     val todaySteps: Int = 0,
     val rank: com.focusforge.domain.analytics.RankProgress = com.focusforge.domain.analytics.RankSystem.rankForXp(0),
     val earnedToday: Int = 0,
+    val today: LocalDate = LocalDate.now(),
+    val week: Map<LocalDate, Int> = emptyMap(),
+    val lastSessionId: Long = 0,
+    val lastSessionMinutes: Int = 0,
     val medalDays: Int = 0,
     val loaded: Boolean = false,
     val disciplineScore: Int = 75,
@@ -92,6 +96,7 @@ private data class BehaviorHomeSnapshot(
     val journals: List<JournalEntry>,
     val events: List<BehaviorEvent>,
     val sessions: List<FocusSession>,
+    val totals: Map<LocalDate, Int>,
     val medalDays: Int,
     val historyLogs: List<DailyProgressLog>
 )
@@ -177,11 +182,12 @@ class HomeViewModel @Inject constructor(
     ) { journals, events, sessions, historyLogs ->
         val rewards = context.getSharedPreferences("quick-study", 0)
         val previousDays = rewards.getInt("medalDays", 0)
-        val days = com.focusforge.domain.analytics.earnedDays(previousDays,
-            sessions.filter { it.status == SessionStatus.COMPLETED }.groupBy { it.startedAt.atZone(ZoneId.systemDefault()).toLocalDate() }
-                .values.map { sessions -> sessions.sumOf { it.completedMinutes } })
+        val totals = sessions.filter { it.status == SessionStatus.COMPLETED }
+            .groupBy { it.startedAt.atZone(ZoneId.systemDefault()).toLocalDate() }
+            .mapValues { (_, group) -> group.sumOf { it.completedMinutes } }
+        val days = com.focusforge.domain.analytics.earnedDays(previousDays, totals.values)
         if (days > previousDays) rewards.edit().putInt("medalDays", days).apply()
-        BehaviorHomeSnapshot(journals, events, sessions, days, historyLogs)
+        BehaviorHomeSnapshot(journals, events, sessions, totals, days, historyLogs)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(coreSignals, behaviorSignals) { core, beh ->
@@ -209,9 +215,8 @@ class HomeViewModel @Inject constructor(
         }
 
         val completedSessions = beh.sessions.filter { it.status == SessionStatus.COMPLETED }
-        val todayFocusMins = completedSessions
-            .filter { it.startedAt.atZone(zone).toLocalDate() == today }
-            .sumOf { it.completedMinutes }
+        val recent = completedSessions.maxByOrNull { it.id }
+        val todayFocusMins = beh.totals[today] ?: 0
         val totalFocusMins = completedSessions.sumOf { it.completedMinutes }
 
         val activeIntention = if (core.settings.todayIntentionDate == today.toString()) {
@@ -239,6 +244,9 @@ class HomeViewModel @Inject constructor(
             todaySteps = report.todayTotalSteps,
             rank = report.rankProgress,
             earnedToday = report.dailyXp.totalXp,
+            today = today, week = beh.totals,
+            lastSessionId = recent?.id ?: 0,
+            lastSessionMinutes = recent?.takeIf { it.startedAt.atZone(zone).toLocalDate() == today }?.completedMinutes ?: 0,
             medalDays = beh.medalDays, loaded = true,
             disciplineScore = report.disciplineScore,
             archetypeTitle = report.archetypeTitle,

@@ -469,7 +469,7 @@ private fun RemedyCard(
     val actionLabel = when (remedy.category) {
         RemedyCategory.LOCK, RemedyCategory.MOVEMENT -> "Configure in Shields"
         RemedyCategory.FRICTION -> "Open Focus Timer"
-        RemedyCategory.OFFLINE -> "Log Offline Quest (+60 XP)"
+        RemedyCategory.OFFLINE -> "Log Offline Quest (+10 XP)"
         RemedyCategory.SCHEDULE -> "Open Settings"
     }
 

@@ -175,7 +175,7 @@ object RankSystem {
                 id = QUEST_OFFLINE_CRAFT,
                 title = "Time offline",
                 description = "Log one meaningful offline action today (book, sport, craft, walk)",
-                rewardXp = 60,
+                rewardXp = 10,
                 isCompleted = offlineDone,
                 progressLabel = if (offlineDone) "Logged" else "Tap to log offline win",
                 requiresManualClaim = true

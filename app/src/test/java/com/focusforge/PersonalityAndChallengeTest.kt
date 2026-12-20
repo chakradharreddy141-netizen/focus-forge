@@ -166,7 +166,7 @@ class PersonalityAndChallengeTest {
             focusMinutes = 60,
             offlineQuestNote = "Read 25 pages before sleep"
         )
-        assertTrue(breakdown.questXp >= 200)
+        assertEquals(20 + 35 + 55 + 40 + 10, breakdown.questXp)
         assertTrue(breakdown.totalXp > breakdown.baseXp)
 
         val today = LocalDate.of(2026, 12, 9)

@@ -3,6 +3,8 @@ package com.focusforge
 import com.focusforge.domain.analytics.earnedDays
 import com.focusforge.domain.analytics.weeklyReview
 import org.junit.Assert.*
+import com.focusforge.domain.analytics.routineInsight
+import com.focusforge.domain.analytics.repeatedDistraction
 import org.junit.Test
 import java.time.LocalDate
 
@@ -40,5 +42,31 @@ class WeeklyReviewTest {
     @Test fun medalsSurviveRestAndMissingHistory() {
         assertEquals(3, earnedDays(0, listOf(10, 9, 25, 10, 0)))
         assertEquals(7, earnedDays(7, emptyList()))
+    }
+
+    @Test fun restartsCannotCreateARoutine() {
+        assertNull(routineInsight(today, List(5) { today.atTime(7, it) }))
+        assertNull(routineInsight(today, listOf(today.atTime(7, 1), today.minusDays(1).atTime(8, 0),
+            today.minusDays(14).atTime(7, 0))))
+    }
+
+    @Test fun timeAdviceRequiresAClearLeader() {
+        val mornings = (0L..2L).map { today.minusDays(it).atTime(8, 0) }
+        assertEquals("morning", routineInsight(today, mornings)?.time)
+        assertNull(routineInsight(today, mornings + mornings.map { it.plusHours(10) }))
+    }
+
+    @Test fun isolatedSpikesDoNotTriggerRecommendations() {
+        val data = mapOf(today to mapOf("Chat" to 25), today.minusDays(7) to mapOf("Chat" to 1))
+        assertNull(repeatedDistraction(today, data))
+        assertNull(repeatedDistraction(today, mapOf(today to mapOf("A" to 1), today.minusDays(1) to mapOf("A" to 1))))
+    }
+
+    @Test fun repeatedDaysOutweighSingleDaySpikes() {
+        val data = mapOf(today to mapOf("Chat" to 25, "Clips" to 2), today.minusDays(6) to mapOf("Clips" to 1))
+        val suggestion = repeatedDistraction(today, data)!!
+        assertEquals("Clips", suggestion.app)
+        assertEquals(3, suggestion.attempts)
+        assertEquals(2, suggestion.days)
     }
 }

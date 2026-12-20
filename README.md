@@ -12,15 +12,19 @@ FocusForge eliminates infinite-scroll traps, enforces mindful friction before di
 
 FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## Preview 1.9.0
+## Preview 2.0.0
 
-[Download FocusForge Preview for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v1.9.0/FocusForge-Preview-v1.9.0.apk) · [Installation and release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v1.9.0)
+[Download the signed Preview APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.0.0/FocusForge-Preview-v2.0.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.0.0)
 
-- **Home → My plan** pairs a daily focus target with a routine cue. You can use the timer without granting blocking permissions.
-- **Stats → Weekly review** compares completed days. Screen-time estimates require usage records for both seven-day periods.
-- **Home → Your collection** awards medals for days with at least ten minutes of completed focus. Aurora and Orchid unlock on days three and seven. Rest days keep earned progress.
+The Preview uses a separate Android package, `com.focusforge.preview`. Open the APK and choose **Update** if you have an earlier Preview. Keep the original app installed if it holds older history.
 
-The signed Preview installs separately as `com.focusforge.preview`. Choose Update for an existing Preview installation. The source defaults to the original app identity.
+- **Stats** looks for a consistent time of day across at least three separate days in the last two weeks. It suggests reviewing blocks when at least three attempts involve the same app on two or more days in the past week.
+- Tap a medal in **Home → Your collection** to see the reward and progress. Two clock themes unlock after three and seven qualifying days.
+
+- Tap any bar on Home for that day’s completed focus minutes. Home includes today. Stats uses the last seven finished days, with recorded blocking attempts by app.
+- Each day with ten or more minutes grows a pine on the timer landscape, up to 30. Finishing a session shows the time credited and the remaining daily target. A self-reported offline activity now earns 10 XP. Previously recorded totals are retained.
+- Select both Instagram Reels and YouTube Shorts during setup. In **Blocks → Schedules**, apply Study (18:00–20:00 daily), Work (09:00–17:00 weekdays), Sleep (22:00–07:00 daily), or All day to selected app rules. This replaces their previous hours. Locked rules are protected.
+- **Blocks → Check setup** reports permissions, service connection and rule schedules. Test the selected app or feature on your own device to confirm blocking. Focus sessions and bedtime policies can also apply.
 
 ## Desk clock · 1.8.0
 
@@ -78,7 +82,7 @@ Inspects active browser URL bars locally across Chrome, Brave, Edge, Firefox, Op
 - **Screen Time Analytics**: Uses `UsageStatsManager` to track merged foreground intervals, 7-day history, and daily budget enforcement (`StatsScreen`).
 - **Personal progress**. Tap the medal on Home to check the last seven days, XP earned today and the next of 18 ranks. Tap **How XP works** to open the full ladder. Missing a day costs nothing. There is no public leaderboard.
 - **Daily XP**. Each completed focus minute earns 1 XP up to 120 minutes. The first resisted distraction earns 10 XP. Every 1,000 steps earns 4 XP up to 12,000 steps. Passive phone use and simply adding a rule earn nothing.
-- **Milestones**. Earn another 20, 35 and 55 XP at 10, 25 and 45 total focus minutes respectively. An optional 6,000-step goal adds 40 XP. Logging one offline activity earns 60 XP. Editing it does not award a second bonus. Existing daily XP totals are protected when scoring changes.
+- **Milestones**. Earn another 20, 35 and 55 XP at 10, 25 and 45 total focus minutes respectively. An optional 6,000-step goal adds 40 XP. Logging one offline activity earns 10 XP. Editing it does not award a second bonus. Existing daily XP totals are protected when scoring changes.
 - **Bedtime Guardian**: Scheduled overnight wind-down protection window wrapping accurately across midnight.
 - **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.
 - **Anti-Tamper, Dialer Safety & Nuclear Lock**: Optional timed strict lockout (`strictLockUntilEpochMs`), Device Admin uninstall prompt (`FocusForgeDeviceAdmin`), and deliberate 45-second Hold override protection for Settings access (`antiTamperGuard`). Emergency and dialer apps are never blocked.

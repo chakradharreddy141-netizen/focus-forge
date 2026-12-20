@@ -88,7 +88,7 @@ internal fun PlatformShieldCard(
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         text = if (activeCount == 0) "Tap to choose features to block"
-                        else "$activeCount shield${if (activeCount > 1) "s" else ""} active",
+                        else "$activeCount shield${if (activeCount > 1) "s" else ""} enabled",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (activeCount > 0) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant

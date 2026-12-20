@@ -252,6 +252,18 @@ class BlocksViewModel @Inject constructor(
     fun closeNuclearDialog() { _nuclearTargetRule.value = null }
     fun openNuclearSiteDialog(site: BlockedSite) { _nuclearTargetSite.value = site }
     fun closeNuclearSiteDialog() { _nuclearTargetSite.value = null }
+    fun applyProfile(rules: List<BlockRule>, profile: com.focusforge.domain.engine.Profile) {
+        viewModelScope.launch {
+            try {
+                _statusBanner.value = if (blockRuleDao.applyProfile(rules, profile))
+                    "${profile.label} schedule saved for ${rules.size} ${if (rules.size == 1) "rule" else "rules"}."
+                else "A rule changed or is locked. Check your rules and try again."
+            } catch (e: android.database.SQLException) {
+                _statusBanner.value = "Couldn’t save this schedule. No rules were changed."
+            }
+        }
+    }
+
     fun clearBanner() { _statusBanner.value = null }
 
     fun togglePlatformFeature(
