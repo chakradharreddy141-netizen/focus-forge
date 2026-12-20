@@ -40,6 +40,8 @@ import com.focusforge.ui.theme.FocusForgeTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.collectAsState
 import javax.inject.Inject
 
 /**
@@ -103,6 +105,10 @@ class BlockOverlayActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             val settings = preferences.getSnapshot()
+            val recent = behaviorEventDao.getEventsSince(System.currentTimeMillis() - 30 * 60_000L).map { events ->
+                events.count { it.packageName == pkgName && it.eventType == BehaviorEventType.APP_UNLOCKED &&
+                    it.timestamp.toEpochMilli() >= System.currentTimeMillis() - 30 * 60_000L }
+            }
             setContent {
                 FocusForgeTheme(amoledDark = true, dynamicColor = false) {
                     val escapeTabAction: (() -> Unit)? = if (blockedSite != null && !isSubPathSite && !safeRedirectUrl.isNullOrBlank()) {
@@ -131,12 +137,14 @@ class BlockOverlayActivity : ComponentActivity() {
                         customReason = customReason,
                         grayscaleCue = grayscaleCue,
                         askJournalOnUnlock = settings.askJournalOnUnlock,
-                        graceMinutes = settings.unlockGraceMinutes,
+                        graceMinutes = settings.unlockGraceMinutes.coerceAtLeast(1),
+                        recentUnlocks = recent.collectAsState(initial = 0).value,
                         onGoBack = {
                             exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
                         },
                         onEscapeBrowserTab = escapeTabAction,
-                        onCompleteUnlock = { mood, reason ->
+                        onCompleteUnlock = { mood, reason, requested ->
+                            val allowed = requested.coerceIn(1, settings.unlockGraceMinutes.coerceAtLeast(1))
                             if (outcomeLogged) return@BlockOverlayScreen
                             outcomeLogged = true
                             lifecycleScope.launch {
@@ -182,12 +190,13 @@ class BlockOverlayActivity : ComponentActivity() {
                                 }
                                 when {
                                     blockedSite != null ->
-                                        unlockSessionManager.grantSitePass(blockedSite, settings.unlockGraceMinutes)
+                                        unlockSessionManager.grantSitePass(blockedSite, allowed)
                                     featureBlocked != null ->
-                                        unlockSessionManager.grantFeaturePass(pkgName, featureBlocked, settings.unlockGraceMinutes)
+                                        unlockSessionManager.grantFeaturePass(pkgName, featureBlocked, allowed)
                                     else ->
-                                        unlockSessionManager.grantAppPass(pkgName, settings.unlockGraceMinutes)
+                                        unlockSessionManager.grantAppPass(pkgName, allowed)
                                 }
+                                BlockAccessibilityService.recheckAfterPass(pkgName, allowed)
                                 finish()
                             }
                         }
@@ -286,7 +295,8 @@ fun BlockOverlayScreen(
     graceMinutes: Int,
     onGoBack: () -> Unit,
     onEscapeBrowserTab: (() -> Unit)? = null,
-    onCompleteUnlock: (JournalMood?, String) -> Unit
+    recentUnlocks: Int,
+    onCompleteUnlock: (JournalMood?, String, Int) -> Unit
 ) {
     var challengeSolved by remember(appName, challengeType) { mutableStateOf(false) }
 
@@ -374,20 +384,24 @@ fun BlockOverlayScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
+            if (recentUnlocks >= 2 && !isStrict && !isNuclear && !isFocusLock) {
+                Text("$recentUnlocks unlocks for this app in the last 30 minutes. Would a break help?",
+                    color = accentColor, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 14.dp))
+            }
             if (challengeSolved && askJournalOnUnlock) {
                 MicroJournalStep(
                     appName = appName,
                     graceMinutes = graceMinutes,
                     accentColor = accentColor,
                     onGoBack = onGoBack,
-                    onConfirmUnlock = { mood, note -> onCompleteUnlock(mood, note) }
+                    onConfirmUnlock = { mood, note, minutes -> onCompleteUnlock(mood, note, minutes) }
                 )
             } else {
                 val finishUnlock = {
                     if (askJournalOnUnlock) {
                         challengeSolved = true
                     } else {
-                        onCompleteUnlock(null, "")
+                        onCompleteUnlock(null, "", graceMinutes)
                     }
                 }
 

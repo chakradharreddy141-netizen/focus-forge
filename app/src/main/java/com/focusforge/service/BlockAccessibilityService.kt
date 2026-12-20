@@ -75,6 +75,19 @@ class BlockAccessibilityService : AccessibilityService() {
 
         private var activeInstance: WeakReference<BlockAccessibilityService>? = null
 
+        // Some foreground apps emit no accessibility events while idle.
+        fun recheckAfterPass(pkg: String, minutes: Int) {
+            val svc = activeInstance?.get() ?: return
+            svc.serviceScope.launch(Dispatchers.Main) {
+                delay(minutes.coerceAtLeast(1) * 60_000L + 100L)
+                if (activeInstance?.get() !== svc || !svc.isScreenAvailable()) return@launch
+                val root = svc.rootInActiveWindow ?: return@launch
+                if (root.packageName?.toString() != pkg || pkg == svc.packageName ||
+                    pkg in svc.IGNORED_SYSTEM_PACKAGES || BlockRuleEngine.isEmergencyOrDialerPackage(pkg)) return@launch
+                svc.scanWindow(pkg, root, System.currentTimeMillis(), allowAdSkip = false)
+            }
+        }
+
         fun requestDelayedBack(delayMs: Long = 260L) {
             val svc = activeInstance?.get() ?: return
             svc.mainHandler.postDelayed({ svc.safePerformBack() }, delayMs)
@@ -121,7 +134,14 @@ class BlockAccessibilityService : AccessibilityService() {
             now - lastContentScanMs < CONTENT_SCAN_THROTTLE_MS
         ) return
         lastContentScanMs = now
+        scanWindow(pkg, root, now, allowAdSkip = true)
+    }
 
+    private fun isScreenAvailable() =
+        getSystemService(android.os.PowerManager::class.java).isInteractive &&
+            !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
+    private fun scanWindow(pkg: String, root: AccessibilityNodeInfo, now: Long, allowAdSkip: Boolean) {
         val metrics = resources.displayMetrics
         val (snapshot, skippedAd) = AccessibilityNodeMatcher.captureSnapshot(
             pkg = pkg,
@@ -130,7 +150,7 @@ class BlockAccessibilityService : AccessibilityService() {
             screenH = metrics.heightPixels.coerceAtLeast(1),
             detectorRegistry = detectorRegistry,
             lastActivityClass = lastActivityClass,
-            autoSkipYouTubeAds = cachedYoutubeAutoSkipAds,
+            autoSkipYouTubeAds = allowAdSkip && cachedYoutubeAutoSkipAds,
             nowMs = now,
             lastAdSkipClickMs = lastAdSkipClickMs
         )
@@ -224,11 +244,13 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private suspend fun triggerDecision(decision: BlockRuleEngine.BlockDecision) {
         val blockKey = "${decision.packageName}:${decision.featureBlocked?.name ?: decision.blockedSitePattern ?: "APP"}"
-        val now = System.currentTimeMillis()
-        if (blockKey == lastBlockedKey && now - lastBlockTimeMs < BLOCK_COOLDOWN_MS) return
-
-        lastBlockedKey = blockKey
-        lastBlockTimeMs = now
+        // Snapshot handlers can complete concurrently. Claim the cooldown before any I/O.
+        synchronized(this) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (blockKey == lastBlockedKey && now - lastBlockTimeMs < BLOCK_COOLDOWN_MS) return
+            lastBlockedKey = blockKey
+            lastBlockTimeMs = now
+        }
 
         if (decision.instantBackRedirect && decision.blockedSitePattern != null && decision.safeRedirectUrl != null) {
             logBlockedAttempt(decision.packageName, decision.appName)

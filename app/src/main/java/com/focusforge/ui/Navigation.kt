@@ -46,20 +46,19 @@ sealed class Screen(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    data object Home : Screen("home", "Home", Icons.Filled.Home, Icons.Outlined.Home)
-    data object Blocks : Screen("blocks", "Blocks", Icons.Filled.Block, Icons.Outlined.Block)
+    data object Home : Screen("home", "Today", Icons.Filled.Home, Icons.Outlined.Home)
+    data object Blocks : Screen("blocks", "Protect", Icons.Filled.Block, Icons.Outlined.Block)
     data object Focus : Screen("focus", "Focus", Icons.Filled.Timer, Icons.Outlined.Timer)
     data object Streaks : Screen("streaks", "Rhythm", Icons.Filled.EventAvailable, Icons.Outlined.EventAvailable)
-    data object Stats : Screen("stats", "Stats", Icons.Filled.BarChart, Icons.Outlined.BarChart)
+    data object Stats : Screen("stats", "Progress", Icons.Filled.BarChart, Icons.Outlined.BarChart)
     data object Settings : Screen("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
     data object Personality : Screen("personality", "Personality", Icons.Filled.Psychology, Icons.Outlined.Psychology)
 }
 
 val bottomNavItems = listOf(
     Screen.Home,
-    Screen.Blocks,
     Screen.Focus,
-    Screen.Streaks,
+    Screen.Blocks,
     Screen.Stats
 )
 
@@ -74,6 +73,7 @@ fun FocusForgeNavHost(
     }
 
     val navController = rememberNavController()
+    var progressTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val showBottomBar = currentDestination?.route != Screen.Settings.route &&
@@ -82,7 +82,8 @@ fun FocusForgeNavHost(
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                val index = bottomNavItems.indexOfFirst { it.route == currentDestination?.route }.coerceAtLeast(0)
+                val inHabits = currentDestination?.route == Screen.Streaks.route
+                val index = if (inHabits) bottomNavItems.lastIndex else bottomNavItems.indexOfFirst { it.route == currentDestination?.route }.coerceAtLeast(0)
                 val colors = MaterialTheme.colorScheme
                 val capsule = RoundedCornerShape(32.dp)
                 BoxWithConstraints(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
@@ -100,7 +101,8 @@ fun FocusForgeNavHost(
                             val scale by animateFloatAsState(if (active) 1.1f else .94f, spring(.58f,420f),label="Tab lift")
                             Column(Modifier.weight(1f).height(60.dp).tactile(.90f).clip(capsule)
                                 .selectable(active, role = Role.Tab, onClick = {
-                                    if (!active) navController.navigate(screen.route) {
+                                    if (active && inHabits) { navController.popBackStack(); navController.navigate(Screen.Stats.route) { launchSingleTop = true } }
+                                    else if (!active) navController.navigate(screen.route) {
                                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                         launchSingleTop = true
                                         restoreState = true
@@ -142,7 +144,8 @@ fun FocusForgeNavHost(
                     onOpenSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToBlocks = { navigateTab(Screen.Blocks.route) },
                     onNavigateToFocus = { navigateTab(Screen.Focus.route) },
-                    onNavigateToStats = { navigateTab(Screen.Stats.route) },
+                    onNavigateToStats = { progressTab = 0; navigateTab(Screen.Stats.route) },
+                    onNavigateToWorld = { progressTab = 1; navigateTab(Screen.Stats.route) },
                     onNavigateToPersonality = { navController.navigate(Screen.Personality.route) }
                 )
             }
@@ -151,9 +154,12 @@ fun FocusForgeNavHost(
             composable(Screen.Streaks.route) { StreaksScreen() }
             composable(Screen.Stats.route) {
                 StatsScreen(
+                    selectedTab = progressTab,
+                    onSelect = { progressTab = it },
+                    onOpenRank = { navController.navigate(Screen.Personality.route) },
                     onNavigateToBlocks = { navigateTab(Screen.Blocks.route) },
                     onNavigateToFocus = { navigateTab(Screen.Focus.route) },
-                    onNavigateToStreaks = { navigateTab(Screen.Streaks.route) },
+                    onNavigateToStreaks = { navController.navigate(Screen.Streaks.route) { launchSingleTop = true } },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
                 )
             }
@@ -170,7 +176,7 @@ fun FocusForgeNavHost(
                     },
                     onNavigateToStreaks = {
                         navController.popBackStack()
-                        navigateTab(Screen.Streaks.route)
+                        navController.navigate(Screen.Streaks.route) { launchSingleTop = true }
                     },
                     onNavigateToSettings = {
                         navController.navigate(Screen.Settings.route)

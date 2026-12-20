@@ -456,8 +456,9 @@ fun MicroJournalStep(
     graceMinutes: Int,
     accentColor: Color,
     onGoBack: () -> Unit,
-    onConfirmUnlock: (JournalMood, String) -> Unit
+    onConfirmUnlock: (JournalMood, String, Int) -> Unit
 ) {
+    var duration by remember(graceMinutes) { mutableStateOf(graceMinutes) }
     var selectedMood by remember { mutableStateOf(JournalMood.HABIT) }
     var note by remember { mutableStateOf("") }
     val quickReasons = remember {
@@ -469,7 +470,7 @@ fun MicroJournalStep(
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
-            text = "Quick check-in: Why open $appName?",
+            text = "What brings you to $appName?",
             color = Color.White,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
@@ -491,7 +492,7 @@ fun MicroJournalStep(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Text(text = "Quick reason (or write your own):", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        Text(text = "Choose a reason or write your own", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
         Spacer(modifier = Modifier.height(6.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -512,14 +513,22 @@ fun MicroJournalStep(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("How much time do you need?", color = Color.White, fontWeight = FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            com.focusforge.domain.analytics.passOptions(graceMinutes).forEach { minutes ->
+                FilterChip(selected = duration == minutes, onClick = { duration = minutes },
+                    label = { Text("$minutes min") })
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GoBackButton(onGoBack)
             Button(
-                onClick = { onConfirmUnlock(selectedMood, note) },
+                onClick = { onConfirmUnlock(selectedMood, note, duration) },
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black)
             ) {
-                Text("Unlock (${graceMinutes}m)", fontWeight = FontWeight.Bold)
+                Text("Unlock (${duration}m)", fontWeight = FontWeight.Bold)
             }
         }
     }

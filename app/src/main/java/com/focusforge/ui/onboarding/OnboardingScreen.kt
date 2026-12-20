@@ -55,7 +55,7 @@ private enum class Goal(val title: String, val detail: String) {
     REELS("Block Reels", "Combine with either YouTube option."),
     SHORTS("Block Shorts", "Keep regular YouTube videos available."),
     YOUTUBE("Block all of YouTube", "Pause the entire Android app."),
-    CUSTOM("Choose other distractions", "Pick your apps and websites in Blocks.")
+    CUSTOM("Choose other distractions", "Pick your apps and websites in Protect.")
 }
 
 @HiltViewModel
@@ -143,7 +143,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
             Surface(color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
                     if (!permissions) {
-                        Text("Edit your plan on Home and your rules in Blocks.",
+                        Text("Edit your plan on Today and your rules in Protect.",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(bottom = 10.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -181,7 +181,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     ) {
                         Text(when {
                             !permissions -> "Choose my daily plan"
-                            goal == Goal.CUSTOM -> "Continue to Home"
+                            goal == Goal.CUSTOM -> "Continue to Today"
                             hasAccessibility && connected && hasOverlay -> "Save and continue"
                             else -> "Save rule and finish setup later"
                         }, fontWeight = FontWeight.Bold)
@@ -259,9 +259,9 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                 Spacer(Modifier.height(8.dp))
                 Text((if (combined) "Instagram Reels will also be blocked. " else "") + when (goal) {
                     Goal.REELS -> "FocusForge checks Instagram’s visible controls for Reels. Detection depends on the app layout."
-                    Goal.SHORTS -> "FocusForge checks the YouTube app’s visible controls for Shorts. Detection depends on its layout. Add browser rules separately in Blocks."
+                    Goal.SHORTS -> "FocusForge checks the YouTube app’s visible controls for Shorts. Detection depends on its layout. Add browser rules separately in Protect."
                     Goal.YOUTUBE -> "This rule covers the YouTube app. Browser rules are separate."
-                    else -> "After setup, open Blocks to choose what to pause."
+                    else -> "After setup, open Protect to choose what to pause."
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {

@@ -143,7 +143,7 @@ internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, 
                         else -> "${plan.goal - state.todayFocusMinutes} min left. Pick up where you stopped."
                     }, style = MaterialTheme.typography.bodySmall)
                 }
-                Icon(Icons.Outlined.ChevronRight, "Open Stats")
+                Icon(Icons.Outlined.ChevronRight, "Open Progress")
             }
         }
     }
@@ -159,10 +159,11 @@ internal fun ShieldSummary(state: HomeUiState, protection: Protection, open: () 
                 Text(if (state.activeRuleCount == 0) "Choose distractions" else protection.title,
                     fontWeight = FontWeight.SemiBold)
                 Text(if (state.activeRuleCount == 0) "Block Shorts, Reels, an app or a website."
+                    else if (protection != Protection.READY) "Check permissions in Protect"
                     else "${state.activeRuleCount} enabled · ${state.todayBlockedCount} blocked today",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Icon(Icons.Outlined.ChevronRight, "Check setup in Blocks")
+            Icon(Icons.Outlined.ChevronRight, "Check setup in Protect")
         }
     }
 }

@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun StatsScreen(
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    onOpenRank: () -> Unit = {},
     onNavigateToBlocks: () -> Unit = {},
     onNavigateToFocus: () -> Unit = {},
     onNavigateToStreaks: () -> Unit = {},
@@ -43,34 +46,23 @@ fun StatsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+
 
     Column(modifier = Modifier.fillMaxSize()) {
-        SceneHeader("Insights",
-            if (selectedTab == 0) "${state.todayBlockedCount} blocked today" else "Your daily patterns",
-            Scene.TIDE, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), selectedTab.toFloat()) {
-            if (selectedTab == 0) {
-                IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
-                    if (state.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp)
-                    else Icon(Icons.Outlined.Refresh, "Refresh usage")
-                }
-            }
-        }
-
         PrimaryTabRow(selectedTabIndex = selectedTab) {
             Tab(
                 selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("Screen time") }
+                onClick = { onSelect(0) },
+                text = { Text("Week") }
             )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Behavior") }
-            )
+            Tab(selected = selectedTab == 1, onClick = { onSelect(1) }, text = { Text("World") })
+            Tab(selected = selectedTab == 2, onClick = { onSelect(2) }, text = { Text("Insights") })
         }
-
         if (selectedTab == 1) {
+            FocusWorld(state, onNavigateToFocus, onNavigateToStreaks, onOpenRank)
+            return@Column
+        }
+        if (selectedTab == 2) {
             PersonalityDashboardContent(
                 onNavigateToBlocks = onNavigateToBlocks,
                 onNavigateToFocus = onNavigateToFocus,
@@ -85,6 +77,23 @@ fun StatsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                SceneHeader("Progress",
+                    "${state.todayBlockedCount} blocked today",
+                    Scene.TIDE, Modifier.fillMaxWidth(), 0f) {
+                    IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
+                        if (state.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp)
+                        else Icon(Icons.Outlined.Refresh, "Refresh usage")
+                    }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(onClick = onNavigateToStreaks, modifier = Modifier.weight(1f)) { Text("Habits") }
+                    OutlinedButton(onClick = onOpenRank, modifier = Modifier.weight(1f)) { Text("Rank & XP") }
+                }
+            }
+            item { PatternCard(state.patterns, onNavigateToBlocks) }
             item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
             if (!state.hasUsagePermission) {
                 item {

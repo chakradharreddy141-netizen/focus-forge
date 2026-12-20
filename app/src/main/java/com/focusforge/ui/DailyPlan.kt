@@ -61,7 +61,7 @@ fun PlanDialog(onClose: () -> Unit, onSave: (DailyPlan) -> Unit) {
                 listOf("After breakfast", "After lunch", "After dinner", "Anytime").forEach { option ->
                     FilterChip(cue == option, { cue = option }, { Text(option) }, Modifier.fillMaxWidth())
                 }
-                Text("Home will show this cue and start with your chosen duration. Split it into shorter sessions anytime.",
+                Text("Today will show this cue and start with your chosen duration. Split it into shorter sessions anytime.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }, confirmButton = {
@@ -108,7 +108,7 @@ fun WeeklyCard(state: StatsUiState, openBlocks: () -> Unit) {
                 Text(if (todayMinutes == 0) "Your first focus day" else "$todayMinutes min focused today",
                     style = MaterialTheme.typography.titleLarge)
                 Text(when {
-                    todayMinutes == 0 -> "Choose one small task on Home. Finish 10 minutes to earn Spark and plant your first pine."
+                    todayMinutes == 0 -> "Choose one small task on Today. Finish 10 minutes to earn Spark and plant your first pine."
                     todayMinutes < 10 -> "Just ${10 - todayMinutes} more minutes today to earn Spark."
                     todayMinutes < plan.goal -> "Spark earned. You have ${plan.goal - todayMinutes} minutes left on today’s plan."
                     else -> "Daily goal reached. Give yourself a break and come back tomorrow."

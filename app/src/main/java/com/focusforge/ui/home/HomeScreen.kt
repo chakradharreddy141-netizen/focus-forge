@@ -34,6 +34,7 @@ fun HomeScreen(
     onNavigateToBlocks: () -> Unit = {},
     onNavigateToFocus: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
+    onNavigateToWorld: () -> Unit = {},
     onNavigateToPersonality: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -65,7 +66,16 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("FocusForge", fontSize = 28.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold)
+                    Text(when {
+                        state.isFocusActive -> "In focus"
+                        state.todayFocusMinutes >= plan.goal -> "Goal reached"
+                        else -> when (java.time.LocalTime.now().hour) {
+                            in 5..11 -> "Good morning"
+                            in 12..16 -> "Good afternoon"
+                            in 17..21 -> "Good evening"
+                            else -> "Tonight"
+                        }
+                    }, fontSize = 23.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(onClick = { editingPlan = true }) { Text("My plan") }
                 FilledTonalIconButton(onClick = onOpenSettings) {
@@ -85,15 +95,31 @@ fun HomeScreen(
                 StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
             }
         }
-        item { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality) }
-        item {
-            val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
+        val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
+        val needsSetup = state.activeRuleCount > 0 && protection != Protection.READY
+        if (needsSetup && !state.isFocusActive) item(key = "setup") {
+            ShieldSummary(state, protection, onNavigateToBlocks)
+        }
+        item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality) }
+        if (!needsSetup || state.isFocusActive) item(key = "protection") {
             ShieldSummary(state, protection, onNavigateToBlocks)
         }
 
-        item { com.focusforge.ui.MedalShelf(state.medalDays, onNavigateToFocus) }
+        item {
+            ForgeCard(onClick = onNavigateToWorld) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.focusforge.ui.Medal(when { state.medalDays < 3 -> 1; state.medalDays < 7 -> 3
+                        state.medalDays < 30 -> 7; else -> 30 }, state.medalDays, true)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(com.focusforge.domain.analytics.forestStage(state.medalDays), fontWeight = FontWeight.Bold)
+                        Text("Your world · ${state.medalDays} qualifying " + if (state.medalDays == 1) "day" else "days", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, "Open Progress")
+                }
+            }
+        }
         if (state.activeStreaks.isNotEmpty()) {
-            item { ForgeSectionHeader(title = "Active rhythm") }
+            item { ForgeSectionHeader(title = "Daily habits") }
             items(state.activeStreaks.take(3), key = { it.id }) { streak ->
                 CalmRhythmRow(streak)
             }

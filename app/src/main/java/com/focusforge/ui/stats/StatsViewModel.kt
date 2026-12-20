@@ -32,6 +32,7 @@ data class StatsUiState(
     val todayBlockedCount: Int = 0,
     val today: LocalDate = LocalDate.now(),
     val appAttempts: Map<LocalDate, Map<String, Int>> = emptyMap(),
+    val patterns: com.focusforge.domain.analytics.FocusPatterns = com.focusforge.domain.analytics.FocusPatterns(),
     val screenHistory: Map<LocalDate, Int> = emptyMap(),
     val focusHistory: Map<LocalDate, Int> = emptyMap(),
     val weekSummary: List<DaySummary> = emptyList(),
@@ -45,6 +46,7 @@ data class StatsUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatsViewModel @Inject constructor(
+    private val events: com.focusforge.data.db.BehaviorEventDao,
     private val usageLogDao: UsageLogDao,
     private val focusSessionDao: FocusSessionDao,
     private val journalEntryDao: JournalEntryDao,
@@ -67,8 +69,11 @@ class StatsViewModel @Inject constructor(
         dateLogsFlow,
         focusSessionDao.getAllSessions(),
         journalEntryDao.getRecentEntries(40),
-        _isSyncing
-    ) { (today, todayLogs, weekLogs), sessions, journals, syncing ->
+        _isSyncing,
+        currentDateFlow().flatMapLatest { day ->
+            events.getEventsSince(day.minusDays(6).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+        }
+    ) { (today, todayLogs, weekLogs), sessions, journals, syncing, recent ->
 
         val weekSummary = (0L..6L).map { idx ->
             val date = today.minusDays(6 - idx)
@@ -96,6 +101,7 @@ class StatsViewModel @Inject constructor(
             weekSummary = weekSummary,
             weekTotalMinutes = weekSummary.sumOf { it.totalMinutes },
             weekBlockedCount = weekSummary.sumOf { it.blockedCount },
+            patterns = com.focusforge.domain.analytics.focusPatterns(today, sessions, recent),
             focusSessions = completed,
             totalFocusMinutes = completed.sumOf { it.completedMinutes },
             journalEntries = journals

@@ -107,13 +107,24 @@ internal fun StudyPanel(
     var failed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(26.dp)).background(Night)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 164.dp)) {
-            Horizon(Modifier.matchParentSize(),
-                if (active) progress else state.todayFocusMinutes.toFloat() / plan.goal, state.medalDays)
+            val world = com.focusforge.ui.stats.Habitat.entries.firstOrNull {
+                it.name == prefs.getString("habitat", null)
+            } ?: when (java.time.LocalTime.now().hour) {
+                in 6..15 -> com.focusforge.ui.stats.Habitat.RIDGE
+                in 16..18 -> com.focusforge.ui.stats.Habitat.COAST
+                else -> com.focusforge.ui.stats.Habitat.MOON
+            }
+            com.focusforge.ui.stats.Landscape(world, state.medalDays, Modifier.matchParentSize(), progress)
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                listOf(Color(0xE6081B21),Color(0x99061B1D),Color.Transparent), endX = with(androidx.compose.ui.platform.LocalDensity.current) { 265.dp.toPx() })))
+
             Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
                 Text(when {
                     running -> "IN SESSION"
                     active -> "PAUSED"
                     state.activeTimerState == TimerState.FINISHED -> "SESSION COMPLETE"
+                    state.todayFocusMinutes >= plan.goal -> "DAILY GOAL MET"
+                    state.todayFocusMinutes > 0 -> "WELCOME BACK"
                     else -> "FOCUS TIMER"
                 }, color = Mint, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 AnimatedContent(

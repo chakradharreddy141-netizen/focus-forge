@@ -60,7 +60,7 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                SceneHeader("Rhythm", if (state.streaks.isEmpty()) "Start a daily intention" else "Rest days keep your progress",
+                SceneHeader("Habits", if (state.streaks.isEmpty()) "Start a daily intention" else "Rest days keep your progress",
                     Scene.DUNES, phase = (state.streaks.size / 7f)) {
                     IconButton(onClick = { viewModel.openWallpaperStudio() }) { Icon(Icons.Outlined.Wallpaper, "Wallpaper") }
                     IconButton(onClick = { viewModel.showAddDialog() }) { Icon(Icons.Outlined.Add, "Add intention") }
