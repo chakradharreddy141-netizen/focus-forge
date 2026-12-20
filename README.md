@@ -12,11 +12,11 @@ FocusForge eliminates infinite-scroll traps, enforces mindful friction before di
 
 FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## Preview 2.0.0
+## FocusForge 2.0.1
 
-[Download the signed Preview APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.0.0/FocusForge-Preview-v2.0.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.0.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.0.1/FocusForge-v2.0.1.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.0.1)
 
-The Preview uses a separate Android package, `com.focusforge.preview`. Open the APK and choose **Update** if you have an earlier Preview. Keep the original app installed if it holds older history.
+This stable release uses the original Android package `com.focusforge`. Read the installation notes below before removing an older app.
 
 - **Stats** looks for a consistent time of day across at least three separate days in the last two weeks. It suggests reviewing blocks when at least three attempts involve the same app on two or more days in the past week.
 - Tap a medal in **Home → Your collection** to see the reward and progress. Two clock themes unlock after three and seven qualifying days.
@@ -156,7 +156,10 @@ FocusForge/
 ### Option 1: Install Pre-Built APK (GitHub Releases)
 [Download the latest signed APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/latest) or build from source below.
 
-**Already using Preview?** Choose the Preview APK to keep your settings. Standard 1.7.x installations use the standard APK. The original 1.6.0 GitHub release used a different signer. Keep it installed if you need its history and install Preview alongside it. Transfer supported settings through **Settings → Backup & Share Config**. Journals, session history and usage logs remain in the old app. Enable just one accessibility service.
+- **Standard FocusForge 1.7 or 1.8** signed with the current key can update directly.
+- **Original 1.6.0 GitHub build** uses a different signing key. Android requires uninstalling it before a clean installation. Uninstalling erases its local data. Keep it installed if you still need that history.
+- **FocusForge Preview** is a separate app. Keep it until the stable app opens and you have saved anything you want. Disable Preview’s Accessibility service before enabling FocusForge. Uninstall Preview only when ready to erase its local data.
+- **Settings → Backup & Share Config** transfers supported configuration. It does not transfer journals, focus history, XP or usage logs.
 
 Choose a timer or a distraction during setup. Home starts a study timer in one tap and shows the next step if blocking needs attention. Under **Blocks → Websites**, enter a rule and tap **Test a link** to preview its scope without opening the address.
 
