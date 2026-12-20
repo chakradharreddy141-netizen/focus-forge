@@ -12,11 +12,13 @@ FocusForge eliminates infinite-scroll traps, enforces mindful friction before di
 
 FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 2.0.1
+## FocusForge 2.0.1 · Stable
 
 [Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.0.1/FocusForge-v2.0.1.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.0.1)
 
-This stable release uses the original Android package `com.focusforge`. Read the installation notes below before removing an older app.
+**Already on 2.0.1?** Open the next signed APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export is not a full history backup.
+
+<a href="https://chakri-automates.vercel.app/#focusforge"><img src="docs/focusforge-201.png" width="240" alt="FocusForge 2.0.1 on an Android emulator, nine minutes and 59 seconds remaining"></a>
 
 - **Stats** looks for a consistent time of day across at least three separate days in the last two weeks. It suggests reviewing blocks when at least three attempts involve the same app on two or more days in the past week.
 - Tap a medal in **Home → Your collection** to see the reward and progress. Two clock themes unlock after three and seven qualifying days.
@@ -152,6 +154,10 @@ FocusForge/
 ---
 
 ## Build & Installation
+
+### Update checks for maintainers
+
+Keep the original package, stable certificate, Room database and preferences. Run the [release checks](AGENTS.md) before each upload. The [APK verifier](scripts/check_update.py) checks the previous and new signatures, package, version code and tag. A successful signature check does not prove that a migration preserves user data. Test a populated upgrade as well.
 
 ### Option 1: Install Pre-Built APK (GitHub Releases)
 [Download the latest signed APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/latest) or build from source below.

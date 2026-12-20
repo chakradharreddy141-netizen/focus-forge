@@ -94,6 +94,17 @@ jobs:
           done
           exit "$status"
 
+      - name: Verify stable upgrade and populated migrations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | grep -Fxv "$GITHUB_REF_NAME" | grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' | sort -V | tail -1)
+          [[ -n "$previous" ]]
+          gh release download "$previous" --pattern "FocusForge-$previous.apk" --output "$RUNNER_TEMP/previous.apk"
+          python3 scripts/check_update.py --previous "$RUNNER_TEMP/previous.apk" --apk app/build/outputs/apk/release/app-release.apk --tag "$GITHUB_REF_NAME"
+          for test in scripts/test_migration*.py; do python3 "$test"; done
+
       - name: Package versioned APK
         shell: bash
         run: |
