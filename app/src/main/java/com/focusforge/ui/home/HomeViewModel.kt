@@ -274,13 +274,13 @@ class HomeViewModel @Inject constructor(
     }
 
     fun startStudy(minutes: Int): Boolean {
-        if (minutes !in setOf(10, 15, 25, 50)) return false
+        if (minutes !in setOf(5, 10, 15, 25, 50)) return false
         val intent = Intent(context, FocusTimerService::class.java).apply {
             action = FocusTimerService.ACTION_START
             putExtra(FocusTimerService.EXTRA_DURATION_MS, minutes * 60_000L)
             putExtra(FocusTimerService.EXTRA_FOCUS_TYPE, FocusType.TIMER.name)
             putExtra(FocusTimerService.EXTRA_BLOCK_MODE, FocusBlockMode.FOCUS.name)
-            putExtra(FocusTimerService.EXTRA_PLAN_TITLE, "Study session")
+            putExtra(FocusTimerService.EXTRA_PLAN_TITLE, if (minutes == 5) "Quick start" else "Focus session")
         }
         return runCatching { context.startForegroundService(intent) != null }.getOrDefault(false)
     }

@@ -142,7 +142,7 @@ fun FocusForgeTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp)),
+        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp)),
         typography = Typography().run {
             copy(titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp),
                 titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp))

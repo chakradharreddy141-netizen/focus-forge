@@ -147,6 +147,7 @@ internal fun FocusWorld(state: StatsUiState, focus: () -> Unit, habits: () -> Un
                 OutlinedButton(onClick=rank, modifier=Modifier.weight(1f)) { Text("Rank & XP") }
             }
         }
+        item { Trail(state) }
         item { MedalShelf(days,focus) }
         item {
             ForgeCard(Modifier.fillMaxWidth()) {

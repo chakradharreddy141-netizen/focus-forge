@@ -75,12 +75,14 @@ internal fun StudyPanel(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariant)
         }
         val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700
-        val diameter = if (compact) 212.dp else if (active) 296.dp else 254.dp
+        val gap = remember(state.today, state.week) {
+            com.focusforge.domain.analytics.returnGap(state.today, state.week)
+        }
         val dial by animateFloatAsState(
-            if (active) progress.coerceIn(0f,1f) else minutes / 60f,
-            tween(450), label = "Minute hand")
-        Box(Modifier.padding(vertical = 8.dp).widthIn(max = diameter).fillMaxWidth().aspectRatio(1f),
-            contentAlignment = Alignment.Center) {
+            if (active) progress.coerceIn(0f,1f) else minutes / 60f, tween(450), label = "Minute hand")
+        Box(Modifier.padding(vertical = 8.dp).fillMaxWidth()
+            .height(if (compact) 176.dp else if (active) 260.dp else 210.dp)
+            .clip(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
             val world = com.focusforge.ui.stats.Habitat.entries.firstOrNull {
                 it.name == prefs.getString("habitat", null)
             } ?: when (java.time.LocalTime.now().hour) {
@@ -88,37 +90,39 @@ internal fun StudyPanel(
                 in 16..18 -> com.focusforge.ui.stats.Habitat.COAST
                 else -> com.focusforge.ui.stats.Habitat.MOON
             }
-            Box(Modifier.matchParentSize().padding(19.dp).clip(androidx.compose.foundation.shape.CircleShape)) {
-                com.focusforge.ui.stats.Landscape(world, state.medalDays, Modifier.matchParentSize(), progress)
-                Box(Modifier.matchParentSize().background(Color(0x80081723)))
-            }
-            Canvas(Modifier.matchParentSize()) {
-                val radius = size.minDimension / 2 - 4.dp.toPx()
-                fun point(fraction: Float, inset: Float): Offset {
-                    val angle = fraction * 2 * PI
-                    return center + Offset(sin(angle).toFloat(), -cos(angle).toFloat()) * (radius - inset)
-                }
-                repeat(60) { i ->
-                    val major = i % 5 == 0
-                    drawLine(if (i < dial * 60) colors.primary else colors.onSurface.copy(if (major) .62f else .26f),
-                        point(i / 60f, 0f), point(i / 60f, (if (major) 10 else 5).dp.toPx()),
-                        (if (major) 2 else 1).dp.toPx(), StrokeCap.Round)
-                }
-                drawCircle(colors.primary, 4.dp.toPx(), point(dial, 3.dp.toPx()))
-            }
+            com.focusforge.ui.stats.Landscape(world, state.medalDays, Modifier.matchParentSize(), progress)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(Color(0x8C07111F), Color(0x1407111F), Color(0xDE07111F)))))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-                Text(if (running) "Focusing" else if (active) "Paused" else "Focus timer",
-                    color = Color.White, fontSize = (14 / scale).sp, fontWeight = FontWeight.Medium)
-                val digits = if (seconds >= 6000) 36 else if (compact) 46 else if (active) 62 else 54
-                Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
-                    fontSize = (digits / scale).sp, letterSpacing = (-2).sp,
-                    maxLines = 1, fontWeight = FontWeight.Medium)
+                Text(when {
+                    running -> "FOCUSING"
+                    active -> "PAUSED"
+                    else -> "${state.todayFocusMinutes} / ${plan.goal} MIN TODAY"
+                }, color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, fontSize = 12.sp)
+                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Flap(seconds / 60, compact)
+                    Text(":", Modifier.padding(horizontal = 6.dp), color = Color.White, fontSize = 32.sp)
+                    Flap(seconds % 60, compact)
+                }
+                Canvas(Modifier.fillMaxWidth(.80f).height(14.dp)) {
+                    repeat(61) { i ->
+                        val x = size.width * i / 60
+                        drawLine(if (i <= dial * 60) Color(0xFFFFC181) else Color.White.copy(.48f),
+                            Offset(x, size.height), Offset(x, size.height * if (i % 5 == 0) .1f else .58f),
+                            1.6.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+            }
+        }
+        if (!active && gap != null && state.todayFocusMinutes == 0) {
+            TextButton(onClick = { failed = !viewModel.startStudy(5) }) {
+                Text("Back after $gap days · Start with 5 min")
             }
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!active) {
+                val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 val choices = listOf(10, 15, 25, 50)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BoxWithConstraints(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
@@ -135,6 +139,7 @@ internal fun StudyPanel(
                                 Box(Modifier.weight(1f).height(48.dp).tactile(.92f)
                                     .semantics { this.selected = selected }
                                     .clickable(role=Role.Button, onClickLabel="Set $choice minutes") {
+                                        if (!selected) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         minutes = choice
                                         prefs.edit().putInt("duration",choice).apply()
                                     }, contentAlignment=Alignment.Center) {
@@ -176,5 +181,25 @@ internal fun StudyPanel(
             }
             if (failed && !active) Text("Timer couldn’t start. Open timer settings and retry.", color = colors.error)
         }
+    }
+}
+
+@Composable
+private fun Flap(value: Long, compact: Boolean) {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Box(Modifier.size(if (compact) 94.dp else 108.dp, if (compact) 84.dp else 104.dp)
+        .clip(RoundedCornerShape(13.dp)).background(Brush.verticalGradient(listOf(
+            Color(0xF42E3037), Color(0xFA14151B)))), contentAlignment = Alignment.Center) {
+        val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(value) {
+            turn.snapTo(-52f)
+            turn.animateTo(0f, tween(240))
+        }
+        val digits = if (value >= 1000) 32 else if (value >= 100) 42 else if (compact) 58 else 68
+        Text("%02d".format(value), color = Color(0xFFFFF7E6), fontWeight = FontWeight.Bold,
+            fontSize = (digits / scale).sp, lineHeight = (digits * 1.1f / scale).sp,
+            letterSpacing = (-2).sp, maxLines = 1,
+            modifier = Modifier.graphicsLayer { rotationX = turn.value; cameraDistance = 14 * density })
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(.72f)))
     }
 }

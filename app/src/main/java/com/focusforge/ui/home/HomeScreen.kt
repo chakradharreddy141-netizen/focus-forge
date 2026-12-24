@@ -88,17 +88,10 @@ fun HomeScreen(
             }
         }
         val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
-        val needsSetup = state.activeRuleCount > 0 && protection != Protection.READY
         val inSession = state.isFocusActive || state.activeTimerState == com.focusforge.service.FocusTimerService.TimerState.PAUSED
         if (!inSession) {
-            if (needsSetup || state.activeRuleCount == 0) item(key = "setup") {
-                ShieldSummary(state, protection, onNavigateToBlocks)
-            }
+            item(key = "protection") { ShieldSummary(state, protection, onNavigateToBlocks) }
             item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality) }
-            if (!needsSetup && state.activeRuleCount > 0) item(key = "protection") {
-                ShieldSummary(state, protection, onNavigateToBlocks)
-            }
-
             if (state.medalDays > 0) item {
                 ForgeCard(onClick = onNavigateToWorld) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

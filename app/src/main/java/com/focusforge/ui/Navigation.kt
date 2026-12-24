@@ -88,8 +88,8 @@ fun FocusForgeNavHost(
                 BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().background(colors.background)) {
                     val tab = maxWidth / bottomNavItems.size
                     val left by animateDpAsState(tab * index, spring(.79f, 380f), label = "Selected tab")
-                    Box(Modifier.offset(x = left + tab * .28f).width(tab * .44f).height(3.dp)
-                        .background(colors.primary, RoundedCornerShape(28.dp)))
+                    Box(Modifier.offset(x = left + 4.dp).width(tab - 8.dp).height(58.dp)
+                        .background(colors.primary.copy(.12f), RoundedCornerShape(15.dp)))
                     Row(Modifier.fillMaxWidth().selectableGroup()) {
                         bottomNavItems.forEachIndexed { i, screen ->
                             val active = i == index

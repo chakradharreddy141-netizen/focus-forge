@@ -52,6 +52,15 @@ internal fun Practice(state: StatsUiState) {
                 else "$hits of ${current.days} days at ${current.minutes} min", style = MaterialTheme.typography.titleLarge)
             LinearProgressIndicator(progress = { (hits.toFloat() / current.days).coerceAtMost(1f) }, modifier = Modifier.fillMaxWidth())
             if (active) {
+                val available = current.end.toEpochDay() - today.toEpochDay() +
+                    if ((history[today] ?: 0) < current.minutes) 1 else 0
+                if (hits + available < current.days) {
+                    Text("There are fewer days left than your target needs. You can adjust it and keep every session.")
+                    TextButton(onClick = {
+                        count = (hits + available.toInt()).coerceIn(1, 7)
+                        editing = true
+                    }) { Text("Review a smaller target") }
+                }
                 val left = current.minutes - (history[today] ?: 0)
                 Text(when {
                     hits >= current.days -> "Week complete. The next plan opens ${current.end.plusDays(1).format(date)}."

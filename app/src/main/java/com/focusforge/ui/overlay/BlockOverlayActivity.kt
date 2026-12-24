@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.focusforge.ui.dailyPlan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Lock
@@ -385,8 +386,27 @@ fun BlockOverlayScreen(
             Spacer(modifier = Modifier.height(32.dp))
 
             if (recentUnlocks >= 2 && !isStrict && !isNuclear && !isFocusLock) {
-                Text("$recentUnlocks unlocks for this app in the last 30 minutes. Would a break help?",
-                    color = accentColor, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 14.dp))
+                val prompt = androidx.compose.ui.platform.LocalContext.current.dailyPlan().trigger?.action
+                var breathing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                var remaining by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(10) }
+                androidx.compose.runtime.LaunchedEffect(breathing) {
+                    if (breathing) {
+                        while (remaining > 0) {
+                            kotlinx.coroutines.delay(1000)
+                            remaining--
+                        }
+                        breathing = false
+                    }
+                }
+                Text("$recentUnlocks unlocks in 30 minutes. " + (prompt ?: "What did you come here to do?"),
+                    color = accentColor, textAlign = TextAlign.Center)
+                if (remaining > 0) {
+                    androidx.compose.material3.TextButton(onClick = { breathing = true }, enabled = !breathing) {
+                        Text(if (breathing) "Pause · $remaining s" else "Take a 10-second pause", color = Color.White)
+                    }
+                } else {
+                    androidx.compose.material3.Button(onClick = onGoBack) { Text("Leave this app") }
+                }
             }
             if (challengeSolved && askJournalOnUnlock) {
                 MicroJournalStep(
