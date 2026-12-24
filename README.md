@@ -12,17 +12,21 @@ FocusForge eliminates infinite-scroll traps, enforces mindful friction before di
 
 FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 2.3.0 · Stable
+## FocusForge 2.4.0 · Stable
 
-[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.3.0/FocusForge-v2.3.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.3.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.4.0/FocusForge-v2.4.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.4.0)
 
-**Already on 2.2.0?** Open the next signed APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export is not a full history backup.
+**Already on 2.3.0?** Open the next signed APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export is not a full history backup.
 
 <p align="center">
-  <img src="docs/today-230.png" width="31%" alt="The split-flap timer with a saved 15-minute preset">
-  <img src="docs/protect-230.png" width="31%" alt="YouTube Shorts blocking controls">
-  <img src="docs/week-230.png" width="31%" alt="A seven-day focus plan">
+  <img src="docs/protect-240.png" width="31%" alt="Protect shows scheduled rules and permission status">
+  <img src="docs/settings-240.png" width="31%" alt="Settings categories">
+  <img src="docs/rank-240.png" width="31%" alt="First light chapter with XP and daily goal progress">
 </p>
+
+- **Protect** prioritizes configured apps and shows when blocking needs attention. Choose **Schedules** to preview a profile across 24 hours. The menu beside a custom rule contains edit, lock and delete.
+- **Settings** separates blocking access, unlocks and bedtime, appearance, optional steps, advanced locks and data tools.
+- **Rank & XP** groups the 18 existing ranks into six landscape chapters. The weekly summary uses your current daily goal. Open **Daily milestones & offline notes** for quests. Detailed analytics are under **Progress → Insights**.
 
 - **Today** shows a split-flap timer over your chosen scenery. After two full days away, try a five-minute restart without changing your saved duration.
 - **Progress → World** lets you explore 28 days of focus time by week. If a weekly target becomes unreachable, review a smaller goal in **Week**.

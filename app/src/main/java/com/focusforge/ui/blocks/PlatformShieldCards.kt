@@ -1,6 +1,8 @@
 package com.focusforge.ui.blocks
 
 import com.focusforge.ui.components.tactile
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
@@ -60,6 +62,7 @@ internal fun PlatformShieldCard(
     badgeColor: Color,
     activeCount: Int,
     initiallyExpanded: Boolean,
+    packageId: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
@@ -74,15 +77,7 @@ internal fun PlatformShieldCard(
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(badgeColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = badgeText, color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                AppMark(packageId, badgeText, badgeColor)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -96,7 +91,7 @@ internal fun PlatformShieldCard(
                             "Reddit" -> "Popular and Watch"
                             else -> "Choose features to block"
                         }
-                        else "$activeCount shield${if (activeCount > 1) "s" else ""} enabled",
+                        else "$activeCount rule${if (activeCount > 1) "s" else ""} saved",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (activeCount > 0) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -189,5 +184,26 @@ internal fun describeChallenge(
         }
         val diff = mathDiff.name.lowercase().replaceFirstChar { it.uppercase() }
         "Math ($op · $diff)"
+    }
+}
+
+@Composable
+internal fun AppMark(packageId: String, badgeText: String, badgeColor: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, packageId) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { context.packageManager.getApplicationIcon(packageId).toBitmap(108, 108).asImageBitmap() }.getOrNull()
+        }
+    }
+    val bitmap = icon
+    if (bitmap != null) androidx.compose.foundation.Image(bitmap, null, Modifier.size(40.dp))
+    else Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(badgeColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = badgeText, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }

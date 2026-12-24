@@ -257,7 +257,7 @@ fun BlockRuleEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEdit) "Edit ${existingRule!!.appName}" else "Add App Wall / Budget") },
+        title = { Text(if (isEdit) "Edit ${existingRule!!.appName}" else "Add an app rule") },
         text = {
             LazyColumn(
                 modifier = Modifier.heightIn(max = 480.dp),
@@ -268,7 +268,7 @@ fun BlockRuleEditorDialog(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            label = { Text("Search any installed app (YouTube, IG, X...)") },
+                            label = { Text("Search installed apps") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
@@ -288,7 +288,8 @@ fun BlockRuleEditorDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(selected = selectedApp?.packageName == app.packageName, onClick = { selectedApp = app })
-                            Text(text = app.appName, modifier = Modifier.weight(1f))
+                            AppMark(app.packageName, app.appName.take(1), MaterialTheme.colorScheme.secondary)
+                            Text(text = app.appName, modifier = Modifier.weight(1f).padding(start = 10.dp))
                         }
                     }
                 }

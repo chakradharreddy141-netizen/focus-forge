@@ -52,19 +52,19 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
         it.scheduleStart, it.scheduleEnd, it.daysOfWeek, now.toLocalTime(), now.dayOfWeek) }
     val title = when {
         rules.isEmpty() -> "Choose an app below"
-        !access -> "Accessibility needed"
-        !connected -> "Blocker disconnected"
-        !overlay -> "Overlay permission needed"
+        !access -> "Blocking off · Enable accessibility"
+        !connected -> "Blocking off · Service disconnected"
+        !overlay -> "Setup incomplete · Allow overlays"
         due.isEmpty() -> "Outside scheduled hours"
         else -> "Blocker connected"
     }
     ForgeCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(title, fontWeight = FontWeight.Bold)
-            Text(if (rules.isEmpty()) "Tap + for other apps or daily limits." else "App rules in schedule now · ${due.size} of ${rules.size}",
+            Text(if (rules.isEmpty()) "Tap + for other apps or daily limits." else "Scheduled now · ${due.size} of ${rules.size}",
                 style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { refresh(); check = true }) { Text("Check setup") }
+                TextButton(onClick = { refresh(); check = true }) { Text(if (access && connected && overlay) "Test blocking" else "Check setup") }
                 if (rules.isNotEmpty()) TextButton(onClick = { scheduling = true }) { Text("Schedules") }
             }
         }
@@ -82,7 +82,13 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
                         else -> "outside schedule"
                     })
                 }
-                Text("To test blocking, open the chosen app or feature during its schedule. Focus sessions and bedtime can block outside these hours. Daily limits, temporary unlocks and app updates can affect the result.")
+                Text(when {
+                    !access -> "Open settings and turn on FocusForge in Accessibility. Return here to recheck."
+                    !connected -> "Switch FocusForge off and on in Accessibility, then recheck."
+                    !overlay -> "Allow FocusForge to display over other apps, then recheck."
+                    due.isEmpty() -> "Choose an app and schedule it for the current time before testing."
+                    else -> "Open ${due.first().displayName}. Check for a redirect or block screen. A temporary pass or unused daily allowance may still allow access."
+                })
             }
         }, confirmButton = {
             TextButton(onClick = {
@@ -106,6 +112,20 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
                             Text(option.description, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
+                val accent = MaterialTheme.colorScheme.primary
+                val track = MaterialTheme.colorScheme.onSurface.copy(.14f)
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                    val start = (profile.start?.toSecondOfDay() ?: 0) / 86400f
+                    val end = (profile.end?.toSecondOfDay() ?: 86400) / 86400f
+                    drawRect(track)
+                    fun span(a: Float, b: Float) = drawRect(accent,
+                        androidx.compose.ui.geometry.Offset(a * size.width, 0f),
+                        androidx.compose.ui.geometry.Size((b-a) * size.width, size.height))
+                    if (start < end) span(start, end) else { span(0f, end); span(start, 1f) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("00", "06", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
                 }
                 Text("Replaces the schedule on selected rules. All day keeps blocking enabled around the clock.",
                     Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)

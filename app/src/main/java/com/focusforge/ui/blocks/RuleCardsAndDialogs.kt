@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Whatshot
@@ -72,6 +73,7 @@ fun BlockRuleCard(
     }
     ShieldSummaryCard(
         title = rule.appName,
+        packageId = rule.packageName,
         subtitle = subtitle,
         scheduleStart = rule.scheduleStart,
         scheduleEnd = rule.scheduleEnd,
@@ -90,6 +92,7 @@ fun BlockRuleCard(
 
 @Composable
 private fun ShieldSummaryCard(
+    packageId: String? = null,
     title: String,
     subtitle: String,
     scheduleStart: LocalTime?,
@@ -117,6 +120,10 @@ private fun ShieldSummaryCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (packageId != null) {
+                AppMark(packageId, title.take(1), MaterialTheme.colorScheme.secondary)
+                Spacer(Modifier.width(10.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = title, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -147,19 +154,18 @@ private fun ShieldSummaryCard(
                 }
             }
 
+            Switch(checked = isEnabled, onCheckedChange = { onToggle() }, enabled = !nuclearActive)
             if (!nuclearActive) {
-                IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Edit, contentDescription = editDesc, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Options for $title") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(editDesc) }, onClick = { menu = false; onEdit() })
+                        DropdownMenuItem(text = { Text("Nuclear lock") }, onClick = { menu = false; onNuclear() })
+                        DropdownMenuItem(text = { Text(deleteDesc, color = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onDelete() })
+                    }
                 }
-                IconButton(onClick = onNuclear, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Whatshot, contentDescription = "Nuclear lock", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
-                }
-            }
-
-            Switch(checked = isEnabled, onCheckedChange = { onToggle() })
-
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = deleteDesc, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
             }
         }
     }

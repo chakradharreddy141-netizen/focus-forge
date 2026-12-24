@@ -49,7 +49,7 @@ fun PersonalityScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Your progress", fontWeight = FontWeight.Bold) },
+                title = { Text("Your journey", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -69,6 +69,7 @@ fun PersonalityScreen(
                 .padding(padding)
         ) {
             PersonalityDashboardContent(
+                ranksOnly = true,
                 viewModel = viewModel,
                 onNavigateToBlocks = onNavigateToBlocks,
                 onNavigateToFocus = onNavigateToFocus,
@@ -82,6 +83,7 @@ fun PersonalityScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PersonalityDashboardContent(
+    ranksOnly: Boolean = false,
     viewModel: PersonalityViewModel = hiltViewModel(),
     onNavigateToBlocks: () -> Unit = {},
     onNavigateToFocus: () -> Unit = {},
@@ -128,20 +130,22 @@ fun PersonalityDashboardContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 18-Tier Rank Hero Card (Bronze 1 -> Spartan 3)
-        item {
-            RankProgressHeroCard(report = report)
+        if (ranksOnly) {
+            item { RankProgressHeroCard(report) }
+            item {
+                var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (expanded) "Hide daily milestones" else "Daily milestones & offline notes")
+                }
+                if (expanded) QuestsCard(
+                    quests = report.dailyXp.quests,
+                    offlineNote = report.todayProgressLog.offlineQuestNote,
+                    onOpenOfflineQuestDialog = { showOfflineQuestDialog = true }
+                )
+            }
+            if (report.dayHistory.isNotEmpty()) item { DayByDayHistoryCard(report.dayHistory) }
+            return@LazyColumn
         }
-
-        // Daily Rank-Up Quests Card
-        item {
-            QuestsCard(
-                quests = report.dailyXp.quests,
-                offlineNote = report.todayProgressLog.offlineQuestNote,
-                onOpenOfflineQuestDialog = { showOfflineQuestDialog = true }
-            )
-        }
-
         // Health Connect Full-Day Step Sync Card (matches Google Fit / wearables)
         if (!state.hasHealthConnectStepsPermission &&
             state.healthConnectStatus != HealthConnectStepSyncManager.Status.UNAVAILABLE
@@ -301,7 +305,7 @@ fun PersonalityDashboardContent(
                     ForgeMetricTile(
                         modifier = Modifier.weight(1f),
                         label = "Urge control",
-                        value = "${report.resistanceRatePercent}%",
+                        value = if (report.resistedCountToday + report.unlockedCountToday == 0) "No attempts" else "${report.resistanceRatePercent}%",
                         detail = "${report.resistedCountToday} resisted · ${report.unlockedCountToday} opened",
                         valueColor = MaterialTheme.colorScheme.tertiary
                     )
@@ -372,7 +376,7 @@ fun PersonalityDashboardContent(
         }
 
         // Behavioral Diagnosis
-        item {
+        if (report.observations.isNotEmpty()) item {
             Text(
                 text = "Today's Behavior Analysis",
                 style = MaterialTheme.typography.titleMedium,
@@ -384,7 +388,7 @@ fun PersonalityDashboardContent(
         }
 
         // Personalized Habit Strategies
-        item {
+        if (report.remedies.isNotEmpty()) item {
             Text(
                 text = "Focus Strategies & Quests",
                 style = MaterialTheme.typography.titleMedium,

@@ -1,5 +1,6 @@
 package com.focusforge.ui.personality
 
+import com.focusforge.ui.dailyPlan
 import com.focusforge.ui.components.tactile
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
@@ -38,48 +39,55 @@ import com.focusforge.domain.model.DailyProgressLog
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun RankPanel(progress: RankProgress, today: Int, open: (() -> Unit)? = null) {
-    val rank = progress.currentRank
-    val metal = listOf(0xFFFFBA83,0xFFD2E5FF,0xFFFFDC76,0xFF7CF0DF,0xFF98C9FF,0xFFFF9985)[rank.group.ordinal]
-    val ink = Color(metal)
+private fun Chapter(report: PersonalityAnalysisReport) {
+    val rank = report.rankProgress
+    val index = rank.currentRank.group.ordinal
+    val names = listOf("First light", "Roots", "Grove", "Canopy", "Summit", "Aurora")
+    val scenes = com.focusforge.ui.stats.Habitat.entries
+    val plan = androidx.compose.ui.platform.LocalContext.current.dailyPlan()
+    val today = report.todayProgressLog
+    val history = (report.dayHistory + today).associateBy { it.date }.values
+    val recent = history.filter { it.date in today.date.minusDays(6)..today.date }
+    val days = recent.count { it.focusMinutes >= plan.goal }
+    val resisted = recent.sumOf { it.resistedCount }
+    val earned = history.count { it.focusMinutes >= 10 }
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { ready = true }
-    val fill by animateFloatAsState(if (ready) progress.progressFraction else 0f, tween(750), label="Rank")
-    val tilt by animateFloatAsState(if (ready) 0f else -.32f, spring(.67f,210f),label="Medal")
-    val body: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF162A31), Color(0xFF10161F))))
-            .padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(if (open == null) 76.dp else 56.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.matchParentSize()) {
-                    val r = size.minDimension*.46f
-                    drawCircle(ink.copy(.16f),r, style = Stroke(3.dp.toPx()))
-                    drawArc(ink,-90f,360f*fill,false,Offset(center.x-r,center.y-r),
-                        androidx.compose.ui.geometry.Size(2*r,2*r),style = Stroke(3.dp.toPx(), cap=StrokeCap.Round))
-                    val gem = Path()
-                    val edges = 6 + rank.group.ordinal
-                    for (i in 0 until edges) {
-                        val a = 6.283185f*i/edges - 1.5708f + tilt
-                        val x = center.x + r*.79f*cos(a)
-                        val y = center.y + r*.79f*sin(a)
-                        if (i==0) gem.moveTo(x,y) else gem.lineTo(x,y)
-                    }
-                    gem.close()
-                    drawPath(gem,Brush.linearGradient(listOf(ink,ink.copy(.12f),ink.copy(.55f))))
-                    drawPath(gem,ink.copy(.82f),style = Stroke(1.dp.toPx()))
-                }
-                Text(rank.level.toString(),fontWeight=FontWeight.Black,color=Color.White,fontSize=19.sp)
-            }
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text("${progress.totalXp} XP   ·   +$today today",color=ink,style=MaterialTheme.typography.labelMedium)
-                Text(rank.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=23.sp)
-                Text(progress.nextRank?.let { "${it.minTotalXp-progress.totalXp} XP to ${it.title}" } ?: "All 18 ranks unlocked",
-                    color=Color(0xFFD5E3EB),style=MaterialTheme.typography.bodySmall)
-            }
-            if (open != null) Icon(Icons.Default.ChevronRight,"View progress",tint=ink)
+    val drift by animateFloatAsState(if (ready) 1f else 0f, tween(1400), label = "Sunrise")
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
+        com.focusforge.ui.stats.Landscape(scenes[index % scenes.size], earned, Modifier.matchParentSize(), drift)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x95070D19), Color.Transparent, Color(0xEB070D19)))))
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text("CHAPTER 0${index + 1}   /   06", color = Color.White, letterSpacing = 2.sp, fontSize = 12.sp)
+            Text(names[index], color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontSize = 34.sp)
+            Spacer(Modifier.height(76.dp))
+            Text("${rank.currentRank.title}   ·   ${rank.totalXp} XP", color = Color.White, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(progress = { if (rank.nextRank == null) 1f else drift * rank.progressFraction },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), color = Color(0xFFFFCA8F), trackColor = Color.White.copy(.24f))
+            Text(rank.nextRank?.let { "${it.minTotalXp - rank.totalXp} XP to ${it.title}" } ?: "All 18 ranks reached", color = Color.White)
         }
     }
-    if (open == null) Surface(shape=RoundedCornerShape(24.dp),content=body)
-    else Surface(onClick=open,modifier=Modifier.tactile(),shape=RoundedCornerShape(24.dp),content=body)
+    Text("Last seven days", style = MaterialTheme.typography.titleLarge)
+    Text("Daily goal reached on $days of 7 days")
+    val wins = recent.count { it.resistedCount > 0 }
+    if (resisted > 0) {
+        Text(if (resisted == 1) "You stepped away once this week."
+            else "You stepped away $resisted times across $wins " + if (wins == 1) "day." else "days.")
+    }
+    val left = plan.goal - today.focusMinutes
+    Text(if (left > 0) "$left min left on your ${plan.goal} min goal today."
+        else "Today’s goal is complete. Rest days keep your XP.", color = MaterialTheme.colorScheme.primary)
+    val marks = listOf(1, 3, 7, 14, 30, 60, 100, 180, 365)
+    val next = marks.firstOrNull { it > earned }
+    val target = next ?: marks.last()
+    val fraction by animateFloatAsState(if (ready) (earned.toFloat() / target).coerceAtMost(1f) else 0f,
+        tween(800), label = "Milestone")
+    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    Text(when {
+        earned == 0 -> "First pine · Finish 10 minutes in a day."
+        next == null -> "$earned days with 10+ minutes"
+        else -> "$earned of $next days with 10+ minutes"
+    }, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -87,7 +95,7 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
     val progress = report.rankProgress
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RankPanel(progress,report.dailyXp.totalXp)
+        Chapter(report)
         val recent = (6 downTo 0).map { report.todayProgressLog.date.minusDays(it.toLong()) }
         val minutes = recent.map { date -> report.dayHistory.firstOrNull { it.date == date }?.focusMinutes ?: 0 }
         ForgeCard(onClick={ expanded = !expanded }) {
@@ -235,9 +243,9 @@ internal fun DayByDayHistoryCard(history: List<DailyProgressLog>) {
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Day-by-Day Progress Memory", fontWeight = FontWeight.Bold)
+            Text("Daily history", fontWeight = FontWeight.Bold)
             Text(
-                text = "Stored permanently on-device day by day so your progress carries forward.",
+                text = "Saved on this device.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

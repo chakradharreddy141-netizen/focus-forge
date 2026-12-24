@@ -30,7 +30,7 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
                 .padding(padding)
         ) {
             val count = if (selectedTab == 0) state.rules.count { it.isEnabled } else state.sites.count { it.isEnabled }
-            SceneHeader("Protect", "$count enabled · " + if (selectedTab == 0) "App rules" else "Website rules",
+            SceneHeader("Protect", if (count == 1) "1 rule enabled" else "$count rules enabled",
                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 IconButton(onClick = {
                     if (selectedTab == 0) viewModel.showAddRuleDialog() else viewModel.showAddSiteDialog()
