@@ -33,12 +33,11 @@ fun ForgeCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     onClick: (() -> Unit)? = null,
-    cornerRadius: Dp = 26.dp,
+    cornerRadius: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val border = BorderStroke(1.dp, Brush.linearGradient(listOf(
-        colors.primary.copy(.25f), colors.primary.copy(.055f), colors.onSurface.copy(.12f))))
+    val border = BorderStroke(1.dp, colors.onSurface.copy(.07f))
     val shape = RoundedCornerShape(cornerRadius)
     if (onClick != null) {
         Surface(
@@ -48,7 +47,7 @@ fun ForgeCard(
             color = containerColor,
             border = border
         ) {
-            Column(Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(.075f), Color.Transparent, MaterialTheme.colorScheme.secondary.copy(.04f)))), content = content)
+            Column(content = content)
         }
     } else {
         Surface(
@@ -57,7 +56,7 @@ fun ForgeCard(
             color = containerColor,
             border = border
         ) {
-            Column(Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(.075f), Color.Transparent, MaterialTheme.colorScheme.secondary.copy(.04f)))), content = content)
+            Column(content = content)
         }
     }
 }

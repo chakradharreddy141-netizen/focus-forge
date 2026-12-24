@@ -87,7 +87,15 @@ internal fun PlatformShieldCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = if (activeCount == 0) "Tap to choose features to block"
+                        text = if (activeCount == 0) when (title) {
+                            "Instagram" -> "Reels, Stories, Explore or home feed"
+                            "YouTube" -> "Shorts, trending videos or comments"
+                            "Snapchat" -> "Spotlight and Discover"
+                            "Facebook" -> "Reels, Stories or news feed"
+                            "X (Twitter)" -> "For You, trending and Explore"
+                            "Reddit" -> "Popular and Watch"
+                            else -> "Choose features to block"
+                        }
                         else "$activeCount shield${if (activeCount > 1) "s" else ""} enabled",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (activeCount > 0) MaterialTheme.colorScheme.primary

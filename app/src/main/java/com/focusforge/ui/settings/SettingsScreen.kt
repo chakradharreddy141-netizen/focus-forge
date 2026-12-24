@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import com.focusforge.ui.components.Scene
 import com.focusforge.ui.components.SceneHeader
 import com.focusforge.ui.components.tactile
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,7 +138,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { SceneHeader("Device access", "Choose what FocusForge can use", Scene.NIGHT) }
+            item { SceneHeader("Device access", "Choose what FocusForge can use") }
 
             item {
                 PermissionCard(

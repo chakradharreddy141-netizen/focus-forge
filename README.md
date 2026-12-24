@@ -12,20 +12,20 @@ FocusForge eliminates infinite-scroll traps, enforces mindful friction before di
 
 FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 2.1.0 · Stable
+## FocusForge 2.2.0 · Stable
 
-[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.1.0/FocusForge-v2.1.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.1.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.2.0/FocusForge-v2.2.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.2.0)
 
-**Already on 2.0.1?** Open the next signed APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export is not a full history backup.
+**Already on 2.1.0?** Open the next signed APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export is not a full history backup.
 
 <p align="center">
-  <img src="docs/today-210.png" width="31%" alt="Today with the moon valley timer and a first focus goal">
-  <img src="docs/world-210.png" width="31%" alt="The Golden bay scene and progress medals">
-  <img src="docs/pass-210.png" width="31%" alt="Choosing a one-minute temporary pass after completing the hold">
+  <img src="docs/today-220.png" width="31%" alt="The circular timer with a saved 15-minute preset">
+  <img src="docs/protect-220.png" width="31%" alt="YouTube Shorts blocking controls">
+  <img src="docs/week-220.png" width="31%" alt="A seven-day focus plan">
 </p>
 
-*Android 14 emulator walkthrough · Today, World and a temporary unlock.*
-
+- **My plan** lets you name the moment you usually start scrolling. Today shows a practical alternative until you enter a task.
+- **Progress → Week** suggests a target from your last seven completed days. Choose how many days to focus and how many minutes count. Multiple sessions on the same day add together. Changing your timer preset leaves this target intact.
 - **Today** shows your next step and the scene selected in **Progress → World**. Grow from Seed to Evergreen by focusing for at least ten minutes on 100 separate days. Your XP rank and earned themes remain separate.
 - **Protect** lets you choose a shorter pass after a challenge when the unlock journal is enabled. It rechecks the same foreground app at expiry and offers a pause after repeated unlocks.
 - **Progress → Week** looks for a consistent time of day across at least three separate days in the last two weeks. It suggests reviewing blocks when at least three attempts involve the same app on two or more days in the past week.

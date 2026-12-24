@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.focusforge.data.prefs.AppThemeMode
 
-// Unslop Anodized Ink + Forge Teal + Warm Ember palette tokens
+// Daylight on graphite
 private val InkDeepBg = Color(0xFF0B0D14)
 private val InkSurface = Color(0xFF11141C)
 private val InkRaised = Color(0xFF1A1E28)
@@ -24,9 +24,9 @@ private val InkPrimaryText = Color(0xFFEEF0F5)
 private val InkSecondaryText = Color(0xFFA3A9B8)
 private val InkHairline = Color(0x1AEEF0F5)
 
-private val ForgeTeal = Color(0xFF80E2C6)
-private val ForgeTealDeep = Color(0xFF132D2D)
-private val ForgeTealLight = Color(0xFFA7E4DF)
+private val Daylight = Color(0xFFFFC181)
+private val DaylightDeep = Color(0xFF482F1F)
+private val DaylightLight = Color(0xFFFFE0C0)
 private val WarmEmber = Color(0xFFD97742)
 private val WarmEmberLight = Color(0xFFF6D5C0)
 private val CalmNegativeDark = Color(0xFFE5484D)
@@ -38,16 +38,16 @@ private val LightInkText = Color(0xFF111827)
 private val LightInkSecondary = Color(0xFF4B5565)
 private val LightInkHairline = Color(0x14111827)
 
-private val ForgeTealDark = Color(0xFF0F766E)
+private val DaylightDark = Color(0xFF89400C)
 private val WarmEmberDark = Color(0xFFB45309)
 
 private val DarkColorScheme = darkColorScheme(
-    primary = ForgeTeal,
-    onPrimary = Color(0xFF062D27),
-    primaryContainer = ForgeTealDeep,
-    onPrimaryContainer = ForgeTealLight,
+    primary = Daylight,
+    onPrimary = Color(0xFF301E10),
+    primaryContainer = DaylightDeep,
+    onPrimaryContainer = DaylightLight,
     secondary = WarmEmber,
-    onSecondary = Color(0xFF062D27),
+    onSecondary = Color(0xFF301E10),
     secondaryContainer = Color(0xFF2B1C14),
     onSecondaryContainer = WarmEmberLight,
     tertiary = Color(0xFF4CC38A),
@@ -59,27 +59,27 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = InkRaised,
     surfaceContainer = InkSurface,
     onSurfaceVariant = InkSecondaryText,
-    outline = InkHairline,
+    outline = Color(0xFF76767F),
     outlineVariant = InkHairline,
     error = CalmNegativeDark,
-    onError = Color(0xFF062D27),
+    onError = Color(0xFF301E10),
     errorContainer = Color(0xFF2B1316),
     onErrorContainer = Color(0xFFF8B4B8)
 )
 
 private val AmoledColorScheme = DarkColorScheme.copy(
     background = Color.Black,
-    surface = Color(0xFF101918),
-    surfaceContainerHighest = Color(0xFF142220),
-    surfaceContainer = Color(0xFF101918),
-    surfaceVariant = Color(0xFF182523)
+    surface = Color(0xFF19191C),
+    surfaceContainerHighest = Color(0xFF25252A),
+    surfaceContainer = Color(0xFF19191C),
+    surfaceVariant = Color(0xFF232327)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = ForgeTealDark,
+    primary = DaylightDark,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6F3EF),
-    onPrimaryContainer = Color(0xFF0D4A44),
+    primaryContainer = Color(0xFFFFE3C7),
+    onPrimaryContainer = Color(0xFF482F1F),
     secondary = WarmEmberDark,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFFDECE1),
@@ -93,7 +93,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = LightInkSurface,
     surfaceContainer = LightInkRaised,
     onSurfaceVariant = LightInkSecondary,
-    outline = LightInkHairline,
+    outline = Color(0xFF79716B),
     outlineVariant = LightInkHairline,
     error = Color(0xFFDC2626),
     onError = Color.White,
@@ -119,7 +119,7 @@ fun FocusForgeTheme(
             val context = LocalContext.current
             if (darkTheme) {
                 val base = dynamicDarkColorScheme(context)
-                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF101918)) else base
+                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF19191C)) else base
             } else {
                 dynamicLightColorScheme(context)
             }
@@ -142,7 +142,7 @@ fun FocusForgeTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        shapes = Shapes(medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(26.dp)),
+        shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp)),
         typography = Typography().run {
             copy(titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp),
                 titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp))

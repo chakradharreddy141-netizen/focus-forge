@@ -1,7 +1,6 @@
 package com.focusforge.ui.streaks
 
 import android.provider.Settings
-import com.focusforge.ui.components.Scene
 import com.focusforge.ui.components.SceneHeader
 import com.focusforge.ui.components.tactile
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -60,8 +59,7 @@ fun StreaksScreen(viewModel: StreaksViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                SceneHeader("Habits", if (state.streaks.isEmpty()) "Start a daily intention" else "Rest days keep your progress",
-                    Scene.DUNES, phase = (state.streaks.size / 7f)) {
+                SceneHeader("Habits", if (state.streaks.isEmpty()) "Start a daily intention" else "Rest days keep your progress") {
                     IconButton(onClick = { viewModel.openWallpaperStudio() }) { Icon(Icons.Outlined.Wallpaper, "Wallpaper") }
                     IconButton(onClick = { viewModel.showAddDialog() }) { Icon(Icons.Outlined.Add, "Add intention") }
                 }

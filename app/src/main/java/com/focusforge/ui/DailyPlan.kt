@@ -35,20 +35,30 @@ import com.focusforge.ui.stats.StatsUiState
 import com.focusforge.domain.analytics.weeklyReview
 import java.time.format.DateTimeFormatter
 
-data class DailyPlan(val goal: Int, val cue: String)
+enum class Trigger(val moment: String, val action: String) {
+    WAKE("Before I get out of bed", "Leave the phone charging until breakfast."),
+    STUCK("When a task gets difficult", "Write down the smallest step you can finish."),
+    BREAK("During a short break", "Stand up and stretch before opening a feed."),
+    NIGHT("When I should be asleep", "Set tomorrow’s first task, then put the phone away.")
+}
+
+data class DailyPlan(val goal: Int, val cue: String, val trigger: Trigger? = null)
 
 fun android.content.Context.dailyPlan(): DailyPlan {
     val prefs = getSharedPreferences("quick-study", 0)
-    return DailyPlan(prefs.getInt("goal", 10), prefs.getString("cue", null) ?: "Anytime")
+    return DailyPlan(prefs.getInt("goal", 10), prefs.getString("cue", null) ?: "Anytime",
+        Trigger.entries.find { it.name == prefs.getString("trigger", null) })
 }
 
 @Composable
-fun PlanDialog(onClose: () -> Unit, onSave: (DailyPlan) -> Unit) {
+fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigger? = null, onSave: (DailyPlan) -> Unit) {
     val context = LocalContext.current
     val initial = remember { context.dailyPlan() }
     var goal by rememberSaveable { mutableIntStateOf(initial.goal) }
     var cue by rememberSaveable { mutableStateOf(initial.cue) }
-    AlertDialog(onDismissRequest = onClose, title = { Text("Make a daily plan") },
+    var trigger by rememberSaveable { mutableStateOf(if (onboarding) selected else initial.trigger) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onClose, title = { Text("My daily plan") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Daily focus target", fontWeight = FontWeight.Bold)
@@ -61,14 +71,23 @@ fun PlanDialog(onClose: () -> Unit, onSave: (DailyPlan) -> Unit) {
                 listOf("After breakfast", "After lunch", "After dinner", "Anytime").forEach { option ->
                     FilterChip(cue == option, { cue = option }, { Text(option) }, Modifier.fillMaxWidth())
                 }
-                Text("Today will show this cue and start with your chosen duration. Split it into shorter sessions anytime.",
+                TextButton(onClick = { picking = !picking }) {
+                    Text(trigger?.moment ?: "Choose a distraction trigger")
+                }
+                if (picking) {
+                    Trigger.entries.forEach { option ->
+                        TextButton(onClick = { trigger = option; picking = false }) { Text(option.moment) }
+                    }
+                    TextButton(onClick = { trigger = null; picking = false }) { Text("No prompt") }
+                }
+                Text(trigger?.action ?: "You can split the target into shorter sessions.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }, confirmButton = {
             Button(onClick = {
                 context.getSharedPreferences("quick-study", 0).edit()
-                    .putInt("goal", goal).putInt("duration", goal).putString("cue", cue).apply()
-                onSave(DailyPlan(goal, cue))
+                    .putInt("goal", goal).putInt("duration", goal).putString("cue", cue).putString("trigger", trigger?.name).apply()
+                onSave(DailyPlan(goal, cue, trigger))
             }) { Text("Save plan") }
         }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
 }
@@ -82,12 +101,6 @@ fun WeeklyCard(state: StatsUiState, openBlocks: () -> Unit) {
     val repeated = remember(state.today, state.appAttempts) {
         com.focusforge.domain.analytics.repeatedDistraction(state.today, state.appAttempts)
     }
-    val routine = remember(state.focusSessions, state.today) {
-        val zone = java.time.ZoneId.systemDefault()
-        com.focusforge.domain.analytics.routineInsight(state.today, state.focusSessions.map {
-            it.startedAt.atZone(zone).toLocalDateTime()
-        })
-    }
     val todayMinutes = state.focusHistory[state.today] ?: 0
     ForgeCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -99,22 +112,16 @@ fun WeeklyCard(state: StatsUiState, openBlocks: () -> Unit) {
                 OutlinedButton(onClick = openBlocks) { Text("Review blocking") }
                 HorizontalDivider()
             }
-            if (routine != null) {
-                Text("Your ${routine.time} rhythm", style = MaterialTheme.typography.titleMedium)
-                Text("On ${routine.days} of the last 14 days, you finished a session you started ${if (routine.time == "night") "at night" else "in the ${routine.time}"}. Try that time again.")
-            }
             if (state.focusHistory.keys.none { it < state.today } && week.minutes == 0 && week.screenReduction == null &&
                 state.appAttempts.none { it.key in state.today.minusDays(7)..state.today.minusDays(1) }) {
                 Text(if (todayMinutes == 0) "Your first focus day" else "$todayMinutes min focused today",
                     style = MaterialTheme.typography.titleLarge)
                 Text(when {
-                    todayMinutes == 0 -> "Choose one small task on Today. Finish 10 minutes to earn Spark and plant your first pine."
-                    todayMinutes < 10 -> "Just ${10 - todayMinutes} more minutes today to earn Spark."
-                    todayMinutes < plan.goal -> "Spark earned. You have ${plan.goal - todayMinutes} minutes left on today’s plan."
-                    else -> "Daily goal reached. Give yourself a break and come back tomorrow."
+                    todayMinutes == 0 -> "Start a timer on Today. Your saved sessions will appear here."
+                    todayMinutes < plan.goal -> "${plan.goal - todayMinutes} min left on your daily goal."
+                    else -> "You reached your ${plan.goal} min goal."
                 })
-                Text("Your weekly review uses finished days. Today’s minutes appear there tomorrow.",
-                    style = MaterialTheme.typography.bodySmall)
+                if (todayMinutes > 0) com.focusforge.ui.home.WeekChart(state.today, state.focusHistory, plan.goal, state.appAttempts)
                 return@Column
             }
             Text("Weekly review   ·   ${state.today.minusDays(7).format(date)} – ${state.today.minusDays(1).format(date)}",
@@ -130,21 +137,12 @@ fun WeeklyCard(state: StatsUiState, openBlocks: () -> Unit) {
                 })
             }
             val delta = week.screenReduction
-            Text(when {
-                delta == null -> "Screen-time comparison needs 14 days of usage records before today."
-                delta > 0 -> "Estimated time reclaimed · $delta min less screen time than the previous week."
+            if (delta != null) Text(when {
+                delta > 0 -> "$delta min less screen time than the previous week."
                 delta < 0 -> "${-delta} min more recorded screen time than the previous week."
                 else -> "Recorded screen time held steady."
             }, style = MaterialTheme.typography.bodyMedium)
-            val cue = if (plan.cue == "Anytime") "Today" else plan.cue
-            Text(when {
-                todayMinutes >= plan.goal -> "Today’s goal is complete. Let the next break be screen-free."
-                todayMinutes > 0 -> "You have ${plan.goal - todayMinutes} minutes left today. Take a break before the next session."
-                week.activeDays == 0 -> "$cue, try 10 minutes on one task. Put your phone face down."
-                week.goalDays >= 5 -> "Keep this rhythm. Protect your usual time and leave room for a day off."
-                plan.goal > 10 && week.activeDays > week.goalDays -> "$cue, split your target into two blocks. Start with 10 minutes."
-                else -> "Your strongest day was ${week.bestDay?.format(DateTimeFormatter.ofPattern("EEEE"))}. Repeat that routine one extra day."
-            }, fontWeight = FontWeight.SemiBold)
+
         }
     }
 }

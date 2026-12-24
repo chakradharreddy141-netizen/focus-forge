@@ -16,7 +16,6 @@ import com.focusforge.domain.model.BlockRule
 import com.focusforge.domain.model.BlockType
 import com.focusforge.domain.model.FeatureTarget
 import com.focusforge.service.BlockAccessibilityService
-import com.focusforge.ui.home.Horizon
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -46,6 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusforge.service.BlockForegroundService
 import com.focusforge.service.FocusForgeDeviceAdmin
+import com.focusforge.ui.Trigger
 import com.focusforge.ui.components.ForgeCard
 import com.focusforge.ui.components.ForgeStatusKeycap
 import com.focusforge.util.DeviceOptimizationHelper
@@ -79,12 +79,14 @@ class SetupViewModel @Inject constructor(private val rules: BlockRuleDao) : View
 
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel()) {
+    var trigger by rememberSaveable { mutableStateOf<Trigger?>(null) }
+    var choosingMoment by rememberSaveable { mutableStateOf(true) }
     var goal by rememberSaveable { mutableStateOf(Goal.TIMER) }
     var reels by rememberSaveable { mutableStateOf(false) }
     val combined = reels && (goal == Goal.SHORTS || goal == Goal.YOUTUBE)
     var permissions by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
-    if (planning) com.focusforge.ui.PlanDialog({ planning = false }) {
+    if (planning) com.focusforge.ui.PlanDialog({ planning = false }, onboarding = true, selected = trigger) {
         planning = false
         if (goal == Goal.TIMER) onFinish() else permissions = true
     }
@@ -93,6 +95,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val connected by BlockAccessibilityService.isRunningFlow.collectAsStateWithLifecycle()
+    BackHandler(enabled = !permissions && !choosingMoment && !planning) { choosingMoment = true }
     BackHandler(enabled = permissions && !saving) { permissions = false }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -142,12 +145,6 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                    if (!permissions) {
-                        Text("Edit your plan on Today and your rules in Protect.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(bottom = 10.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     if (failed) Text("Couldn’t save the rule. Try again.", color = MaterialTheme.colorScheme.error)
                     Button(
                         enabled = !saving,
@@ -155,6 +152,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                         modifier = Modifier.fillMaxWidth().tactile().heightIn(min = 54.dp),
                         onClick = {
                             when {
+                                choosingMoment -> choosingMoment = false
                                 !permissions -> planning = true
                                 else -> {
                                     saving = true
@@ -180,6 +178,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                         }
                     ) {
                         Text(when {
+                            choosingMoment -> if (trigger == null) "Skip this step" else "Continue"
                             !permissions -> "Choose my daily plan"
                             goal == Goal.CUSTOM -> "Continue to Today"
                             hasAccessibility && connected && hasOverlay -> "Save and continue"
@@ -195,22 +194,38 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (!permissions) {
+            if (choosingMoment) {
                 item {
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
-                        Horizon(Modifier.matchParentSize())
-                        Column(Modifier.padding(20.dp)) {
-                            Text("FOCUSFORGE", fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                color = Color(0xFFABF0D5), letterSpacing = 2.sp)
-                            Spacer(Modifier.height(23.dp))
-                            Text("Make time\nfor focus.", fontSize = 31.sp, lineHeight = 34.sp,
-                                fontWeight = FontWeight.SemiBold, color = Color.White)
+                    com.focusforge.ui.components.Daymark(Modifier.size(48.dp))
+                    Text("When do you lose track of time?", style = MaterialTheme.typography.headlineLarge,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
+                    Text("Pick one moment. You can change it in My plan.",
+                        modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Trigger.entries.forEach { option ->
+                    item(key = option.name) {
+                        val picked = trigger == option
+                        Surface(onClick = { trigger = if (picked) null else option },
+                            modifier = Modifier.fillMaxWidth().semantics { selected = picked },
+                            color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(option.moment, fontWeight = FontWeight.SemiBold)
+                                    if (picked) Text(option.action, modifier = Modifier.padding(top = 6.dp),
+                                        style = MaterialTheme.typography.bodyMedium)
+                                }
+                                RadioButton(picked, onClick = null)
+                            }
                         }
                     }
                 }
+                return@LazyColumn
+            }
+            if (!permissions) {
                 item {
-                    Text("What would you like to pause?", modifier = Modifier.padding(vertical = 6.dp),
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    com.focusforge.ui.components.SceneHeader("What pulls you in?",
+                        trigger?.moment ?: "Choose a distraction or use the timer alone.")
                 }
                 Goal.entries.forEach { choice ->
                     item(key = choice.name) {

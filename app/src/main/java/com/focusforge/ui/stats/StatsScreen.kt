@@ -1,6 +1,5 @@
 package com.focusforge.ui.stats
 
-import com.focusforge.ui.components.Scene
 import com.focusforge.ui.components.SceneHeader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -80,21 +79,22 @@ fun StatsScreen(
             item {
                 SceneHeader("Progress",
                     "${state.todayBlockedCount} blocked today",
-                    Scene.TIDE, Modifier.fillMaxWidth(), 0f) {
+                    Modifier.fillMaxWidth()) {
                     IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
                         if (state.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp)
                         else Icon(Icons.Outlined.Refresh, "Refresh usage")
                     }
                 }
             }
+            item { com.focusforge.ui.Practice(state) }
+            item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
+            item { PatternCard(state.patterns, onNavigateToBlocks) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = onNavigateToStreaks, modifier = Modifier.weight(1f)) { Text("Habits") }
+                    OutlinedButton(onClick = onNavigateToStreaks, modifier = Modifier.weight(1f)) { Text("Habits") }
                     OutlinedButton(onClick = onOpenRank, modifier = Modifier.weight(1f)) { Text("Rank & XP") }
                 }
             }
-            item { PatternCard(state.patterns, onNavigateToBlocks) }
-            item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
             if (!state.hasUsagePermission) {
                 item {
                     ForgeCard(

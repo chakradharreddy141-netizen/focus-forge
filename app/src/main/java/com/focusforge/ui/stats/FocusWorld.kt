@@ -172,10 +172,10 @@ internal fun PatternCard(patterns: FocusPatterns, protect: () -> Unit) {
     ForgeCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text("Last 7 days · including today", style=MaterialTheme.typography.labelLarge, color=MaterialTheme.colorScheme.primary)
-            Text("${patterns.activeDays} of 7 days with focus", style=MaterialTheme.typography.titleLarge)
+            if (total > 0) Text("${patterns.activeDays} of 7 days with focus", style=MaterialTheme.typography.titleLarge)
             if (total > 0) Text("${patterns.finished} of $total sessions saved · ${patterns.abandoned} stopped without saving")
             if (patterns.windows.any { it.passes + it.resisted > 0 }) {
-                Text("Blocker decisions by hour",fontWeight=FontWeight.Bold)
+                Text("What happened after a block",fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     patterns.windows.forEachIndexed { i, window ->
                         val count = window.passes + window.resisted

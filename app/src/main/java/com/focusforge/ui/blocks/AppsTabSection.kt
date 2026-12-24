@@ -34,58 +34,66 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         }
     }
 
+    var showResponse by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { ProtectionPanel(state, viewModel) }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("When you open a blocked feature", fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.instantFeatureBlock,
-                            onClick = { viewModel.setInstantFeatureBlock(true) },
-                            leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Go back") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = !state.instantFeatureBlock,
-                            onClick = { viewModel.setInstantFeatureBlock(false) },
-                            leadingIcon = { Icon(Icons.Default.PanTool, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Challenge") },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    AnimatedVisibility(visible = !state.instantFeatureBlock) {
-                        Column {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = { viewModel.showFeatureChallengeDialog() },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                val summary = describeChallenge(
-                                    state.featureChallengeType,
-                                    state.featureHoldSec,
-                                    state.featureTargetSteps,
-                                    state.featureMathOp,
-                                    state.featureMathDiff
-                                )
-                                Text("Feature Challenge: $summary")
+            TextButton(onClick = { showResponse = !showResponse }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (state.instantFeatureBlock) "On block: Go back" else "On block: Challenge")
+                Spacer(Modifier.weight(1f))
+                Text(if (showResponse) "Close" else "Change")
+            }
+            AnimatedVisibility(showResponse) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("When you open a blocked feature", fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = state.instantFeatureBlock,
+                                onClick = { viewModel.setInstantFeatureBlock(true) },
+                                leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Go back") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = !state.instantFeatureBlock,
+                                onClick = { viewModel.setInstantFeatureBlock(false) },
+                                leadingIcon = { Icon(Icons.Default.PanTool, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Challenge") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        AnimatedVisibility(visible = !state.instantFeatureBlock) {
+                            Column {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { viewModel.showFeatureChallengeDialog() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    val summary = describeChallenge(
+                                        state.featureChallengeType,
+                                        state.featureHoldSec,
+                                        state.featureTargetSteps,
+                                        state.featureMathOp,
+                                        state.featureMathDiff
+                                    )
+                                    Text("Feature Challenge: $summary")
+                                }
                             }
                         }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (state.instantFeatureBlock) "Return immediately. App updates can change which features are detected." else "Complete a challenge for temporary access. Detection depends on the app layout.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (state.instantFeatureBlock) "Return immediately. App updates can change which features are detected." else "Complete a challenge for temporary access. Detection depends on the app layout.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -97,7 +105,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
             val targets = featureRulesByPkg[pkg] ?: emptySet()
             val activeCount = targets.size + (if (state.instagramDmsOnly) 1 else 0) + (if (isFull) 1 else 0)
 
-            PlatformShieldCard("Instagram", "IG", Color(0xFFE1306C), activeCount, true) {
+            PlatformShieldCard("Instagram", "IG", Color(0xFFE1306C), activeCount, false) {
                 FeatureToggleRow(
                     Icons.Default.Movie, "Block Reels", "Blocks Reels tab & full-screen Reels player",
                     FeatureTarget.REELS in targets, !isFull
@@ -140,7 +148,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                 (if (state.youtubeAutoSkipAds) 1 else 0) + (if (isFull) 1 else 0)
             var whitelistDraft by remember(state.youtubeWhitelistKeywords) { mutableStateOf(state.youtubeWhitelistKeywords) }
 
-            PlatformShieldCard("YouTube", "YT", Color(0xFFFF0000), activeCount, true) {
+            PlatformShieldCard("YouTube", "YT", Color(0xFFFF0000), activeCount, false) {
                 FeatureToggleRow(
                     Icons.Default.SlowMotionVideo, "Block Shorts", "Blocks Shorts tab & player, keeps normal videos working",
                     FeatureTarget.SHORTS in targets, !isFull

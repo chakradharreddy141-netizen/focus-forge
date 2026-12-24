@@ -1,6 +1,5 @@
 package com.focusforge.ui.blocks
 
-import com.focusforge.ui.components.Scene
 import com.focusforge.ui.components.SceneHeader
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +31,7 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
         ) {
             val count = if (selectedTab == 0) state.rules.count { it.isEnabled } else state.sites.count { it.isEnabled }
             SceneHeader("Protect", "$count enabled · " + if (selectedTab == 0) "App rules" else "Website rules",
-                Scene.PINES, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), selectedTab.toFloat()) {
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 IconButton(onClick = {
                     if (selectedTab == 0) viewModel.showAddRuleDialog() else viewModel.showAddSiteDialog()
                 }) { Icon(Icons.Default.Add, if (selectedTab == 0) "Add app rule" else "Add website") }

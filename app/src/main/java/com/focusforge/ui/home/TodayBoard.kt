@@ -1,5 +1,6 @@
 package com.focusforge.ui.home
 
+import com.focusforge.ui.practiceWeek
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,18 +45,18 @@ internal fun SessionReceipt(state: HomeUiState, goal: Int) {
     AnimatedVisibility(minutes > 0) {
         val left = goal - state.todayFocusMinutes
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFFB5F2D9)).padding(16.dp)) {
+            .background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = Color(0xFF133A33))
-                Text("  ${if (minutes > 0) minutes else state.lastSessionMinutes} min completed", color = Color(0xFF133A33), fontWeight = FontWeight.Bold,
+                Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("  ${if (minutes > 0) minutes else state.lastSessionMinutes} min completed", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
                 IconButton(onClick = { minutes = 0 }) {
-                    Icon(Icons.Outlined.Close, "Dismiss recap", tint = Color(0xFF133A33))
+                    Icon(Icons.Outlined.Close, "Dismiss recap", tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
             Text(if (left <= 0) "Daily goal reached. Give your eyes a break."
                  else "$left min to your goal. Take a short walk before the next round.",
-                 color = Color(0xFF133A33))
+                 color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }
@@ -104,30 +105,25 @@ internal fun WeekChart(end: LocalDate, totals: Map<LocalDate, Int>, goal: Int,
 
 @Composable
 internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, rank: () -> Unit) {
-    ForgeCard(modifier = Modifier.fillMaxWidth()) {
+    ForgeCard(modifier = Modifier.fillMaxWidth(), onClick = stats) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Today", style = MaterialTheme.typography.labelLarge)
+                    Text(if (plan.cue == "Anytime") "Today" else "Today · ${plan.cue}", style = MaterialTheme.typography.labelLarge)
                     Text("${state.todayFocusMinutes} / ${plan.goal} min", style = MaterialTheme.typography.titleLarge)
                 }
-                FilledTonalButton(onClick = rank, modifier = Modifier.tactile()) {
+                if (state.totalCompletedFocusMinutes > 0) TextButton(onClick = rank, modifier = Modifier.tactile()) {
                     Icon(Icons.Outlined.EmojiEvents, null, Modifier.size(17.dp))
                     Text("  ${state.rank.currentRank.title}")
                 }
             }
-            if (state.loaded && state.totalCompletedFocusMinutes == 0) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    com.focusforge.ui.Medal(1, 0, true)
-                    Column(Modifier.weight(1f)) {
-                        Text("Earn your first pine", fontWeight = FontWeight.SemiBold)
-                        Text(if (state.isFocusActive) "Finish 10 minutes today to earn Spark. Your progress will appear here."
-                            else "Pick a task and finish 10 minutes. Spark plants a pine in your timer landscape.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            } else WeekChart(state.today, state.week, plan.goal)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val week = androidx.compose.ui.platform.LocalContext.current.practiceWeek()
+            if (week != null && state.today in week.start..week.end) {
+                Text("This week · ${week.score(state.today, state.week)} of ${week.days} days at ${week.minutes} min",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            if (state.totalCompletedFocusMinutes > 0) WeekChart(state.today, state.week, plan.goal)
+            if (state.hasUsagePermission || state.topBlockedApps.isNotEmpty())
             Row(Modifier.fillMaxWidth().clickable(onClick = stats).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -156,10 +152,10 @@ internal fun ShieldSummary(state: HomeUiState, protection: Protection, open: () 
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
-                Text(if (state.activeRuleCount == 0) "Choose distractions" else protection.title,
+                Text(if (state.activeRuleCount == 0) "Choose what to block" else protection.title,
                     fontWeight = FontWeight.SemiBold)
                 Text(if (state.activeRuleCount == 0) "Block Shorts, Reels, an app or a website."
-                    else if (protection != Protection.READY) "Check permissions in Protect"
+                    else if (protection != Protection.READY) "Review blocking permissions"
                     else "${state.activeRuleCount} enabled · ${state.todayBlockedCount} blocked today",
                     style = MaterialTheme.typography.bodySmall)
             }

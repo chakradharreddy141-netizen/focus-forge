@@ -85,21 +85,18 @@ fun FocusForgeNavHost(
                 val inHabits = currentDestination?.route == Screen.Streaks.route
                 val index = if (inHabits) bottomNavItems.lastIndex else bottomNavItems.indexOfFirst { it.route == currentDestination?.route }.coerceAtLeast(0)
                 val colors = MaterialTheme.colorScheme
-                val capsule = RoundedCornerShape(32.dp)
-                BoxWithConstraints(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-                    .fillMaxWidth().clip(capsule).background(colors.surface)
-                    .border(1.dp, colors.onSurface.copy(.12f), capsule).padding(5.dp)) {
+                BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().background(colors.background)) {
                     val tab = maxWidth / bottomNavItems.size
                     val left by animateDpAsState(tab * index, spring(.79f, 380f), label = "Selected tab")
-                    Box(Modifier.offset(x = left).width(tab).height(60.dp)
+                    Box(Modifier.offset(x = left + tab * .28f).width(tab * .44f).height(3.dp)
                         .background(colors.primary, RoundedCornerShape(28.dp)))
                     Row(Modifier.fillMaxWidth().selectableGroup()) {
                         bottomNavItems.forEachIndexed { i, screen ->
                             val active = i == index
-                            val tint by animateColorAsState(if (active) colors.onPrimary else colors.onSurfaceVariant,
+                            val tint by animateColorAsState(if (active) colors.primary else colors.onSurfaceVariant,
                                 tween(160), label = "Tab ink")
                             val scale by animateFloatAsState(if (active) 1.1f else .94f, spring(.58f,420f),label="Tab lift")
-                            Column(Modifier.weight(1f).height(60.dp).tactile(.90f).clip(capsule)
+                            Column(Modifier.weight(1f).height(60.dp).tactile(.90f).clip(RoundedCornerShape(10.dp))
                                 .selectable(active, role = Role.Tab, onClick = {
                                     if (active && inHabits) { navController.popBackStack(); navController.navigate(Screen.Stats.route) { launchSingleTop = true } }
                                     else if (!active) navController.navigate(screen.route) {

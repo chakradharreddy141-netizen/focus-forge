@@ -61,11 +61,11 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
     ForgeCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(title, fontWeight = FontWeight.Bold)
-            Text("App rules in schedule now · ${due.size} of ${rules.size}",
+            Text(if (rules.isEmpty()) "Tap + for other apps or daily limits." else "App rules in schedule now · ${due.size} of ${rules.size}",
                 style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { refresh(); check = true }) { Text("Check setup") }
-                TextButton(onClick = { scheduling = true }, enabled = rules.isNotEmpty()) { Text("Schedules") }
+                if (rules.isNotEmpty()) TextButton(onClick = { scheduling = true }) { Text("Schedules") }
             }
         }
     }
