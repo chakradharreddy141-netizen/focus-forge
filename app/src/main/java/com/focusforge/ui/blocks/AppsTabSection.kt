@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,8 +43,11 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         item { ProtectionPanel(state, viewModel) }
         item {
             TextButton(onClick = { showResponse = !showResponse }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (state.instantFeatureBlock) "Return immediately" else "Ask before unlocking")
-                Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Blocked features", color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (state.instantFeatureBlock) "Go back immediately" else "Show a challenge",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 Text(if (showResponse) "Close" else "Change")
             }
             AnimatedVisibility(showResponse) {
@@ -182,7 +186,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                             ) { viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.EXPLORE, it) }
                             HorizontalDivider()
                             FeatureToggleRow(
-                                Icons.Default.Comment, "Block Comments", "Closes YouTube comment drawer automatically",
+                                Icons.AutoMirrored.Filled.Comment, "Block Comments", "Closes YouTube comment drawer automatically",
                                 FeatureTarget.COMMENTS in targets, !isFull
                             ) { viewModel.togglePlatformFeature(pkg, "YouTube", FeatureTarget.COMMENTS, it) }
                             HorizontalDivider()

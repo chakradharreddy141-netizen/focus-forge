@@ -145,8 +145,7 @@ object PersonalityAnalyzer {
         val topChurnedApp = churnByApp.maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key
 
         val temptationTimestamps = buildList {
-            addAll(todayJournals.map { it.timestamp })
-            addAll(unlockEvents.map { it.timestamp })
+            addAll(if (unlockEvents.isEmpty()) todayJournals.map { it.timestamp } else unlockEvents.map { it.timestamp })
             if (isEmpty()) {
                 addAll(journalEntries.take(20).map { it.timestamp })
             }
@@ -155,7 +154,7 @@ object PersonalityAnalyzer {
 
         val reasonTexts = buildList {
             todayJournals.forEach { add(it.reason) }
-            unlockEvents.filter { it.detail.isNotBlank() }.forEach { add(it.detail) }
+            if (todayJournals.isEmpty()) unlockEvents.filter { it.mood != null && it.detail.isNotBlank() }.forEach { add(it.detail) }
         }
         val reasonThemes = clusterReasons(reasonTexts)
 
@@ -191,6 +190,7 @@ object PersonalityAnalyzer {
             hasData = hasData
         )
 
+        val credit = focusCredit(today, focusSessions, todayEvents, zone)
         val calculated = RankSystem.calculateDailyXp(
             steps = totalSteps,
             screenMinutes = todayScreenMins,
@@ -199,7 +199,9 @@ object PersonalityAnalyzer {
             clearedRulesCount = unblockClearEvents.size,
             activeRulesCount = effectiveRulesCount,
             focusMinutes = focusMinutesToday,
-            offlineQuestNote = persistedTodayNote
+            offlineQuestNote = persistedTodayNote,
+            priorFocusDays = credit.priorDays,
+            returnedToFocus = credit.returned
         )
 
         val dailyXp = RankSystem.preserveEarned(calculated,

@@ -8,41 +8,35 @@
 [![Privacy](https://img.shields.io/badge/INTERNET%20Permission-None%20(100%25%20Offline)-0F766E)](app/src/main/AndroidManifest.xml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-FocusForge eliminates infinite-scroll traps, enforces mindful friction before distracting apps open, and builds durable focus habits without subscriptions, ads, accounts, or cloud telemetry.
+Keep YouTube for a lecture and block Shorts. Give yourself a minute to answer a message. Put the phone on your desk and let the flip clock handle the rest.
 
-FocusForge runs offline. Its [manifest](app/src/main/AndroidManifest.xml) requests no internet access.
+FocusForge runs offline with no ads, subscriptions or accounts. Its [Android manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 2.4.0 · Stable
+## FocusForge 2.5.0 · Stable
 
-[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.4.0/FocusForge-v2.4.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.4.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.5.0/FocusForge-v2.5.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.5.0)
 
-**Already on 2.3.0?** Open the next signed APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export is not a full history backup.
+**Already on 2.4.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
 
 <p align="center">
-  <img src="docs/protect-240.png" width="31%" alt="Protect shows scheduled rules and permission status">
-  <img src="docs/settings-240.png" width="31%" alt="Settings categories">
-  <img src="docs/rank-240.png" width="31%" alt="First light chapter with XP and daily goal progress">
+  <img src="docs/protect-250.png" width="31%" alt="Protect shows scheduled rules and Android permissions">
+  <img src="docs/insights-250.png" width="31%" alt="A private review of exits and passes by time of day using emulator activity">
+  <img src="docs/rank-250.png" width="31%" alt="An illustrated chapter in the 18-rank journey">
 </p>
 
-- **Protect** prioritizes configured apps and shows when blocking needs attention. Choose **Schedules** to preview a profile across 24 hours. The menu beside a custom rule contains edit, lock and delete.
-- **Settings** separates blocking access, unlocks and bedtime, appearance, optional steps, advanced locks and data tools.
-- **Rank & XP** groups the 18 existing ranks into six landscape chapters. The weekly summary uses your current daily goal. Open **Daily milestones & offline notes** for quests. Detailed analytics are under **Progress → Insights**.
+### A week with FocusForge
 
-- **Today** shows a split-flap timer over your chosen scenery. After two full days away, try a five-minute restart without changing your saved duration.
-- **Progress → World** lets you explore 28 days of focus time by week. If a weekly target becomes unreachable, review a smaller goal in **Week**.
-- After two unlocks in 30 minutes, eligible challenges offer an optional ten-second pause. Taking it never grants an unlock.
-- **My plan** lets you name the moment you usually start scrolling. Today shows a practical alternative until you enter a task.
-- **Progress → Week** suggests a target from your last seven completed days. Choose how many days to focus and how many minutes count. Multiple sessions on the same day add together. Changing your timer preset leaves this target intact.
-- **Today** shows your next step and the scene selected in **Progress → World**. Grow from Seed to Evergreen by focusing for at least ten minutes on 100 separate days. Your XP rank and earned themes remain separate.
-- **Protect** lets you choose a shorter pass after a challenge when the unlock journal is enabled. It rechecks the same foreground app at expiry and offers a pause after repeated unlocks.
-- **Progress → Week** looks for a consistent time of day across at least three separate days in the last two weeks. It suggests reviewing blocks when at least three attempts involve the same app on two or more days in the past week.
-- Tap a medal in **Progress → World** to see the reward and progress. Two clock themes unlock after three and seven qualifying days.
-- Tap a daily bar to inspect focus time. Today and the decisions chart include the current day. Weekly review compares finished days.
-- Each day with ten or more minutes grows a pine on the timer landscape, up to 100. Finishing a session shows the time credited and the remaining daily target. A self-reported offline activity now earns 10 XP. Previously recorded totals are retained.
-- Select both Instagram Reels and YouTube Shorts during setup. In **Protect → Schedules**, apply Study (18:00–20:00 daily), Work (09:00–17:00 weekdays), Sleep (22:00–07:00 daily), or All day to selected app rules. This replaces their previous hours. Locked rules are protected.
-- **Protect → Check setup** reports permissions, service connection and rule schedules. Test the selected app or feature on your own device to confirm blocking. Focus sessions and bedtime policies can also apply.
+**Start with one distraction.** Under **Protect**, choose a whole app, a daily limit, a website or a supported feature like Shorts. Pick **Schedules → My hours** for custom times and start days. A Friday block from 22:00 to 07:00 runs into Saturday. Check setup, then try the rule in the app you chose. Third-party layout changes can affect feature detection.
 
-## Desk clock · 1.8.0
+**Decide what to do instead.** Open **Today → Try a pause plan** or **Progress → Insights**. Choose a four-hour window, a response and an optional one-minute pass limit for seven days. If you reach for a feed while avoiding a task, your block screen can prompt you to write down the next step. Choose **Leave now** or complete the configured challenge. **End pass** in Protect closes a pass early. Strict locks stay strict. Immediate redirects skip the challenge.
+
+**Look for a pattern.** Tap a time band in Insights to compare exits and passes over the last 14 days. A suggested window needs at least four passes on three different days and a clear leader. Journal labels are self-reported. The chart measures decisions at the block screen. Screenshots above use emulator activity.
+
+**Build a routine.** In **Progress → Week**, set a target for the next seven days. In **World**, ten minutes of completed focus adds one pine for the day. Tap your rank on Today to swipe through six chapters, check your XP and see what counted. Rest days cost nothing. You can hide ranks and promotions in **Settings → Appearance** while keeping your XP.
+
+The optional pause plan draws on [if–then planning research](https://www.tandfonline.com/doi/abs/10.1080/10463283.2024.2334563). The exit button draws on [research on deliberate app opening](https://pubmed.ncbi.nlm.nih.gov/36795756/). Neither study evaluated FocusForge.
+
+## Desk clock
 
 ![Blue hour landscape clock on Android](docs/clock/landscape.png)
 
@@ -74,7 +68,7 @@ Instead of forcing you to give up useful messaging or educational tools altogeth
 - **Tunable Local Detector Config**: Detection selectors live in [`app/src/main/assets/detectors.json`](app/src/main/assets/detectors.json) and can be customized locally via JSON override.
 
 ### 2. Friction Challenges & Mindful Unlock Journal
-When a restricted app or time-capped feature triggers a gate (`BlockOverlayActivity`), FocusForge inserts intentional pause before granting a timed pass:
+When a restricted app or time-capped feature triggers a gate (`BlockOverlayActivity`), FocusForge pauses before granting a timed pass.
 - **Hold to Unlock**: Configurable countdown press (3s to 120s, customizable per rule).
 - **Math Challenge**: Customizable arithmetic problems supporting Addition, Subtraction, Multiplication, and Mixed operations across Easy, Medium, and Hard difficulty.
 - **Type Mindfulness Sentence**: Deliberately type an intention prompt or configure a custom commitment phrase.
@@ -96,9 +90,9 @@ Inspects active browser URL bars locally across Chrome, Brave, Edge, Firefox, Op
 
 ### 6. 18-Tier Discipline Ranks, Quests, Protection & Backup
 - **Screen Time Analytics**: Uses `UsageStatsManager` to track merged foreground intervals, 7-day history, and daily budget enforcement (`StatsScreen`).
-- **Personal progress**. Tap the medal on Today to check the last seven days, XP earned today and the next of 18 ranks. Tap **How XP works** to open the full ladder. Missing a day costs nothing. There is no public leaderboard.
+- **Personal progress**. Tap the medal on Today to check the last seven days, XP earned today and the next of 18 ranks. Swipe through the chapters and tap **How it adds up** for today’s breakdown. Missing a day costs nothing. There is no public leaderboard.
 - **Daily XP**. Each completed focus minute earns 1 XP up to 120 minutes. The first resisted distraction earns 10 XP. Every 1,000 steps earns 4 XP up to 12,000 steps. Passive phone use and simply adding a rule earn nothing.
-- **Milestones**. Earn another 20, 35 and 55 XP at 10, 25 and 45 total focus minutes respectively. An optional 6,000-step goal adds 40 XP. Logging one offline activity earns 10 XP. Editing it does not award a second bonus. Existing daily XP totals are protected when scoring changes.
+- **Milestones**. Earn another 20, 35 and 55 XP at 10, 25 and 45 total focus minutes respectively. An optional 6,000-step goal adds 40 XP. Logging one offline activity earns 10 XP. Editing it does not award a second bonus. Complete ten minutes today and on two other days in the last seven for 15 XP. Start a session within 15 minutes of choosing to leave a challenge and finish at least five minutes for 10 XP. Each bonus pays once per day. Existing daily XP totals are protected when scoring changes.
 - **Bedtime Guardian**: Scheduled overnight wind-down protection window wrapping accurately across midnight.
 - **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.
 - **Anti-Tamper, Dialer Safety & Nuclear Lock**: Optional timed strict lockout (`strictLockUntilEpochMs`), Device Admin uninstall prompt (`FocusForgeDeviceAdmin`), and deliberate 45-second Hold override protection for Settings access (`antiTamperGuard`). Emergency and dialer apps are never blocked.
@@ -176,7 +170,7 @@ Keep the original package, stable certificate, Room database and preferences. Ru
 ### Option 1: Install Pre-Built APK (GitHub Releases)
 [Download the latest signed APK](https://github.com/chakradharreddy141-netizen/focus-forge/releases/latest) or build from source below.
 
-- **Standard FocusForge 1.7 or 1.8** signed with the current key can update directly.
+- **Stable FocusForge** builds using the same package and certificate can update directly.
 - **Original 1.6.0 GitHub build** uses a different signing key. Android requires uninstalling it before a clean installation. Uninstalling erases its local data. Keep it installed if you still need that history.
 - **FocusForge Preview** is a separate app. Keep it until the stable app opens and you have saved anything you want. Disable Preview’s Accessibility service before enabling FocusForge. Uninstall Preview only when ready to erase its local data.
 - **Settings → Backup & Share Config** transfers supported configuration. It does not transfer journals, focus history, XP or usage logs.

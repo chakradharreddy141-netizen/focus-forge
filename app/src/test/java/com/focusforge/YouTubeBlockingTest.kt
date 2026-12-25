@@ -152,4 +152,26 @@ class YouTubeBlockingTest {
         assertNull(platformEdits(listOf(feature, locked), feature, false, now))
         assertNotNull(platformEdits(listOf(feature, locked), feature, false, now.plusSeconds(51)))
     }
+
+    @Test fun strictRuleBeatsOpenPassAndOrdinaryRule() = runTest {
+        pass.grantAppPass(youtube, 5)
+        val strict = feature.copy(isStrictMode = true)
+        assertNull(decision(listOf(full, strict)))
+        assertTrue(decision(listOf(full, strict), setOf(shorts))!!.isStrict)
+        assertTrue(decision(listOf(full.copy(isStrictMode = true)))!!.isStrict)
+        assertTrue(decision(listOf(budget.copy(isStrictMode = true)), minutes = 15)!!.isStrict)
+        assertNull(decision(listOf(budget.copy(isStrictMode = true)), minutes = 14))
+    }
+
+    @Test fun ordinaryRuleCannotMaskStrictFeature() = runTest {
+        val strict = feature.copy(isStrictMode = true)
+        assertTrue(decision(listOf(full, strict), setOf(shorts))!!.isStrict)
+        assertFalse(decision(listOf(full, strict))!!.isStrict)
+    }
+
+    @Test fun strictRuleOnlyDuringItsHours() = runTest {
+        pass.grantAppPass(youtube, 5)
+        assertNull(decision(listOf(full.copy(isStrictMode = true, scheduleStart = LocalTime.of(14, 0),
+            scheduleEnd = LocalTime.of(17, 0)))))
+    }
 }

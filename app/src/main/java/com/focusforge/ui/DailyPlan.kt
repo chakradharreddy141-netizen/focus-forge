@@ -186,6 +186,9 @@ fun MedalShelf(days: Int, openClock: () -> Unit) {
 }
 
 @Composable
+internal fun showRanks() = LocalContext.current.getSharedPreferences("quick-study", 0).getBoolean("showRank", true)
+
+@Composable
 fun Promotion(state: HomeUiState) {
     val prefs = LocalContext.current.getSharedPreferences("quick-study", 0)
     val rank = state.rank.currentRank

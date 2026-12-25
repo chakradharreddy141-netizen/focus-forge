@@ -1,7 +1,7 @@
 package com.focusforge.ui.overlay
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.focusforge.ui.dailyPlan
+import com.focusforge.ui.personality.choicePlan
+import com.focusforge.domain.analytics.ChoicePlan
+import java.time.LocalDateTime
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Lock
@@ -59,6 +62,9 @@ class BlockOverlayActivity : ComponentActivity() {
     @Inject lateinit var preferences: FocusForgePreferences
 
     private var outcomeLogged = false
+    private var voluntaryChoice = false
+    private var backHandler: OnBackPressedCallback? = null
+    private var overlayJob: kotlinx.coroutines.Job? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -98,119 +104,133 @@ class BlockOverlayActivity : ComponentActivity() {
         val customReason = currentIntent.getStringExtra("custom_reason")
         val grayscaleCue = currentIntent.getBooleanExtra("grayscale_cue", true)
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+        voluntaryChoice = !isNuclear && !isFocusLock && !isStrict && challengeType != UnlockChallenge.NONE
+        backHandler?.remove()
+        backHandler = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
             }
-        })
+        }.also { onBackPressedDispatcher.addCallback(this, it) }
 
-        lifecycleScope.launch {
+        overlayJob?.cancel()
+        overlayJob = lifecycleScope.launch {
             val settings = preferences.getSnapshot()
+            val now = LocalDateTime.now()
+            val plan = choicePlan()?.takeIf { it.applies(now) && voluntaryChoice }
+            val maxMinutes = plan?.limit(settings.unlockGraceMinutes, now) ?: settings.unlockGraceMinutes.coerceAtLeast(1)
             val recent = behaviorEventDao.getEventsSince(System.currentTimeMillis() - 30 * 60_000L).map { events ->
                 events.count { it.packageName == pkgName && it.eventType == BehaviorEventType.APP_UNLOCKED &&
                     it.timestamp.toEpochMilli() >= System.currentTimeMillis() - 30 * 60_000L }
             }
             setContent {
-                FocusForgeTheme(amoledDark = true, dynamicColor = false) {
-                    val escapeTabAction: (() -> Unit)? = if (blockedSite != null && !isSubPathSite && !safeRedirectUrl.isNullOrBlank()) {
-                        {
-                            recordResisted(pkgName, appName, blockedSite)
-                            redirectBrowserToUrl(pkgName, safeRedirectUrl)
-                        }
-                    } else null
-
-                    BlockOverlayScreen(
-                        appName = appName,
-                        challengeType = challengeType,
-                        holdDurationSec = holdDuration,
-                        targetSteps = targetSteps,
-                        mathOperation = mathOperation,
-                        mathDifficulty = mathDifficulty,
-                        customSentence = customSentence,
-                        featureBlocked = featureBlocked,
-                        blockedSite = blockedSite,
-                        safeRedirectUrl = safeRedirectUrl,
-                        isSubPathSite = isSubPathSite,
-                        isNuclear = isNuclear,
-                        isStrict = isStrict,
-                        isBedtime = isBedtime,
-                        isFocusLock = isFocusLock,
-                        customReason = customReason,
-                        grayscaleCue = grayscaleCue,
-                        askJournalOnUnlock = settings.askJournalOnUnlock,
-                        graceMinutes = settings.unlockGraceMinutes.coerceAtLeast(1),
-                        recentUnlocks = recent.collectAsState(initial = 0).value,
-                        onGoBack = {
-                            exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
-                        },
-                        onEscapeBrowserTab = escapeTabAction,
-                        onCompleteUnlock = { mood, reason, requested ->
-                            val allowed = requested.coerceIn(1, settings.unlockGraceMinutes.coerceAtLeast(1))
-                            if (outcomeLogged) return@BlockOverlayScreen
-                            outcomeLogged = true
-                            lifecycleScope.launch {
-                                val resolvedReason = reason.ifBlank {
-                                    when {
-                                        blockedSite != null -> "Opened $blockedSite"
-                                        featureBlocked != null -> "Opened ${featureBlocked.lowercase()} in $appName"
-                                        else -> "Mindful unlock ($appName)"
-                                    }
-                                }
-                                if (mood != null) {
-                                    journalEntryDao.insertEntry(
-                                        JournalEntry(
-                                            packageName = pkgName,
-                                            reason = resolvedReason,
-                                            mood = mood
-                                        )
-                                    )
-                                }
-                                val stepsEarned = if (challengeType == UnlockChallenge.STEPS) targetSteps else 0
-                                behaviorEventDao.insertEvent(
-                                    BehaviorEvent(
-                                        eventType = BehaviorEventType.APP_UNLOCKED,
-                                        packageName = pkgName,
-                                        appName = appName,
-                                        detail = resolvedReason,
-                                        mood = mood,
-                                        stepsEarned = stepsEarned
-                                    )
-                                )
-                                if (stepsEarned > 0) {
-                                    val today = LocalDate.now()
-                                    val existing = dailyStepLogDao.getForDate(today)
-                                    val updatedChallenge = (existing?.challengeSteps ?: 0) + stepsEarned
-                                    val updatedTotal = maxOf(existing?.totalSteps ?: 0, updatedChallenge)
-                                    dailyStepLogDao.upsert(
-                                        DailyStepLog(
-                                            date = today,
-                                            totalSteps = updatedTotal,
-                                            challengeSteps = updatedChallenge
-                                        )
-                                    )
-                                }
-                                when {
-                                    blockedSite != null ->
-                                        unlockSessionManager.grantSitePass(blockedSite, allowed)
-                                    featureBlocked != null ->
-                                        unlockSessionManager.grantFeaturePass(pkgName, featureBlocked, allowed)
-                                    else ->
-                                        unlockSessionManager.grantAppPass(pkgName, allowed)
-                                }
-                                BlockAccessibilityService.recheckAfterPass(pkgName, allowed)
-                                finish()
+                androidx.compose.runtime.key(currentIntent) {
+                    FocusForgeTheme(amoledDark = true, dynamicColor = false) {
+                        val escapeTabAction: (() -> Unit)? = if (blockedSite != null && !isSubPathSite && !safeRedirectUrl.isNullOrBlank()) {
+                            {
+                                recordResisted(pkgName, appName, blockedSite)
+                                redirectBrowserToUrl(pkgName, safeRedirectUrl)
                             }
-                        }
-                    )
+                        } else null
+
+                        BlockOverlayScreen(
+                            appName = appName,
+                            challengeType = challengeType,
+                            holdDurationSec = holdDuration,
+                            targetSteps = targetSteps,
+                            mathOperation = mathOperation,
+                            mathDifficulty = mathDifficulty,
+                            customSentence = customSentence,
+                            featureBlocked = featureBlocked,
+                            blockedSite = blockedSite,
+                            safeRedirectUrl = safeRedirectUrl,
+                            isSubPathSite = isSubPathSite,
+                            isNuclear = isNuclear,
+                            isStrict = isStrict,
+                            isBedtime = isBedtime,
+                            isFocusLock = isFocusLock,
+                            customReason = customReason,
+                            grayscaleCue = grayscaleCue,
+                            askJournalOnUnlock = settings.askJournalOnUnlock,
+                            graceMinutes = maxMinutes,
+                            plan = plan,
+                            recentUnlocks = recent.collectAsState(initial = 0).value,
+                            onGoBack = {
+                                exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
+                            },
+                            onEscapeBrowserTab = escapeTabAction,
+                            onCompleteUnlock = { mood, reason, requested ->
+                                val atGrant = LocalDateTime.now()
+                                val activePlan = choicePlan()?.takeIf { it.applies(atGrant) }
+                                val grantLimit = activePlan?.limit(settings.unlockGraceMinutes, atGrant) ?: maxMinutes
+                                val allowed = requested.coerceIn(1, minOf(grantLimit, maxMinutes))
+                                if (outcomeLogged || intent !== currentIntent || !voluntaryChoice) return@BlockOverlayScreen
+                                outcomeLogged = true
+                                lifecycleScope.launch grant@{
+                                    val resolvedReason = reason.ifBlank {
+                                        when {
+                                            blockedSite != null -> "Opened $blockedSite"
+                                            featureBlocked != null -> "Opened ${featureBlocked.lowercase()} in $appName"
+                                            else -> "Mindful unlock ($appName)"
+                                        }
+                                    }
+                                    if (mood != null) {
+                                        journalEntryDao.insertEntry(
+                                            JournalEntry(
+                                                packageName = pkgName,
+                                                reason = resolvedReason,
+                                                mood = mood
+                                            )
+                                        )
+                                    }
+                                    val stepsEarned = if (challengeType == UnlockChallenge.STEPS) targetSteps else 0
+                                    behaviorEventDao.insertEvent(
+                                        BehaviorEvent(
+                                            eventType = BehaviorEventType.APP_UNLOCKED,
+                                            packageName = pkgName,
+                                            appName = appName,
+                                            detail = resolvedReason,
+                                            mood = mood,
+                                            stepsEarned = stepsEarned
+                                        )
+                                    )
+                                    if (stepsEarned > 0) {
+                                        val today = LocalDate.now()
+                                        val existing = dailyStepLogDao.getForDate(today)
+                                        val updatedChallenge = (existing?.challengeSteps ?: 0) + stepsEarned
+                                        val updatedTotal = maxOf(existing?.totalSteps ?: 0, updatedChallenge)
+                                        dailyStepLogDao.upsert(
+                                            DailyStepLog(
+                                                date = today,
+                                                totalSteps = updatedTotal,
+                                                challengeSteps = updatedChallenge
+                                            )
+                                        )
+                                    }
+                                    if (intent !== currentIntent) return@grant
+                                    when {
+                                        blockedSite != null ->
+                                            unlockSessionManager.grantSitePass(blockedSite, allowed)
+                                        featureBlocked != null ->
+                                            unlockSessionManager.grantFeaturePass(pkgName, featureBlocked, allowed)
+                                        else ->
+                                            unlockSessionManager.grantAppPass(pkgName, allowed)
+                                    }
+                                    BlockAccessibilityService.recheckAfterPass(pkgName, allowed)
+                                    finish()
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 
     private fun recordResisted(pkgName: String, appName: String, detail: String) {
-        if (!outcomeLogged && pkgName.isNotBlank()) {
+        if (voluntaryChoice && !outcomeLogged && pkgName.isNotBlank()) {
             outcomeLogged = true
-            lifecycleScope.launch {
+            // The wall finishes immediately. Let this one Room write finish on exit.
+            lifecycleScope.launch(kotlinx.coroutines.NonCancellable) {
                 behaviorEventDao.insertEvent(
                     BehaviorEvent(
                         eventType = BehaviorEventType.URGE_RESISTED,
@@ -226,7 +246,7 @@ class BlockOverlayActivity : ComponentActivity() {
     private fun redirectBrowserToUrl(browserPackage: String, targetUrl: String) {
         unlockSessionManager.suppressBriefly(browserPackage, 2000L)
         val launched = runCatching {
-            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            val viewIntent = Intent(Intent.ACTION_VIEW, targetUrl.toUri()).apply {
                 setPackage(browserPackage)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
@@ -297,6 +317,7 @@ fun BlockOverlayScreen(
     onGoBack: () -> Unit,
     onEscapeBrowserTab: (() -> Unit)? = null,
     recentUnlocks: Int,
+    plan: ChoicePlan? = null,
     onCompleteUnlock: (JournalMood?, String, Int) -> Unit
 ) {
     var challengeSolved by remember(appName, challengeType) { mutableStateOf(false) }
@@ -312,7 +333,7 @@ fun BlockOverlayScreen(
         isNuclear -> Color(0xFFFF5252)
         isFocusLock -> Color(0xFF64FFDA)
         grayscaleCue || isBedtime -> Color(0xFFD0D5DD)
-        else -> Color(0xFF64FFDA)
+        else -> Color(0xFFFFC181)
     }
 
     val safeGoBackLabel = remember(isSubPathSite, safeRedirectUrl) {
@@ -338,55 +359,63 @@ fun BlockOverlayScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(28.dp)
         ) {
-            Icon(
-                imageVector = when {
-                    isNuclear -> Icons.Default.Warning
-                    isFocusLock -> Icons.Default.Timer
-                    isBedtime -> Icons.Default.Bedtime
-                    else -> Icons.Default.Lock
-                },
-                contentDescription = "Blocked",
-                tint = accentColor,
-                modifier = Modifier.size(60.dp)
-            )
+            if (!challengeSolved) {
+                Icon(
+                    imageVector = when {
+                        isNuclear -> Icons.Default.Warning
+                        isFocusLock -> Icons.Default.Timer
+                        isBedtime -> Icons.Default.Bedtime
+                        else -> Icons.Default.Lock
+                    },
+                    contentDescription = "Blocked",
+                    tint = accentColor,
+                    modifier = Modifier.size(36.dp)
+                )
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-            val headline = when {
-                isNuclear -> "NUCLEAR MODE"
-                isFocusLock -> "FOCUS SESSION ACTIVE"
-                isBedtime -> "BEDTIME GUARDIAN"
-                isStrict -> "STRICT BLOCK"
-                else -> "Pause & Breathe"
+                val headline = when {
+                    isNuclear -> "NUCLEAR MODE"
+                    isFocusLock -> "FOCUS SESSION ACTIVE"
+                    isBedtime -> "BEDTIME GUARDIAN"
+                    isStrict -> "STRICT BLOCK"
+                    else -> "Do you need this now?"
+                }
+
+                Text(
+                    text = headline,
+                    color = Color.White,
+                    fontSize = 27.sp,
+                    lineHeight = 31.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val subtitle = customReason ?: when {
+                    blockedSite != null -> "Access to \"$blockedSite\" is blocked."
+                    featureBlocked != null -> "${featureBlocked.lowercase().replaceFirstChar { it.uppercase() }} in $appName is blocked."
+                    else -> "You chose to protect your time from $appName."
+                }
+
+                Text(
+                    text = subtitle,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+                if (plan != null) {
+                    Text(plan.response.action, color = accentColor, textAlign = TextAlign.Center)
+                    if (plan.brief) Text("Your plan · 1 minute per pass", color = Color.White, fontSize = 13.sp)
+                    Spacer(Modifier.height(12.dp))
+                }
             }
 
-            Text(
-                text = headline,
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val subtitle = customReason ?: when {
-                blockedSite != null -> "Access to \"$blockedSite\" is blocked."
-                featureBlocked != null -> "${featureBlocked.lowercase().replaceFirstChar { it.uppercase() }} in $appName is blocked."
-                else -> "You chose to protect your time from $appName."
-            }
-
-            Text(
-                text = subtitle,
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            if (recentUnlocks >= 2 && !isStrict && !isNuclear && !isFocusLock) {
-                val prompt = androidx.compose.ui.platform.LocalContext.current.dailyPlan().trigger?.action
+            if (!challengeSolved && recentUnlocks >= 2 && !isStrict && !isNuclear && !isFocusLock) {
+                val prompt = if (plan != null) "" else androidx.compose.ui.platform.LocalContext.current.dailyPlan().trigger?.action
                 var breathing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 var remaining by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(10) }
                 androidx.compose.runtime.LaunchedEffect(breathing) {
@@ -433,6 +462,11 @@ fun BlockOverlayScreen(
                         onSecondaryAction = onEscapeBrowserTab
                     )
                 } else {
+                    androidx.compose.material3.FilledTonalButton(onClick = onGoBack,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (safeGoBackLabel == "Go Back") "Leave now" else safeGoBackLabel)
+                    }
+                    Spacer(Modifier.height(14.dp))
                     when (challengeType) {
                         UnlockChallenge.HOLD -> HoldToUnlock(
                             durationSec = holdDurationSec,

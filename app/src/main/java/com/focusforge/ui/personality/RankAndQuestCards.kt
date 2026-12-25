@@ -39,110 +39,47 @@ import com.focusforge.domain.model.DailyProgressLog
 import java.time.format.DateTimeFormatter
 
 @Composable
-private fun Chapter(report: PersonalityAnalysisReport) {
-    val rank = report.rankProgress
-    val index = rank.currentRank.group.ordinal
-    val names = listOf("First light", "Roots", "Grove", "Canopy", "Summit", "Aurora")
-    val scenes = com.focusforge.ui.stats.Habitat.entries
+internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
     val plan = androidx.compose.ui.platform.LocalContext.current.dailyPlan()
     val today = report.todayProgressLog
-    val history = (report.dayHistory + today).associateBy { it.date }.values
-    val recent = history.filter { it.date in today.date.minusDays(6)..today.date }
+    val recent = report.dayHistory.filter { it.date in today.date.minusDays(6)..today.date }
     val days = recent.count { it.focusMinutes >= plan.goal }
-    val resisted = recent.sumOf { it.resistedCount }
-    val earned = history.count { it.focusMinutes >= 10 }
-    var ready by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { ready = true }
-    val drift by animateFloatAsState(if (ready) 1f else 0f, tween(1400), label = "Sunrise")
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
-        com.focusforge.ui.stats.Landscape(scenes[index % scenes.size], earned, Modifier.matchParentSize(), drift)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x95070D19), Color.Transparent, Color(0xEB070D19)))))
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text("CHAPTER 0${index + 1}   /   06", color = Color.White, letterSpacing = 2.sp, fontSize = 12.sp)
-            Text(names[index], color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontSize = 34.sp)
-            Spacer(Modifier.height(76.dp))
-            Text("${rank.currentRank.title}   ·   ${rank.totalXp} XP", color = Color.White, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(progress = { if (rank.nextRank == null) 1f else drift * rank.progressFraction },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), color = Color(0xFFFFCA8F), trackColor = Color.White.copy(.24f))
-            Text(rank.nextRank?.let { "${it.minTotalXp - rank.totalXp} XP to ${it.title}" } ?: "All 18 ranks reached", color = Color.White)
-        }
-    }
-    Text("Last seven days", style = MaterialTheme.typography.titleLarge)
-    Text("Daily goal reached on $days of 7 days")
-    val wins = recent.count { it.resistedCount > 0 }
-    if (resisted > 0) {
-        Text(if (resisted == 1) "You stepped away once this week."
-            else "You stepped away $resisted times across $wins " + if (wins == 1) "day." else "days.")
-    }
+    val exits = recent.sumOf { it.resistedCount }
     val left = plan.goal - today.focusMinutes
-    Text(if (left > 0) "$left min left on your ${plan.goal} min goal today."
-        else "Today’s goal is complete. Rest days keep your XP.", color = MaterialTheme.colorScheme.primary)
-    val marks = listOf(1, 3, 7, 14, 30, 60, 100, 180, 365)
-    val next = marks.firstOrNull { it > earned }
-    val target = next ?: marks.last()
-    val fraction by animateFloatAsState(if (ready) (earned.toFloat() / target).coerceAtMost(1f) else 0f,
-        tween(800), label = "Milestone")
-    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-    Text(when {
-        earned == 0 -> "First pine · Finish 10 minutes in a day."
-        next == null -> "$earned days with 10+ minutes"
-        else -> "$earned of $next days with 10+ minutes"
-    }, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
-    val progress = report.rankProgress
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Chapter(report)
-        val recent = (6 downTo 0).map { report.todayProgressLog.date.minusDays(it.toLong()) }
-        val minutes = recent.map { date -> report.dayHistory.firstOrNull { it.date == date }?.focusMinutes ?: 0 }
-        ForgeCard(onClick={ expanded = !expanded }) {
-            Column(Modifier.fillMaxWidth().animateContentSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text("Rank ${progress.currentRank.level} of 18",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                    Text(if (expanded) "Close" else "How XP works",color=MaterialTheme.colorScheme.primary)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    recent.forEachIndexed { index, date ->
-                        val goal by animateFloatAsState((minutes[index]/25f).coerceIn(0f,1f), tween(500), label="Daily focus")
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val primary = MaterialTheme.colorScheme.primary
-                            Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                                drawRoundRect(primary.copy(.13f),cornerRadius=androidx.compose.ui.geometry.CornerRadius(size.height/2))
-                                if (goal > 0f) drawRoundRect(primary,size=size.copy(width=size.width*goal),
-                                    cornerRadius=androidx.compose.ui.geometry.CornerRadius(size.height/2))
-                            }
-                            Text(date.dayOfWeek.name.take(2),style=MaterialTheme.typography.labelSmall)
-                        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Journey(report.rankProgress)
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        Text(if (left > 0) "$left min left today" else "Daily goal reached", style = MaterialTheme.typography.titleLarge)
+        Text("Last 7 days · $days at your ${plan.goal} min goal · $exits " +
+            if (exits == 1) "exit" else "exits", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (i in 6 downTo 0) {
+                val date = today.date.minusDays(i.toLong())
+                val minutes = recent.firstOrNull { it.date == date }?.focusMinutes ?: 0
+                Column(Modifier.weight(1f),horizontalAlignment = Alignment.CenterHorizontally) {
+                    val ink = MaterialTheme.colorScheme.primary
+                    Canvas(Modifier.size(30.dp)) {
+                        val circle = size.copy(width = size.width - 8f, height = size.height - 8f)
+                        val pen = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(ink.copy(.16f),0f,360f,false,Offset(4f,4f),circle,style = pen)
+                        drawArc(ink,-90f,360f * (minutes.toFloat()/plan.goal.coerceAtLeast(1)).coerceIn(0f,1f),
+                            false,Offset(4f,4f),circle,style = pen)
                     }
+                    Text(date.dayOfWeek.name.take(2), style = MaterialTheme.typography.labelSmall)
+                    Text(if (minutes > 0) "${minutes}m" else "–", style = MaterialTheme.typography.labelSmall)
                 }
-                Text("${minutes.sum()} min recorded in 7 days · ${minutes.count { it>0 }} focus ${if (minutes.count { it > 0 } == 1) "day" else "days"}",
-                    style=MaterialTheme.typography.bodyMedium)
-                Text("Today  ·  ${report.dailyXp.baseXp} base XP  +  ${report.dailyXp.questXp} bonus XP",
-                    style=MaterialTheme.typography.bodySmall)
-                if (expanded) {
-                    Text("Each bar fills at 25 minutes. Earn 1 XP per completed focus minute up to 120 a day, 4 per 1,000 steps up to 12,000, and 10 for your first resisted distraction. Daily milestones add bonuses. Rest days cost nothing.",
-                        style=MaterialTheme.typography.bodyMedium)
-                    RankSystem.RANKS.chunked(3).forEach { group ->
-                        val active = group.first().group == progress.currentRank.group
-                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text(group.first().title.dropLast(2),fontWeight=FontWeight.Bold,
-                                color=if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                                group.forEach { rank ->
-                                    val reached = progress.totalXp >= rank.minTotalXp
-                                    Surface(Modifier.weight(1f),shape=RoundedCornerShape(10.dp),
-                                        color=if(reached) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
-                                        Text("${rank.minTotalXp} XP",Modifier.padding(8.dp),style=MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            }
+        }
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(if (expanded) "Close breakdown" else "+${report.dailyXp.totalXp} XP today · How it adds up")
+        }
+        if (expanded) {
+            Text("Base · ${report.dailyXp.baseXp} XP    Bonuses · ${report.dailyXp.questXp} XP",
+                fontWeight = FontWeight.SemiBold)
+            Text("One point per focus minute up to 120, four per 1,000 steps up to 12,000, and ten for your first exit. Rest days never subtract points.")
+            report.dailyXp.quests.filter { it.isCompleted }.forEach {
+                Text("${it.title}   +${it.rewardXp} XP", color = MaterialTheme.colorScheme.primary)
             }
         }
     }

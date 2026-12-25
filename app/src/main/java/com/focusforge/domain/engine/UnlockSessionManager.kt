@@ -46,7 +46,7 @@ class UnlockSessionManager @Inject constructor() {
     fun isAppUnlocked(packageName: String, nowMs: Long = System.currentTimeMillis()): Boolean {
         val exp = activePasses[appKey(packageName)] ?: return false
         if (nowMs >= exp) {
-            activePasses.remove(appKey(packageName))
+            activePasses.remove(appKey(packageName), exp)
             return false
         }
         return true
@@ -61,7 +61,7 @@ class UnlockSessionManager @Inject constructor() {
         val key = featureKey(packageName, featureName)
         val exp = activePasses[key] ?: return false
         if (nowMs >= exp) {
-            activePasses.remove(key)
+            activePasses.remove(key, exp)
             return false
         }
         return true
@@ -71,7 +71,7 @@ class UnlockSessionManager @Inject constructor() {
         val key = siteKey(sitePattern)
         val exp = activePasses[key] ?: return false
         if (nowMs >= exp) {
-            activePasses.remove(key)
+            activePasses.remove(key, exp)
             return false
         }
         return true
@@ -84,6 +84,19 @@ class UnlockSessionManager @Inject constructor() {
         activePasses.keys.removeIf { it.startsWith(prefix) }
         briefSuppressions.remove(packageName)
     }
+
+    // A stale button must never revoke a newly granted pass.
+    data class Pass(val key: String, val expiresAt: Long)
+
+    fun currentPasses(now: Long = System.currentTimeMillis()): List<Pass> =
+        activePasses.entries.mapNotNull { (key, expiry) ->
+            if (expiry > now) Pass(key, expiry) else {
+                activePasses.remove(key, expiry)
+                null
+            }
+        }.sortedBy { it.expiresAt }
+
+    fun end(pass: Pass) = activePasses.remove(pass.key, pass.expiresAt)
 
     fun revokeAll() {
         activePasses.clear()

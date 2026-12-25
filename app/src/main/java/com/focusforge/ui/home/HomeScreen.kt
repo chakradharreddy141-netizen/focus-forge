@@ -35,6 +35,7 @@ fun HomeScreen(
     onNavigateToFocus: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
     onNavigateToWorld: () -> Unit = {},
+    onNavigateToInsights: () -> Unit = {},
     onNavigateToPersonality: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -46,7 +47,7 @@ fun HomeScreen(
         plan = it
         editingPlan = false
     }
-    com.focusforge.ui.Promotion(state)
+    if (com.focusforge.ui.showRanks()) com.focusforge.ui.Promotion(state)
     var hasAccess by remember { mutableStateOf(DeviceOptimizationHelper.isAccessibilityEnabled(context)) }
     var hasOverlay by remember { mutableStateOf(DeviceOptimizationHelper.canDrawOverlays(context)) }
     LifecycleResumeEffect(state.isServiceRunning) {
@@ -91,7 +92,7 @@ fun HomeScreen(
         val inSession = state.isFocusActive || state.activeTimerState == com.focusforge.service.FocusTimerService.TimerState.PAUSED
         if (!inSession) {
             item(key = "protection") { ShieldSummary(state, protection, onNavigateToBlocks) }
-            item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality) }
+            item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights) }
             if (state.medalDays > 0) item {
                 ForgeCard(onClick = onNavigateToWorld) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

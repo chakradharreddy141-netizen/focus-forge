@@ -143,6 +143,7 @@ fun FocusForgeNavHost(
                     onNavigateToFocus = { navigateTab(Screen.Focus.route) },
                     onNavigateToStats = { progressTab = 0; navigateTab(Screen.Stats.route) },
                     onNavigateToWorld = { progressTab = 1; navigateTab(Screen.Stats.route) },
+                    onNavigateToInsights = { progressTab = 2; navigateTab(Screen.Stats.route) },
                     onNavigateToPersonality = { navController.navigate(Screen.Personality.route) }
                 )
             }

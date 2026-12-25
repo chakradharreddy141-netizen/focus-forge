@@ -93,19 +93,7 @@ fun PersonalityDashboardContent(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val report = state.report
 
-    val activityRecLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-        viewModel.refreshPermissionState()
-    }
-
-    val healthConnectLauncher = rememberLauncherForActivityResult(
-        PermissionController.createRequestPermissionResultContract()
-    ) {
-        viewModel.refreshAnalysis()
-    }
     var showOfflineQuestDialog by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     if (report == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -146,281 +134,32 @@ fun PersonalityDashboardContent(
             if (report.dayHistory.isNotEmpty()) item { DayByDayHistoryCard(report.dayHistory) }
             return@LazyColumn
         }
-        // Health Connect Full-Day Step Sync Card (matches Google Fit / wearables)
-        if (!state.hasHealthConnectStepsPermission &&
-            state.healthConnectStatus != HealthConnectStepSyncManager.Status.UNAVAILABLE
-        ) {
-            item {
-                val needsUpdate = state.healthConnectStatus == HealthConnectStepSyncManager.Status.PROVIDER_UPDATE_REQUIRED
-                Card(
-                    onClick = {
-                        if (needsUpdate) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("market://details?id=com.google.android.apps.healthdata")
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        } else {
-                            healthConnectLauncher.launch(viewModel.healthConnectStepSyncManager.requiredPermissions)
-                        }
-                    },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Sync, contentDescription = null)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (needsUpdate) "Install/Update Health Connect" else "Sync Full-Day Steps (Health Connect)",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Matches Google Fit & wearable step totals since midnight completely offline on-device.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null)
-                    }
-                }
-            }
-        }
-
-        // Step Tracking Permission Card if needed on Android 10+
-        if (!state.hasActivityPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            item {
-                Card(
-                    onClick = { activityRecLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.DirectionsWalk, contentDescription = null)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Enable Daily Step Tracking", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Allow Physical Activity access so FocusForge tracks daily steps alongside your unlock behavior.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null)
-                    }
-                }
-            }
-        }
-
-        // Review Cadence Card (Recommended: Once a Day Evening Reflection vs Live)
+        item { state.review?.let { ChoicePanel(it, report.date, onNavigateToBlocks) } }
+        item { HorizontalDivider() }
         item {
-            ForgeCard(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Analysis rhythm", fontWeight = FontWeight.Medium)
-                        OutlinedButton(
-                            onClick = { viewModel.refreshAnalysis() },
-                            enabled = !state.isRefreshing,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Refresh", fontSize = 12.sp)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
+            var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Today’s details & refresh") }
+            if (details) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val hasUsage = com.focusforge.util.DeviceOptimizationHelper.hasUsageStatsPermission(
+                        androidx.compose.ui.platform.LocalContext.current)
+                    Text("Focus · ${report.focusMinutesToday} min")
+                    if (hasUsage) Text("Screen time · ${formatMinutes(report.todayScreenTimeMinutes)}")
+                    if (report.todayTotalSteps > 0) Text("Steps · ${report.todayTotalSteps}")
+                    Text("Rules · ${report.blockAdditionsToday} added, ${report.unblockOrClearCountToday} removed or disabled")
+                    if (report.moodBreakdown.isNotEmpty()) Text("Journal · " +
+                        report.moodBreakdown.entries.joinToString { "${it.key.name.lowercase()} (${it.value})" })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.analysisCadenceDaily,
-                            onClick = { viewModel.setAnalysisCadenceDaily(true) },
-                            label = { Text("Daily") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = !state.analysisCadenceDaily,
-                            onClick = { viewModel.setAnalysisCadenceDaily(false) },
-                            label = { Text("Live") },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val cadenceNote = if (state.analysisCadenceDaily) {
-                        if (report.isEndOfDayWindow) {
-                            "Your evening summary is ready."
-                        } else {
-                            "Check back after 8 pm for a full day’s trends."
-                        }
-                    } else {
-                        "Patterns update as you use your shields."
-                    }
-                    Text(
-                        text = cadenceNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // Telemetry Summary Row (Steps, Screen Time, Resistance, Rule Churn)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ForgeMetricTile(
-                        modifier = Modifier.weight(1f),
-                        label = "Steps today",
-                        value = "${report.todayTotalSteps}",
-                        detail = if (state.hasHealthConnectStepsPermission) {
-                            "Health Connect · ${report.todayChallengeSteps} challenge"
-                        } else {
-                            "${report.todayChallengeSteps} challenge steps"
-                        },
-                        valueColor = MaterialTheme.colorScheme.primary
-                    )
-                    ForgeMetricTile(
-                        modifier = Modifier.weight(1f),
-                        label = "Screen time",
-                        value = formatMinutes(report.todayScreenTimeMinutes),
-                        detail = "7d avg ${formatMinutes(report.sevenDayAvgMinutes)}"
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ForgeMetricTile(
-                        modifier = Modifier.weight(1f),
-                        label = "Urge control",
-                        value = if (report.resistedCountToday + report.unlockedCountToday == 0) "No attempts" else "${report.resistanceRatePercent}%",
-                        detail = "${report.resistedCountToday} resisted · ${report.unlockedCountToday} opened",
-                        valueColor = MaterialTheme.colorScheme.tertiary
-                    )
-                    ForgeMetricTile(
-                        modifier = Modifier.weight(1f),
-                        label = "Rule changes",
-                        value = "${report.unblockOrClearCountToday} cleared",
-                        detail = "${report.blockAdditionsToday} added today"
-                    )
-                }
-            }
-        }
-
-        // Moods & Stated Unlock Reasons
-        if (report.moodBreakdown.isNotEmpty() || report.topReasonThemes.isNotEmpty()) {
-            item {
-                Card {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("Why You Unlocked Apps Today", fontWeight = FontWeight.Bold)
-                        if (report.moodBreakdown.isNotEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                report.moodBreakdown.entries
-                                    .sortedByDescending { it.value }
-                                    .forEach { (mood, count) ->
-                                        AssistChip(
-                                            onClick = {},
-                                            label = {
-                                                Text(
-                                                    "${mood.name.lowercase().replaceFirstChar { it.uppercase() }} ($count)"
-                                                )
-                                            }
-                                        )
-                                    }
-                            }
-                        }
-                        report.topReasonThemes.forEach { theme ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(theme.theme, fontWeight = FontWeight.Medium)
-                                    if (theme.sampleNote.isNotBlank()) {
-                                        Text(
-                                            text = "e.g. \"${theme.sampleNote}\"",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "${theme.count}x",
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
+                        OutlinedButton(onClick = { viewModel.refreshAnalysis() }, enabled = !state.isRefreshing) { Text("Refresh") }
+                        TextButton(onClick = onNavigateToSettings) { Text("Permissions") }
                     }
                 }
             }
         }
-
-        // Behavioral Diagnosis
-        if (report.observations.isNotEmpty()) item {
-            Text(
-                text = "Today's Behavior Analysis",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        items(report.observations) { obs ->
-            ObservationCard(obs)
-        }
-
-        // Personalized Habit Strategies
-        if (report.remedies.isNotEmpty()) item {
-            Text(
-                text = "Focus Strategies & Quests",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        items(report.remedies) { remedy ->
-            RemedyCard(
-                remedy = remedy,
-                onAction = {
-                    when (remedy.category) {
-                        RemedyCategory.LOCK, RemedyCategory.MOVEMENT -> onNavigateToBlocks()
-                        RemedyCategory.FRICTION -> onNavigateToFocus()
-                        RemedyCategory.OFFLINE -> showOfflineQuestDialog = true
-                        RemedyCategory.SCHEDULE -> onNavigateToSettings()
-                    }
-                }
-            )
-        }
-
-        // Day-by-Day Persistent Memory Logbook
-        if (report.dayHistory.isNotEmpty()) {
-            item {
-                DayByDayHistoryCard(history = report.dayHistory)
-            }
-        }
-
-        // Recent Behavioral Activity Timeline
         if (state.recentEvents.isNotEmpty()) {
             item {
                 Text(
-                    text = "Behavioral Log (Unlocks, Resists & Rule Toggles)",
+                    text = "Recent decisions",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -431,85 +170,6 @@ fun PersonalityDashboardContent(
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
-    }
-}
-
-@Composable
-private fun ObservationCard(obs: BehaviorObservation) {
-    ForgeCard(
-        containerColor = if (obs.isWarning)
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-        else MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                imageVector = if (obs.isWarning) Icons.Outlined.Info else Icons.Outlined.CheckCircle,
-                contentDescription = null,
-                tint = if (obs.isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(obs.title, fontWeight = FontWeight.Medium)
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = obs.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RemedyCard(
-    remedy: HabitRemedy,
-    onAction: () -> Unit
-) {
-    val actionLabel = when (remedy.category) {
-        RemedyCategory.LOCK, RemedyCategory.MOVEMENT -> "Configure in Shields"
-        RemedyCategory.FRICTION -> "Open Focus Timer"
-        RemedyCategory.OFFLINE -> "Log Offline Quest (+10 XP)"
-        RemedyCategory.SCHEDULE -> "Open Settings"
-    }
-
-    Card {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Psychology,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(remedy.title, fontWeight = FontWeight.SemiBold)
-            }
-            Text(
-                text = remedy.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "Next step: ${remedy.actionStep}",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onAction) {
-                    Text(actionLabel)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
     }
 }
 

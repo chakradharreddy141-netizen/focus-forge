@@ -37,6 +37,7 @@ data class PersonalityUiState(
     val healthConnectStatus: HealthConnectStepSyncManager.Status = HealthConnectStepSyncManager.Status.UNAVAILABLE,
     val hasHealthConnectStepsPermission: Boolean = false,
     val recentEvents: List<BehaviorEvent> = emptyList(),
+    val review: com.focusforge.domain.analytics.ChoiceReview? = null,
     val isRefreshing: Boolean = false
 )
 
@@ -74,7 +75,9 @@ class PersonalityViewModel @Inject constructor(
     private val dbInputs = combine(
         dateRangeLogsFlow,
         journalEntryDao.getRecentEntries(100),
-        behaviorEventDao.getRecentEvents(250),
+        currentDateFlow().flatMapLatest { day ->
+            behaviorEventDao.getEventsSince(day.minusDays(13).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+        },
         focusSessionDao.getAllSessions()
     ) { rangeLogs, journals, events, sessions ->
         listOf(rangeLogs.first, journals, events, rangeLogs.second, sessions)
@@ -142,9 +145,10 @@ class PersonalityViewModel @Inject constructor(
             healthConnectStatus = healthConnectStepSyncManager.getStatus(),
             hasHealthConnectStepsPermission = flags.third,
             recentEvents = events.take(20),
+            review = com.focusforge.domain.analytics.choiceReview(today, events),
             isRefreshing = flags.first
         )
-    }.stateIn(
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = PersonalityUiState()
@@ -181,7 +185,9 @@ class PersonalityViewModel @Inject constructor(
                 clearedRulesCount = currentReport?.unblockOrClearCountToday ?: 0,
                 activeRulesCount = maxOf(currentReport?.blockAdditionsToday ?: 0, 1),
                 focusMinutes = baseLog.focusMinutes,
-                offlineQuestNote = clean
+                offlineQuestNote = clean,
+                priorFocusDays = if (RankSystem.QUEST_RHYTHM_WEEK in baseLog.completedQuestIds) 2 else 0,
+                returnedToFocus = RankSystem.QUEST_RETURN in baseLog.completedQuestIds
             )
             val priorXp = dailyProgressLogDao.getAllLogsAscOnce()
                 .filter { it.date != today }

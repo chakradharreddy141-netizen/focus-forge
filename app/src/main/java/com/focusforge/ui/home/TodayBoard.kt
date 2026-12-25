@@ -1,6 +1,8 @@
 package com.focusforge.ui.home
 
+import androidx.core.content.edit
 import com.focusforge.ui.practiceWeek
+import com.focusforge.ui.personality.choicePlan
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,7 +39,7 @@ internal fun SessionReceipt(state: HomeUiState, goal: Int) {
         val seen = prefs.getLong("lastRecap", state.lastSessionId)
         if (state.lastSessionMinutes == 0) minutes = 0
         else if (state.lastSessionId > seen) minutes = state.lastSessionMinutes
-        prefs.edit().putLong("lastRecap", state.lastSessionId).apply()
+        prefs.edit { putLong("lastRecap", state.lastSessionId) }
     }
     LaunchedEffect(state.isFocusActive) {
         if (state.isFocusActive) minutes = 0
@@ -104,15 +106,15 @@ internal fun WeekChart(end: LocalDate, totals: Map<LocalDate, Int>, goal: Int,
 }
 
 @Composable
-internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, rank: () -> Unit) {
+internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, rank: () -> Unit, insights: () -> Unit) {
     ForgeCard(modifier = Modifier.fillMaxWidth(), onClick = stats) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (plan.cue == "Anytime") "Today" else "Today · ${plan.cue}", style = MaterialTheme.typography.labelLarge)
-                    Text("${state.todayFocusMinutes} / ${plan.goal} min", style = MaterialTheme.typography.titleLarge)
+                    Text("Last 7 days", style = MaterialTheme.typography.labelLarge)
+                    Text("${state.week.filterKeys { it in state.today.minusDays(6)..state.today }.values.sum()} min", style = MaterialTheme.typography.titleLarge)
                 }
-                if (state.totalCompletedFocusMinutes > 0) TextButton(onClick = rank, modifier = Modifier.tactile()) {
+                if (com.focusforge.ui.showRanks()) TextButton(onClick = rank, modifier = Modifier.tactile()) {
                     Icon(Icons.Outlined.EmojiEvents, null, Modifier.size(17.dp))
                     Text("  ${state.rank.currentRank.title}")
                 }
@@ -123,23 +125,21 @@ internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, 
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
             if (state.totalCompletedFocusMinutes > 0) WeekChart(state.today, state.week, plan.goal)
-            if (state.hasUsagePermission || state.topBlockedApps.isNotEmpty())
-            Row(Modifier.fillMaxWidth().clickable(onClick = stats).heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+            if (state.hasUsagePermission) {
+                Text("${state.todayScreenTimeMinutes} min on screen today", style = MaterialTheme.typography.bodySmall)
+            }
+            HorizontalDivider()
+            val pause = LocalContext.current.choicePlan()?.takeIf { state.today in it.start..it.end }
+            Row(Modifier.fillMaxWidth().clickable(onClick = insights).heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.Timelapse, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f)) {
-                    Text(if (state.hasUsagePermission) "${state.todayScreenTimeMinutes} min on screen" else "Weekly review",
+                    Text(if (pause == null) "Try a pause plan" else "Pause plan · ${pause.label}",
                         fontWeight = FontWeight.SemiBold)
-                    val peak = state.topBlockedApps.firstOrNull()
-                    Text(when {
-                        state.isFocusActive -> "In session. Keep your phone face down."
-                        peak != null -> "Most blocked today · ${peak.appName} (${peak.blockedCount})"
-                        state.todayFocusMinutes >= plan.goal -> "Goal reached. Make time for something offline."
-                        state.totalCompletedFocusMinutes == 0 -> "See how your first week will take shape."
-                        state.todayFocusMinutes == 0 -> "Start with one task for 10 minutes."
-                        else -> "${plan.goal - state.todayFocusMinutes} min left. Pick up where you stopped."
-                    }, style = MaterialTheme.typography.bodySmall)
+                    Text(pause?.response?.action ?: "Choose what to do when a block appears.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
-                Icon(Icons.Outlined.ChevronRight, "Open Progress")
+                Icon(Icons.Outlined.ChevronRight, "Open Insights")
             }
         }
     }

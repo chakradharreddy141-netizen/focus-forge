@@ -85,7 +85,6 @@ private data class LiveTimerSnapshot(
 
 private data class CoreHomeSnapshot(
     val isServiceRunning: Boolean,
-    val timer: LiveTimerSnapshot,
     val ruleCount: Int,
     val streaks: List<Streak>,
     val todayLogs: Triple<LocalDate, List<UsageLog>, DailyStepLog?>,
@@ -104,7 +103,7 @@ private data class BehaviorHomeSnapshot(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val blockRuleDao: BlockRuleDao,
     private val blockedSiteDao: BlockedSiteDao,
     private val streakDao: StreakDao,
@@ -153,11 +152,10 @@ class HomeViewModel @Inject constructor(
     private val coreSignals = combine(
         combine(
             BlockAccessibilityService.isRunningFlow,
-            liveTimerFlow,
             combine(blockRuleDao.getEnabledRules(), blockedSiteDao.getAllSites()) { rules, sites ->
                 rules.size + sites.count { it.isEnabled }
             }
-        ) { running, timer, rules -> Triple(running, timer, rules) },
+        ) { running, rules -> running to rules },
         combine(
             streakDao.getActiveStreaks(),
             todayDataFlow,
@@ -166,8 +164,7 @@ class HomeViewModel @Inject constructor(
     ) { left, right ->
         CoreHomeSnapshot(
             isServiceRunning = left.first,
-            timer = left.second,
-            ruleCount = left.third,
+            ruleCount = left.second,
             streaks = right.first,
             todayLogs = right.second,
             settings = right.third
@@ -176,7 +173,9 @@ class HomeViewModel @Inject constructor(
 
     private val behaviorSignals = combine(
         journalEntryDao.getRecentEntries(40),
-        behaviorEventDao.getRecentEvents(100),
+        currentDateFlow().flatMapLatest { day ->
+            behaviorEventDao.getEventsSince(day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        },
         focusSessionDao.getAllSessions(),
         dailyProgressLogDao.getAllLogs()
     ) { journals, events, sessions, historyLogs ->
@@ -227,13 +226,6 @@ class HomeViewModel @Inject constructor(
 
         HomeUiState(
             isServiceRunning = core.isServiceRunning,
-            isFocusActive = core.timer.state == TimerState.RUNNING,
-            activeTimerState = core.timer.state,
-            activeFocusType = core.timer.type,
-            activeRemainingMs = core.timer.remainingMs,
-            activeElapsedMs = core.timer.elapsedMs,
-            activeTotalMs = core.timer.totalMs,
-            activePlanTitle = core.timer.title,
             activeRuleCount = core.ruleCount,
             todayFocusMinutes = todayFocusMins,
             totalCompletedFocusMinutes = totalFocusMins,
@@ -254,7 +246,19 @@ class HomeViewModel @Inject constructor(
             topBlockedApps = logs.filter { it.blockedCount > 0 }.sortedByDescending { it.blockedCount }.take(5),
             bedtimeEnabled = core.settings.bedtimeEnabled
         )
-    }.stateIn(
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        // A timer tick only updates the clock. Rank history changes independently.
+        .combine(liveTimerFlow) { state, timer ->
+            state.copy(
+                isFocusActive = timer.state == TimerState.RUNNING,
+                activeTimerState = timer.state,
+                activeFocusType = timer.type,
+                activeRemainingMs = timer.remainingMs,
+                activeElapsedMs = timer.elapsedMs,
+                activeTotalMs = timer.totalMs,
+                activePlanTitle = timer.title,
+            )
+        }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = HomeUiState()

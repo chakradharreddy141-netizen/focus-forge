@@ -252,7 +252,7 @@ class BlocksViewModel @Inject constructor(
     fun closeNuclearDialog() { _nuclearTargetRule.value = null }
     fun openNuclearSiteDialog(site: BlockedSite) { _nuclearTargetSite.value = site }
     fun closeNuclearSiteDialog() { _nuclearTargetSite.value = null }
-    fun applyProfile(rules: List<BlockRule>, profile: com.focusforge.domain.engine.Profile) {
+    fun applyProfile(rules: List<BlockRule>, profile: com.focusforge.domain.engine.RuleSchedule) {
         viewModelScope.launch {
             try {
                 _statusBanner.value = if (blockRuleDao.applyProfile(rules, profile))
@@ -263,6 +263,9 @@ class BlocksViewModel @Inject constructor(
             }
         }
     }
+
+    fun activePasses() = unlockSessionManager.currentPasses()
+    fun endPass(pass: UnlockSessionManager.Pass) = unlockSessionManager.end(pass)
 
     fun clearBanner() { _statusBanner.value = null }
 

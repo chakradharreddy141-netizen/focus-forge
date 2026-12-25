@@ -355,6 +355,12 @@ fun SettingsScreen(
             }
             if (section == 2) {
                 item {
+                    val prefs = context.getSharedPreferences("quick-study", 0)
+                    var visible by remember { mutableStateOf(prefs.getBoolean("showRank", true)) }
+                    ToggleCard("Show ranks and XP", "Hide ranks and promotions without losing points.",
+                        visible) { visible = it; prefs.edit().putBoolean("showRank", it).apply() }
+                }
+                item {
                     Card {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text("App Theme", fontWeight = FontWeight.Medium)

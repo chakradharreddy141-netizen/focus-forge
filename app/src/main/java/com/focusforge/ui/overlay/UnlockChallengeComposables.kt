@@ -17,7 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -140,7 +140,6 @@ fun HoldToUnlock(
             fontSize = 14.sp
         )
         Spacer(modifier = Modifier.height(28.dp))
-        GoBackButton(onGoBack)
     }
 }
 
@@ -222,7 +221,6 @@ fun MathChallenge(
         }
 
         Spacer(modifier = Modifier.height(28.dp))
-        GoBackButton(onGoBack)
     }
 }
 
@@ -322,7 +320,6 @@ fun TypeChallenge(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-        GoBackButton(onGoBack)
     }
 }
 
@@ -410,7 +407,7 @@ fun StepsChallenge(
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(
-            imageVector = Icons.Default.DirectionsWalk,
+            imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
             contentDescription = null,
             tint = accentColor,
             modifier = Modifier.size(44.dp)
@@ -445,7 +442,6 @@ fun StepsChallenge(
         )
 
         Spacer(modifier = Modifier.height(28.dp))
-        GoBackButton(onGoBack)
     }
 }
 
@@ -459,7 +455,7 @@ fun MicroJournalStep(
     onConfirmUnlock: (JournalMood, String, Int) -> Unit
 ) {
     var duration by remember(graceMinutes) { mutableStateOf(graceMinutes) }
-    var selectedMood by remember { mutableStateOf(JournalMood.HABIT) }
+    var selectedMood by remember { mutableStateOf<JournalMood?>(null) }
     var note by remember { mutableStateOf("") }
     val quickReasons = remember {
         listOf("Reply to DM", "Work / Study", "Quick Lookup", "Taking a break", "Just bored")
@@ -492,43 +488,54 @@ fun MicroJournalStep(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Text(text = "Choose a reason or write your own", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(6.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            quickReasons.forEach { preset ->
-                AssistChip(onClick = { note = preset }, label = { Text(preset, fontSize = 12.sp) })
-            }
+        var addNote by remember { mutableStateOf(false) }
+        if (selectedMood == null) {
+            Text("Choose a reason above to continue.", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
         }
+        TextButton(onClick = { addNote = !addNote }) {
+            Text(if (addNote) "Close note" else if (note.isBlank()) "Add a private note" else "Edit private note",
+                color = accentColor)
+        }
+        if (addNote) {
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                quickReasons.forEach { preset ->
+                    AssistChip(onClick = { note = preset }, label = { Text(preset, fontSize = 12.sp) })
+                }
+            }
 
-        Spacer(modifier = Modifier.height(10.dp))
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text("Reason (logged for daily habit review)") },
-            singleLine = true,
-            colors = overlayTextFieldColors(accentColor),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(12.dp))
-        Text("How much time do you need?", color = Color.White, fontWeight = FontWeight.SemiBold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            com.focusforge.domain.analytics.passOptions(graceMinutes).forEach { minutes ->
-                FilterChip(selected = duration == minutes, onClick = { duration = minutes },
-                    label = { Text("$minutes min") })
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Private note") },
+                singleLine = true,
+                colors = overlayTextFieldColors(accentColor),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (graceMinutes > 1) {
+            Spacer(Modifier.height(12.dp))
+            Text("How much time do you need?", color = Color.White, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                com.focusforge.domain.analytics.passOptions(graceMinutes).forEach { minutes ->
+                    FilterChip(selected = duration == minutes, onClick = { duration = minutes },
+                        label = { Text("$minutes min") })
+                }
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GoBackButton(onGoBack)
             Button(
-                onClick = { onConfirmUnlock(selectedMood, note, duration) },
+                enabled = selectedMood != null,
+                onClick = { selectedMood?.let { onConfirmUnlock(it, note, duration) } },
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black)
             ) {
-                Text("Unlock (${duration}m)", fontWeight = FontWeight.Bold)
+                Text("Open · ${duration}m", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -543,7 +550,7 @@ fun StrictWall(
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = "No bypasses available.\nProtect the promise you made to yourself.",
+            text = "This rule has no temporary passes.",
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 15.sp,
             textAlign = TextAlign.Center

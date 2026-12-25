@@ -49,6 +49,9 @@ data class DailyXpBreakdown(
 
 object RankSystem {
 
+    const val QUEST_RHYTHM_WEEK = "three_focus_days"
+    const val QUEST_RETURN = "return_after_pause"
+
     const val QUEST_START = "focus_10"
     const val QUEST_RHYTHM = "focus_25"
     const val QUEST_DEEP_WORK = "deep_work"
@@ -126,7 +129,9 @@ object RankSystem {
         clearedRulesCount: Int,
         activeRulesCount: Int,
         focusMinutes: Int,
-        offlineQuestNote: String
+        offlineQuestNote: String,
+        priorFocusDays: Int = 0,
+        returnedToFocus: Boolean = false
     ): DailyXpBreakdown {
         // No points for opening the phone, accumulating triggers or merely saving a rule.
         val focus = focusMinutes.coerceAtLeast(0)
@@ -162,6 +167,22 @@ object RankSystem {
                 rewardXp = 55,
                 isCompleted = deepWorkDone,
                 progressLabel = "${focusMinutes.coerceAtMost(45)}/45 min"
+            ),
+            DailyQuestStatus(
+                id = QUEST_RHYTHM_WEEK,
+                title = "Three days in seven",
+                description = "Reach 10 minutes today and on two other days in the last week",
+                rewardXp = 15,
+                isCompleted = startDone && priorFocusDays >= 2,
+                progressLabel = "${priorFocusDays.coerceIn(0, 2) + (if (startDone) 1 else 0)}/3 days"
+            ),
+            DailyQuestStatus(
+                id = QUEST_RETURN,
+                title = "Back to focus",
+                description = "Start within 15 minutes of leaving a blocked app and finish at least 5 minutes",
+                rewardXp = 10,
+                isCompleted = returnedToFocus,
+                progressLabel = if (returnedToFocus) "Earned today" else "Once per day"
             ),
             DailyQuestStatus(
                 id = QUEST_BODY_OVER_SCROLL,

@@ -144,7 +144,7 @@ internal fun FocusWorld(state: StatsUiState, focus: () -> Unit, habits: () -> Un
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 FilledTonalButton(onClick=habits,modifier=Modifier.weight(1f)) { Text("Habits") }
-                OutlinedButton(onClick=rank, modifier=Modifier.weight(1f)) { Text("Rank & XP") }
+                if (com.focusforge.ui.showRanks()) OutlinedButton(onClick=rank, modifier=Modifier.weight(1f)) { Text("Rank & XP") }
             }
         }
         item { Trail(state) }

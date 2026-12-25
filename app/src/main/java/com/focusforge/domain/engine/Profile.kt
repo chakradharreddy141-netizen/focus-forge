@@ -18,7 +18,20 @@ enum class Profile(val label: String, val start: LocalTime?, val end: LocalTime?
 fun BlockRule.lockedAt(now: Instant) = isEnabled && isNuclearMode &&
     (nuclearExpiresAt == null || now < nuclearExpiresAt)
 
-fun scheduleEdits(expected: List<BlockRule>, current: List<BlockRule>, profile: Profile, now: Instant): List<BlockRule>? {
+data class RuleSchedule(val label: String, val start: LocalTime?, val end: LocalTime?, val days: Set<DayOfWeek>) {
+    init {
+        require(days.isNotEmpty())
+        require((start == null && end == null && days.size == 7) ||
+            (start != null && end != null && start != end))
+    }
+}
+
+fun Profile.schedule() = RuleSchedule(label, start, end, days)
+
+fun scheduleEdits(expected: List<BlockRule>, current: List<BlockRule>, profile: Profile, now: Instant) =
+    scheduleEdits(expected, current, profile.schedule(), now)
+
+fun scheduleEdits(expected: List<BlockRule>, current: List<BlockRule>, profile: RuleSchedule, now: Instant): List<BlockRule>? {
     val byId = current.associateBy { it.id }
     if (expected.isEmpty() || expected.any { !it.isEnabled || it.lockedAt(now) || it != byId[it.id] }) return null
     return expected.map { it.copy(scheduleStart = profile.start, scheduleEnd = profile.end, daysOfWeek = profile.days) }

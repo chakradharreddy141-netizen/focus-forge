@@ -9,7 +9,7 @@ import java.time.LocalDate
 @Dao
 interface BlockRuleDao {
     @Transaction
-    suspend fun applyProfile(selected: List<BlockRule>, profile: com.focusforge.domain.engine.Profile): Boolean {
+    suspend fun applyProfile(selected: List<BlockRule>, profile: com.focusforge.domain.engine.RuleSchedule): Boolean {
         val edits = com.focusforge.domain.engine.scheduleEdits(
             selected, getAllRulesOnce(), profile, java.time.Instant.now()
         ) ?: return false

@@ -69,59 +69,30 @@ class BlockRuleEngine @Inject constructor(
         val today = DayOfWeek.from(LocalDate.now())
         val nowInstant = Instant.now()
 
-        evaluateRules(packageName, rules, detectedFeatures, settings, unlockSessionManager, nowTime, today, nowInstant) {
+        val explicit = evaluateRules(packageName, rules, detectedFeatures, settings, unlockSessionManager, nowTime, today, nowInstant) {
             usageStatsRepository.getTodayMinutesForPackage(packageName)
-        }?.let { return it }
+        }
+        if (explicit?.isNuclear == true || explicit?.isStrict == true) return explicit
 
-        // 2. Active Focus Timer Session (live service or persisted deadline fallback after process kill)
         val hasWholeAppRule = rules.any {
             it.isEnabled && (it.blockType == BlockType.FULL_APP || it.blockType == BlockType.TIME_BUDGET)
         }
-        val activeFocus = resolveActiveFocusState(settings, nowInstant)
-        if (activeFocus != null) {
-            val inActiveTimerTarget = if (activeFocus.packages.isNotEmpty()) {
-                packageName in activeFocus.packages
-            } else {
-                settings.focusBlockDistractions && hasWholeAppRule
-            }
-            if (inActiveTimerTarget &&
-                (activeFocus.mode == FocusBlockMode.STRICT || !unlockSessionManager.isAppUnlocked(packageName))
-            ) {
-                val appLabel = rules.firstOrNull()?.appName ?: resolvedAppName ?: packageName
-                return decisionForFocusMode(
-                    appName = appLabel,
-                    packageName = packageName,
-                    sessionTitle = activeFocus.title,
-                    mode = activeFocus.mode
-                )
-            }
+        val live = resolveActiveFocusState(settings, nowInstant)?.takeIf {
+            if (it.packages.isNotEmpty()) packageName in it.packages
+            else settings.focusBlockDistractions && hasWholeAppRule
         }
-
-        // 2b. Scheduled Digital Silence FocusPlans matching current day & time window
-        val activeScheduledPlan = focusPlanDao.getEnabledPlansOnce().firstOrNull { plan ->
-            plan.startTime != null &&
-                plan.endTime != null &&
-                packageName in plan.blockedPackages &&
-                isWithinSchedule(
-                    plan.startTime,
-                    plan.endTime,
-                    plan.daysOfWeek.ifEmpty { DayOfWeek.entries.toSet() },
-                    nowTime,
-                    today
-                )
+        val plans = focusPlanDao.getEnabledPlansOnce().filter { plan ->
+            plan.startTime != null && plan.endTime != null && packageName in plan.blockedPackages &&
+                isWithinSchedule(plan.startTime, plan.endTime, plan.daysOfWeek, nowTime, today)
         }
-        if (activeScheduledPlan != null) {
-            val mode = activeScheduledPlan.blockMode
-            if (mode == FocusBlockMode.STRICT || !unlockSessionManager.isAppUnlocked(packageName)) {
-                val appLabel = rules.firstOrNull()?.appName ?: resolvedAppName ?: packageName
-                return decisionForFocusMode(
-                    appName = appLabel,
-                    packageName = packageName,
-                    sessionTitle = activeScheduledPlan.title,
-                    mode = mode
-                )
-            }
+        val strongest = strongestFocus(listOfNotNull(live?.let { it.title to it.mode }) +
+            plans.map { it.title to it.blockMode })
+        if (strongest != null && (strongest.second == FocusBlockMode.STRICT ||
+                (explicit == null && !unlockSessionManager.isAppUnlocked(packageName)))) {
+            return decisionForFocusMode(rules.firstOrNull()?.appName ?: resolvedAppName ?: packageName,
+                packageName, strongest.first, strongest.second)
         }
+        if (explicit != null) return explicit
 
         // 3. Bedtime Guardian: ONLY applies to FULL_APP / TIME_BUDGET rules
         if (settings.bedtimeEnabled &&
@@ -247,16 +218,8 @@ class BlockRuleEngine @Inject constructor(
         val match = ContentDetectors.matchSiteRule(rawUrl, activeSites, settings.adultSiteShieldEnabled)
             ?: return null
 
-        val site = match.site
-        val nuclearActive = site?.isNuclearMode == true &&
-            (site.nuclearExpiresAt == null || nowInstant.isBefore(site.nuclearExpiresAt))
-
-        if (!nuclearActive && unlockSessionManager.isSiteUnlocked(match.matchedPattern)) {
-            return null
-        }
-
         val activeFocus = resolveActiveFocusState(settings, nowInstant)
-        return decisionForSiteMatch(
+        val decision = decisionForSiteMatch(
             browserPackage = browserPackage,
             match = match,
             settings = settings,
@@ -265,6 +228,7 @@ class BlockRuleEngine @Inject constructor(
             rawUrl = rawUrl,
             nowInstant = nowInstant
         )
+        return if (decision.isStrict || !unlockSessionManager.isSiteUnlocked(match.matchedPattern)) decision else null
     }
 
     private data class ActiveFocusState(
@@ -299,6 +263,13 @@ class BlockRuleEngine @Inject constructor(
     }
 
     companion object {
+        internal fun strongestFocus(plans: List<Pair<String, FocusBlockMode>>) =
+            plans.maxByOrNull { (_, mode) -> when (mode) {
+                FocusBlockMode.STRICT -> 3
+                FocusBlockMode.FOCUS -> 2
+                FocusBlockMode.NORMAL -> 1
+            } }
+
         internal suspend fun evaluateRules(
             packageName: String,
             rules: List<BlockRule>,
@@ -311,13 +282,14 @@ class BlockRuleEngine @Inject constructor(
             usedMinutes: suspend () -> Int
         ): BlockDecision? {
             // 1. Evaluate explicit per-app BlockRules in deterministic priority:
-            //    Nuclear > FULL_APP > TIME_BUDGET > FEATURE_ONLY
+            //    Nuclear locks and matching strict rules precede ordinary passes.
             val orderedRules = rules.filter { it.isEnabled }.sortedBy { rule ->
                 when {
                     rule.isNuclearMode && (rule.nuclearExpiresAt == null || nowInstant.isBefore(rule.nuclearExpiresAt)) -> 0
-                    rule.blockType == BlockType.FULL_APP -> 1
-                    rule.blockType == BlockType.TIME_BUDGET -> 2
-                    else -> 3
+                    rule.isStrictMode -> 1
+                    rule.blockType == BlockType.FULL_APP -> 2
+                    rule.blockType == BlockType.TIME_BUDGET -> 3
+                    else -> 4
                 }
             }
 
@@ -342,7 +314,7 @@ class BlockRuleEngine @Inject constructor(
 
                 when (rule.blockType) {
                     BlockType.FULL_APP -> {
-                        if (!unlockSessionManager.isAppUnlocked(packageName)) {
+                        if (rule.isStrictMode || !unlockSessionManager.isAppUnlocked(packageName)) {
                             return BlockDecision(
                                 appName = rule.appName,
                                 packageName = packageName,
@@ -359,7 +331,7 @@ class BlockRuleEngine @Inject constructor(
                     BlockType.TIME_BUDGET -> {
                         val budget = rule.dailyBudgetMinutes ?: 30
                         val usedToday = usedMinutes()
-                        if (usedToday >= budget && !unlockSessionManager.isAppUnlocked(packageName)) {
+                        if (usedToday >= budget && (rule.isStrictMode || !unlockSessionManager.isAppUnlocked(packageName))) {
                             return BlockDecision(
                                 appName = rule.appName,
                                 packageName = packageName,
@@ -376,7 +348,7 @@ class BlockRuleEngine @Inject constructor(
                     }
                     BlockType.FEATURE_ONLY -> {
                         val matchedFeature = detectedFeatures.firstOrNull {
-                            it in rule.featureTargets && !unlockSessionManager.isFeatureUnlocked(packageName, it.name)
+                            it in rule.featureTargets && (rule.isStrictMode || !unlockSessionManager.isFeatureUnlocked(packageName, it.name))
                         }
                         if (matchedFeature != null) {
                             val useInstant = settings.instantFeatureBlock && !rule.isStrictMode

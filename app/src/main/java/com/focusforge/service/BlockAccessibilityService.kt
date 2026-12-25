@@ -2,7 +2,7 @@ package com.focusforge.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -24,6 +24,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import java.lang.ref.WeakReference
 import java.time.Instant
 import java.time.LocalDate
@@ -38,6 +41,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     @Inject lateinit var blockRuleEngine: BlockRuleEngine
     @Inject lateinit var blockRuleDao: BlockRuleDao
+    @Inject lateinit var planDao: com.focusforge.data.db.FocusPlanDao
     @Inject lateinit var usageLogDao: UsageLogDao
     @Inject lateinit var detectorRegistry: ContentDetectorRegistry
     @Inject lateinit var preferences: FocusForgePreferences
@@ -45,6 +49,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var boundaryCheck: Job? = null
     private var currentPackage: String? = null
     private var lastActivityClass: String? = null
     private var lastBlockedKey: String? = null
@@ -102,6 +107,31 @@ class BlockAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             preferences.settings.collect { settings ->
                 cachedYoutubeAutoSkipAds = settings.youtubeAutoSkipAds
+            }
+        }
+        // Re-evaluate a quiet foreground app when a schedule or daily limit can start.
+        // Never poll the screen while locked or scan unrelated apps.
+        boundaryCheck?.cancel()
+        boundaryCheck = serviceScope.launch {
+            combine(blockRuleDao.getEnabledRules(), planDao.getAllPlans()) { rules, plans ->
+                rules.asSequence().filter { it.scheduleStart != null ||
+                    it.blockType == com.focusforge.domain.model.BlockType.TIME_BUDGET }
+                    .map { it.packageName }.toSet() + plans.asSequence()
+                    .filter { it.isEnabled && it.startTime != null && it.endTime != null }
+                    .flatMap { it.blockedPackages.asSequence() }
+            }.distinctUntilChanged().collectLatest { timed ->
+                if (timed.isEmpty()) return@collectLatest
+                while (isActive) {
+                    delay(60_000L - (System.currentTimeMillis() % 60_000L) + 150L)
+                    withContext(Dispatchers.Main) {
+                        if (!isScreenAvailable()) return@withContext
+                        val root = rootInActiveWindow ?: return@withContext
+                        val pkg = root.packageName?.toString() ?: return@withContext
+                        if (pkg !in timed || pkg == packageName || pkg in IGNORED_SYSTEM_PACKAGES ||
+                            BlockRuleEngine.isEmergencyOrDialerPackage(pkg)) return@withContext
+                        scanWindow(pkg, root, System.currentTimeMillis(), allowAdSkip = false)
+                    }
+                }
             }
         }
         Log.d(TAG, "Accessibility service connected")
@@ -227,7 +257,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
         val resolvedLabel = runCatching {
             val info = packageManager.getApplicationInfo(snapshot.packageName, 0)
-            packageManager.getApplicationLabel(info)?.toString()
+            packageManager.getApplicationLabel(info).toString()
         }.getOrNull()
 
         val appDecision = blockRuleEngine.evaluateApp(
@@ -278,7 +308,7 @@ class BlockAccessibilityService : AccessibilityService() {
     private fun performInstantSiteRedirect(decision: BlockRuleEngine.BlockDecision) {
         val safeUrl = decision.safeRedirectUrl ?: return
         val navigated = runCatching {
-            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+            val viewIntent = Intent(Intent.ACTION_VIEW, safeUrl.toUri()).apply {
                 setPackage(decision.packageName)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }

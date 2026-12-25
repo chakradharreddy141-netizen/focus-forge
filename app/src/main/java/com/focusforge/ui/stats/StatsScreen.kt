@@ -92,7 +92,7 @@ fun StatsScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onNavigateToStreaks, modifier = Modifier.weight(1f)) { Text("Habits") }
-                    OutlinedButton(onClick = onOpenRank, modifier = Modifier.weight(1f)) { Text("Rank & XP") }
+                    if (com.focusforge.ui.showRanks()) OutlinedButton(onClick = onOpenRank, modifier = Modifier.weight(1f)) { Text("Rank & XP") }
                 }
             }
             if (!state.hasUsagePermission) {
