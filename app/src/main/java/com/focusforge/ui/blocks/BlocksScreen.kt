@@ -19,7 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focusforge.domain.model.SiteCategory
 
 @Composable
-fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
+fun BlocksScreen(request: Long? = null, consumed: () -> Unit = {}, viewModel: BlocksViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -70,7 +70,7 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
             if (!state.loaded) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else if (selectedTab == 0) {
-                WallHabitStyleAppsTab(state = state, viewModel = viewModel)
+                WallHabitStyleAppsTab(state, viewModel, request, consumed)
             } else {
                 WebsitesTabContent(state = state, viewModel = viewModel)
             }

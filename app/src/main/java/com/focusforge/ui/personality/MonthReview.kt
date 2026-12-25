@@ -23,7 +23,7 @@ internal fun PracticeLedger(r: PracticeRecord) {
         Text("Beyond XP", fontSize = 26.sp, fontFamily = FontFamily.Serif)
         Text("Last seven days · includes today", style = MaterialTheme.typography.bodySmall)
         listOf(
-            "Practice" to "${r.days} of 7 days",
+            "Timer days" to "${r.days} of 7 days",
             "Longest session" to "${r.longest} min",
             "Chose to leave" to (if (r.exits + r.passes == 0) "No choices yet" else "${r.exits} of ${r.exits + r.passes}"),
             "Back to focus" to "${r.returns} " + if (r.returns == 1) "day" else "days"
@@ -120,14 +120,22 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
     if (editing) {
         val entry = rows.find { it.day == today }
         var value by remember { mutableStateOf(entry?.minutes?.toString().orEmpty()) }
+        val last = rows.lastOrNull { it.day < today }
         var friction by remember { mutableIntStateOf(if (entry == null) -1 else if (entry.interrupted) 0 else 1) }
-        var routine by remember { mutableIntStateOf(if (entry == null) -1 else if (entry.followed) 0 else 1) }
+        var routine by remember { mutableIntStateOf(when (entry?.followed ?: prefs.getString("routine-$today", null)?.toBooleanStrictOrNull()) {
+            true -> 0
+            false -> 1
+            null -> -1
+        }) }
         var works by remember { mutableIntStateOf(if (entry == null) -1 else when (entry.worked) { true -> 0; false -> 1; null -> 2 }) }
         AlertDialog(onDismissRequest = { editing = false }, title = { Text("How was today?") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value, { if (it.length <= 4 && it.all(Char::isDigit)) value = it },
                     label = { Text("Unwanted scrolling (min)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                if (last != null && value.isEmpty()) TextButton({ value = last.minutes.toString() }) {
+                    Text("Same as last entry · ${last.minutes} min")
+                }
                 Answer("Did the blocker interrupt a task you needed?", friction) { friction = it }
                 Answer("Did blocking work when needed?", works, true) { works = it }
                 Answer("Did you follow today's routine?", routine) { routine = it }
@@ -135,7 +143,7 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
         }, confirmButton = { Button(enabled = value.toIntOrNull()?.let { it in 0..1440 } == true &&
             minOf(friction, routine, works) >= 0, onClick = {
             val worked = listOf(true, false, null)[works]
-            prefs.edit { putString(key, "$value|${friction == 0}|$worked|${routine == 0}") }
+            prefs.edit { remove("routine-$today"); putString(key, "$value|${friction == 0}|$worked|${routine == 0}") }
             revision++
             editing = false
         }) { Text("Save") } }, dismissButton = { TextButton({ editing = false }) { Text("Cancel") } })

@@ -30,6 +30,7 @@ import com.focusforge.util.DeviceOptimizationHelper
 
 @Composable
 fun HomeScreen(
+    editHours: (Long) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onNavigateToBlocks: () -> Unit = {},
     onNavigateToFocus: () -> Unit = {},
@@ -57,6 +58,19 @@ fun HomeScreen(
     }
     var showIntentionDialog by remember { mutableStateOf(false) }
 
+    val ranks = com.focusforge.ui.showRanks()
+    LaunchedEffect(state.loaded, state.isServiceRunning, hasAccess, hasOverlay, state.activeRuleCount, state.today) {
+        if (state.loaded && state.activeRuleCount > 0 && (!hasAccess || !hasOverlay || !state.isServiceRunning)) {
+            kotlinx.coroutines.delay(2200)
+            com.focusforge.ui.recordGap(context, state.today)
+        }
+    }
+    if (!state.loaded) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            com.focusforge.ui.components.Daymark(Modifier.size(48.dp))
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -82,18 +96,39 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Column {
-                SessionReceipt(state, plan.goal)
-                StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
-            }
-        }
         val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
         val inSession = state.isFocusActive || state.activeTimerState == com.focusforge.service.FocusTimerService.TimerState.PAUSED
+        val protectFirst = plan.protectFirst(state.activeRuleCount > 0) && !inSession && state.loaded
+        if (protectFirst) item(key = "dayWindow") {
+            Column {
+                DayWindow(state, plan, protection, viewModel, onNavigateToBlocks, editHours, onNavigateToStats)
+                HorizontalDivider()
+                com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
+            }
+        }
+        item(key = "timer") {
+            Column {
+                SessionReceipt(state, plan.goal)
+                var expand by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                if (protectFirst) {
+                    OutlinedButton({ expand = !expand }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text(if (expand) "Hide timer" else if (state.todayFocusMinutes == 0) "Open focus timer" else "Focus timer   ·   ${state.todayFocusMinutes} min today")
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(!protectFirst || expand) {
+                    StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
+                }
+            }
+        }
         if (!inSession && state.loaded) {
-            item(key = "protection") { ShieldSummary(state, protection, onNavigateToBlocks) }
+            if (!protectFirst) item(key = "protection") {
+                Column {
+                    ShieldSummary(state, protection, onNavigateToBlocks)
+                    com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
+                }
+            }
             item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights) }
-            if (state.medalDays > 0) item {
+            if (state.medalDays > 0 && ranks) item {
                 ForgeCard(onClick = onNavigateToWorld) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         com.focusforge.ui.Medal(when { state.medalDays < 3 -> 1; state.medalDays < 7 -> 3

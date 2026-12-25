@@ -177,6 +177,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                                             }
                                             context.getSharedPreferences("quick-study", 0).edit {
                                                 putString("trigger", trigger?.name)
+                                                putString("lead", "protect")
                                                 putBoolean("openProtection", true)
                                             }
                                             onFinish()

@@ -66,6 +66,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "BlockA11yService"
+        internal val encounters = com.focusforge.domain.engine.EncounterGate()
         private const val BLOCK_COOLDOWN_MS = 1100L
         private const val CONTENT_SCAN_THROTTLE_MS = 220L
         private const val BACK_MIN_INTERVAL_MS = 1100L
@@ -173,6 +174,7 @@ class BlockAccessibilityService : AccessibilityService() {
             !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
 
     private fun scanWindow(pkg: String, root: AccessibilityNodeInfo, now: Long, allowAdSkip: Boolean) {
+        val scan = encounters.snapshot(android.os.SystemClock.elapsedRealtime()) ?: return
         val metrics = resources.displayMetrics
         val (snapshot, skippedAd) = AccessibilityNodeMatcher.captureSnapshot(
             pkg = pkg,
@@ -189,7 +191,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
         serviceScope.launch {
             detectorRegistry.ensureLoaded()
-            handleSnapshot(snapshot)
+            handleSnapshot(snapshot, scan)
         }
     }
 
@@ -213,7 +215,7 @@ class BlockAccessibilityService : AccessibilityService() {
         return root
     }
 
-    private suspend fun handleSnapshot(snapshot: WindowSnapshot) {
+    private suspend fun handleSnapshot(snapshot: WindowSnapshot, scan: Long) {
         if (snapshot.isTargetingFocusForgeSettings && !unlockSessionManager.isAppUnlocked(snapshot.packageName)) {
             val settings = preferences.getSnapshot()
             if (settings.antiTamperGuard) {
@@ -229,7 +231,7 @@ class BlockAccessibilityService : AccessibilityService() {
                     val minsLeft = if (hasTimedStrictLock) {
                         ((settings.strictLockUntilEpochMs - nowMs) / 60_000L + 1).coerceAtLeast(1)
                     } else 0L
-                    launchOverlay(
+                    triggerDecision(
                         BlockRuleEngine.BlockDecision(
                             appName = "System Settings",
                             packageName = snapshot.packageName,
@@ -241,7 +243,7 @@ class BlockAccessibilityService : AccessibilityService() {
                             } else {
                                 "Anti-Tamper Guard: Hold 45s for deliberate emergency access to Settings."
                             }
-                        )
+                        ), scan, count = false
                     )
                     return
                 }
@@ -251,7 +253,7 @@ class BlockAccessibilityService : AccessibilityService() {
         if (!snapshot.browserUrl.isNullOrBlank()) {
             val siteDecision = blockRuleEngine.evaluateBrowserUrl(snapshot.packageName, snapshot.browserUrl)
             if (siteDecision != null) {
-                triggerDecision(siteDecision)
+                triggerDecision(siteDecision, scan)
                 return
             }
         }
@@ -269,11 +271,29 @@ class BlockAccessibilityService : AccessibilityService() {
             resolvedAppName = resolvedLabel
         )
         if (appDecision != null) {
-            triggerDecision(appDecision)
+            triggerDecision(appDecision, scan)
         }
     }
 
-    private suspend fun triggerDecision(decision: BlockRuleEngine.BlockDecision) {
+    private suspend fun triggerDecision(decision: BlockRuleEngine.BlockDecision, scan: Long, count: Boolean = true) {
+        val instant = decision.instantBackRedirect && (decision.featureBlocked != null ||
+            (decision.blockedSitePattern != null && decision.safeRedirectUrl != null))
+        if (!instant) {
+            val ticket = encounters.claim(scan, android.os.SystemClock.elapsedRealtime()) ?: return
+            var launched = false
+            try {
+                launched = launchOverlay(decision, ticket)
+                if (launched && count) logBlockedAttempt(decision.packageName, decision.appName)
+            } catch (failure: android.content.ActivityNotFoundException) {
+                Log.w(TAG, "Block screen unavailable", failure)
+            } catch (failure: SecurityException) {
+                Log.w(TAG, "Block screen permission changed", failure)
+            } finally {
+                if (!launched) encounters.release(ticket)
+            }
+            return
+        }
+        if (encounters.snapshot(android.os.SystemClock.elapsedRealtime()) != scan) return
         val blockKey = "${decision.packageName}:${decision.featureBlocked?.name ?: decision.blockedSitePattern ?: "APP"}"
         // Snapshot handlers can complete concurrently. Claim the cooldown before any I/O.
         synchronized(this) {
@@ -300,8 +320,7 @@ class BlockAccessibilityService : AccessibilityService() {
             return
         }
 
-        logBlockedAttempt(decision.packageName, decision.appName)
-        launchOverlay(decision)
+
     }
 
     // Record accepted actions separately. They are not choices, XP, or minutes saved.
@@ -383,11 +402,16 @@ class BlockAccessibilityService : AccessibilityService() {
         }
     }
 
-    private suspend fun launchOverlay(decision: BlockRuleEngine.BlockDecision) {
+    private suspend fun launchOverlay(decision: BlockRuleEngine.BlockDecision, ticket: Long): Boolean {
         val grayscaleCue = runCatching { preferences.getSnapshot().grayscaleOverlayCue }.getOrDefault(true)
-        withContext(Dispatchers.Main) {
+        return withContext(Dispatchers.Main) {
+            if (!isScreenAvailable()) return@withContext false
+            val foreground = rootInActiveWindow?.packageName?.toString()
+            if (foreground != null && foreground != decision.packageName && foreground !in IGNORED_SYSTEM_PACKAGES)
+                return@withContext false
             val intent = Intent(this@BlockAccessibilityService, BlockOverlayActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra("encounter", ticket)
                 putExtra("package_name", decision.packageName)
                 putExtra("app_name", decision.appName)
                 putExtra("challenge_type", decision.challenge.name)
@@ -408,6 +432,7 @@ class BlockAccessibilityService : AccessibilityService() {
                 putExtra("grayscale_cue", grayscaleCue)
             }
             startActivity(intent)
+            true
         }
     }
 

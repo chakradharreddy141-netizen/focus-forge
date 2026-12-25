@@ -67,9 +67,22 @@ class BlockOverlayActivity : ComponentActivity() {
     private var backHandler: OnBackPressedCallback? = null
     private var overlayJob: kotlinx.coroutines.Job? = null
 
+    private val ticket get() = intent.getLongExtra("encounter", -1L)
+
+    override fun onStart() {
+        super.onStart()
+        BlockAccessibilityService.encounters.visible(ticket)
+    }
+
+    override fun onStop() {
+        BlockAccessibilityService.encounters.release(ticket)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        BlockAccessibilityService.encounters.visible(ticket)
         outcomeLogged = false
         renderOverlay(intent)
     }
@@ -381,7 +394,7 @@ fun BlockOverlayScreen(
                 val headline = when {
                     isNuclear -> "NUCLEAR MODE"
                     isFocusLock -> "FOCUS SESSION ACTIVE"
-                    isBedtime -> "BEDTIME GUARDIAN"
+                    isBedtime -> "Night lock"
                     isStrict -> "STRICT BLOCK"
                     else -> "Do you need this now?"
                 }

@@ -52,7 +52,7 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Journey(report.rankProgress)
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
-        Text(if (left > 0) "$left min left today" else "Daily goal reached", style = MaterialTheme.typography.titleLarge)
+        Text(if (left > 0) "$left min to your timer goal" else "Timer goal reached", style = MaterialTheme.typography.titleLarge)
         Text("Last 7 days · $days at your ${plan.goal} min goal · $exits " +
             if (exits == 1) "exit" else "exits", color = MaterialTheme.colorScheme.onSurfaceVariant)
         WeeklyGrove(today.date, recent, plan.goal)
@@ -252,6 +252,7 @@ internal fun OfflineQuestDialog(
 /** Each tree is a real day. Missing data stays empty and short sessions still leave a mark. */
 @Composable
 private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLog>, goal: Int) {
+    val kept = com.focusforge.ui.reportDays(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0))
     val dates = (6L downTo 0L).map { last.minusDays(it) }
     var selected by rememberSaveable(last.toString()) { mutableIntStateOf(6) }
     val colors = MaterialTheme.colorScheme
@@ -265,10 +266,11 @@ private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLo
             dates.forEachIndexed { index, date ->
                 val day = history.find { it.date == date }
                 val minutes = day?.focusMinutes ?: 0
+                val freedom = (day?.resistedCount ?: 0) > 0 || date in kept
                 val ratio = (minutes.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f,1f)
-                val height by animateFloatAsState(ratio, spring(.85f, 185f), label = "Growth")
+                val height by animateFloatAsState(if (freedom) ratio.coerceAtLeast(.52f) else ratio, spring(.85f, 185f), label = "Growth")
                 val chosen = index == selected
-                val ink = if (ratio >= 1) pine else gold
+                val ink = if (freedom || ratio >= 1) pine else gold
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
                     .background(if (chosen) gold.copy(.13f) else Color.Transparent)
                     .clickable { selected = index }
@@ -283,7 +285,7 @@ private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLo
                         val right = size.height * ((ticks.getOrElse(index+1) { ticks[index] } + ticks[index]) / 2)
                         drawLine(faint, Offset(0f,left), Offset(x,y), 1.dp.toPx())
                         drawLine(faint, Offset(x,y), Offset(size.width,right), 1.dp.toPx())
-                        if (minutes > 0) {
+                        if (minutes > 0 || freedom) {
                             val h = size.height * (.16f + .45f * height)
                             drawLine(ink, Offset(x,y), Offset(x,y-h), 1.4.dp.toPx())
                             repeat(3) { tier ->
@@ -308,7 +310,7 @@ private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLo
         val day = history.find { it.date == date }
         Text("${date.format(DateTimeFormatter.ofPattern("EEE d"))}  ·  ${day?.focusMinutes ?: 0} min  ·  +${day?.totalXpEarnedToday ?: 0} XP",
             Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleSmall)
-        Text("Trees grow with focus. A dot below marks a choice to leave.", style = MaterialTheme.typography.bodySmall,
+        Text("Trees mark focus or freedom. A dot marks a choice to leave.", style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
     }
 }

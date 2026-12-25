@@ -12,33 +12,43 @@ Keep YouTube for a lecture and block Shorts. Give yourself a minute to answer a 
 
 FocusForge runs offline with no ads, subscriptions or accounts. Its [Android manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 2.6.0 · Stable
+## FocusForge 3.0.0 · Stable
 
-[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v2.6.0/FocusForge-v2.6.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v2.6.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v3.0.0/FocusForge-v3.0.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v3.0.0)
 
-**Already on 2.5.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
+**Already on 2.6.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
 
 <p align="center">
-  <img src="docs/protect-260.png" width="31%" alt="Protect shows a schedule, permissions and response controls">
-  <img src="docs/rank-260.png" width="31%" alt="A chapter in the personal journey and a week of focus trees">
-  <img src="docs/settings-260.png" width="31%" alt="Settings grouped by protection, personal preferences and data">
+  <img src="docs/today-300.png" width="31%" alt="Today shows the YouTube Shorts rule and its overnight hours">
+  <img src="docs/week-300.png" width="31%" alt="The weekly review separates Focus from Freedom">
+  <img src="docs/world-300.png" width="31%" alt="A pine grows from a voluntary exit on a day without a timer">
 </p>
+
+### One app, two different mornings
+
+**I want to stop scrolling.** Choose Protect in **Today → My plan**. The first screen shows a rule, its hours and any missing access. Tap **Edit hours** to change just that rule, or open Protect to see them all. The extra night lock under Settings applies to whole apps and daily limits. Your Shorts and Reels hours remain independent.
+
+**I want to finish something.** Choose Focus in **My plan**. The timer comes first. Pause whenever you need to. Once one minute has elapsed, use **Done** to save completed minutes. You can change which screen comes first without resetting your plan.
+
+**Did this week go better?** Tap any day in **Journey → Week**. Focus means at least ten minutes of timer use. Freedom means choosing to leave a challenge or reporting that you followed your routine. Their combined total counts each date once. A blank day means there is no qualifying record. A warning indicates a connection or permission gap observed by the app. The absence of a warning cannot prove continuous coverage.
+
+The forest grows by at most one pine per day. Review monthly milestones in **Journey → World**. To remove ranks, promotions and the forest from view, turn off **Settings → Appearance → Show game elements**. Earned XP stays on the phone.
 
 ### Start with the moment you want to change
 
-**Scrolling at bedtime?** Pick *When I should be asleep*, then *Block Shorts*. Setup suggests Wind down, from 22:00 to 07:00. Choose different hours before saving. Under **Protect → Routines**, select an app, a weekday preset or your own hours. Friday night ends on Saturday morning. Review which rules you selected before applying changes.
+**Scrolling at bedtime?** Pick *When I should be asleep*, then *Block Shorts*. Setup suggests Wind down, from 22:00 to 07:00. Choose different hours before saving. Under **Protect → Edit hours**, select an app, a weekday preset or your own hours. Friday night ends on Saturday morning. Review which rules you selected before applying changes.
 
 **Check your protection.** A saved rule still needs the Android permissions listed in Protect. Once connected, tap **Test** to preview today's hours. Open the app from the test panel to check the real result. A schedule preview cannot verify third-party layouts, limits or temporary passes.
 
-**Choose how to respond.** Feeds go back immediately by default. Switch to a challenge under **Protect → Blocked features** to allow a short pass. Completing a challenge lets you continue without a journal label. Repeated opens can add a few seconds to future holds if you enable **Settings → Unlocks & bedtime → Slow repeated opens**. You can end an active pass early.
+**Choose how to respond.** Feeds go back immediately by default. Switch to a challenge under **Protect → Blocked features** to allow a short pass. Completing a challenge lets you continue without a journal label. Repeated opens can add a few seconds to future holds if you enable **Settings → Passes & night lock → Slow repeated opens**. You can end an active pass early.
 
 **Try one change.** In **Journey → Insights**, automatic redirects count separately from decisions and earn no XP. For eligible challenges, choose a four-hour window, a response and an optional one-minute pass limit. After seven days, review the results against the previous week when enough choices exist. Strict rules stay strict.
 
-**See the week behind your rank.** Tap your rank on Today. Each tree represents one day. Its height reflects progress toward your daily goal. Tap a day to see the minutes and XP. Dots below the trees mark days you chose to leave a challenge. Hiding ranks in Appearance preserves your points.
+**See the week behind your rank.** Tap your rank on Today. Trees mark practice. Focus minutes affect their height, and a voluntary exit or reported routine also grows a tree. Tap a day to see the minutes and XP. Dots below the trees mark days you chose to leave a challenge. Hiding ranks in Appearance preserves your points.
 
 ### A private 30-day review
 
-Open **Journey → Insights → Try the 30-day review**. At the end of each day, estimate unwanted scrolling, record legitimate interruptions and say whether your plan and blocking worked. Use *Unsure* if you did not test blocking. You can edit today's response or delete the review.
+Open **Journey → Insights → Try the 30-day review**. Follow the [private daily-use trial](docs/30-day-review.md) to evaluate the outcome. At the end of each day, estimate unwanted scrolling, record legitimate interruptions and say whether your plan and blocking worked. Use *Unsure* if you did not test blocking. You can edit today's response or delete the review.
 
 The app compares median self-reported minutes on logged days in the first and last seven days. Each week needs at least three entries. Missing days stay blank. This is a personal observation, with no claim that FocusForge caused a change. Screenshots use emulator data.
 

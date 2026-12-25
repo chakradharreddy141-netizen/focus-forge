@@ -195,6 +195,9 @@ interface FocusSessionDao {
 
 @Dao
 interface BehaviorEventDao {
+    @Query("SELECT timestamp FROM behavior_events WHERE eventType = 'URGE_RESISTED'")
+    fun exitTimes(): Flow<List<Long>>
+
     @Query("SELECT * FROM behavior_events WHERE timestamp >= :sinceEpochMs ORDER BY timestamp DESC")
     fun getEventsSince(sinceEpochMs: Long): Flow<List<BehaviorEvent>>
 

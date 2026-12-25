@@ -54,7 +54,7 @@ internal fun StudyPanel(
     if (active && confirmStop) AlertDialog(
         onDismissRequest = { confirmStop = false },
         title = { Text("Discard this session?") },
-        text = { Text("Use Done to save the time you spent focusing.") },
+        text = { Text(if (elapsed < 60000) "A full minute is needed to save this session." else "Use Done to save the time you spent focusing.") },
         confirmButton = { TextButton(onClick = {
             confirmStop = false
             viewModel.stopActiveFocus()
@@ -189,9 +189,15 @@ internal fun StudyPanel(
                     ) { Text(it, fontWeight = FontWeight.Bold) }
                 }
                 if (active) {
-                    TextButton(onClick = viewModel::finishEarlyActiveFocus) { Text("Done", color = colors.primary) }
+                    if (elapsed >= 60_000L) TextButton(onClick = viewModel::finishEarlyActiveFocus) { Text("Done", color = colors.primary) }
                     IconButton(onClick = { confirmStop = true }) { Icon(Icons.Outlined.Stop, "Stop without saving", tint = colors.onSurface) }
                 }
+            }
+            if (active) {
+                Text(if (elapsed < 60000L) "Finish and save after the first minute."
+                    else "Done saves ${elapsed / 60000} " + if (elapsed < 120000) "minute." else "minutes.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                TextButton(more, Modifier.align(Alignment.CenterHorizontally)) { Text("Clock & field recordings") }
             }
             if (failed && !active) Text("Timer couldn’t start. Open timer settings and retry.", color = colors.error)
         }

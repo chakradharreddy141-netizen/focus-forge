@@ -107,12 +107,22 @@ internal fun WeekChart(end: LocalDate, totals: Map<LocalDate, Int>, goal: Int,
 
 @Composable
 internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, rank: () -> Unit, insights: () -> Unit) {
+    val protect = plan.protectFirst(state.activeRuleCount > 0)
+    val weeks = remember(state.events, state.today) {
+        val zone = java.time.ZoneId.systemDefault()
+        state.events.filter { it.eventType == com.focusforge.domain.model.BehaviorEventType.URGE_RESISTED }
+            .map { it.timestamp.atZone(zone).toLocalDate() }.distinct().size
+    }
     ForgeCard(modifier = Modifier.fillMaxWidth(), onClick = stats) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Last 7 days", style = MaterialTheme.typography.labelLarge)
-                    Text("${state.week.filterKeys { it in state.today.minusDays(6)..state.today }.values.sum()} min", style = MaterialTheme.typography.titleLarge)
+                    Text(if (protect) "Last seven days" else "Focus · last 7 days", style = MaterialTheme.typography.labelLarge)
+                    Text(if (protect) when (weeks) {
+                        0 -> "View your week"
+                        1 -> "1 day with an exit"
+                        else -> "$weeks days with exits"
+                    } else "${state.week.filterKeys { it in state.today.minusDays(6)..state.today }.values.sum()} min", style = MaterialTheme.typography.titleLarge)
                 }
                 if (com.focusforge.ui.showRanks()) TextButton(onClick = rank, modifier = Modifier.tactile()) {
                     Icon(Icons.Outlined.EmojiEvents, null, Modifier.size(17.dp))
@@ -124,7 +134,7 @@ internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, 
                 Text("This week · ${week.score(state.today, state.week)} of ${week.days} days at ${week.minutes} min",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
-            if (state.totalCompletedFocusMinutes > 0) WeekChart(state.today, state.week, plan.goal)
+            if (!protect && state.totalCompletedFocusMinutes > 0) WeekChart(state.today, state.week, plan.goal)
             if (state.hasUsagePermission) {
                 Text("${state.todayScreenTimeMinutes} min on screen today", style = MaterialTheme.typography.bodySmall)
             }

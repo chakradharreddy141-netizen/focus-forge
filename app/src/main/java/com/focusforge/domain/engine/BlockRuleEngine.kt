@@ -106,7 +106,7 @@ class BlockRuleEngine @Inject constructor(
                 challenge = UnlockChallenge.HOLD,
                 holdDurationSec = 15,
                 isBedtime = true,
-                customReason = "Bedtime Guardian is active. Rest your mind."
+                customReason = "Your extra night hold is on for this app."
             )
         }
 

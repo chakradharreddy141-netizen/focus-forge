@@ -465,65 +465,67 @@ fun MicroJournalStep(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = "What brings you to $appName?",
-            color = Color.White,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            JournalMood.entries.forEach { mood ->
-                FilterChip(
-                    selected = selectedMood == mood,
-                    onClick = { selectedMood = mood.takeUnless { it == selectedMood } },
-                    label = { Text(mood.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        var addNote by remember { mutableStateOf(false) }
-        if (selectedMood == null) {
-            Text("Optional · A reason helps you spot patterns.", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
-        }
-        TextButton(onClick = { addNote = !addNote }) {
-            Text(if (addNote) "Close note" else if (note.isBlank()) "Add a private note" else "Edit private note",
-                color = accentColor)
-        }
-        if (addNote) {
-            Spacer(modifier = Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                quickReasons.forEach { preset ->
-                    AssistChip(onClick = { note = preset }, label = { Text(preset, fontSize = 12.sp) })
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Private note") },
-                singleLine = true,
-                colors = overlayTextFieldColors(accentColor),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        Text("Time for $appName", color = Color.White, fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         if (graceMinutes > 1) {
             Spacer(Modifier.height(12.dp))
-            Text("How much time do you need?", color = Color.White, fontWeight = FontWeight.SemiBold)
+
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 com.focusforge.domain.analytics.passOptions(graceMinutes).forEach { minutes ->
                     FilterChip(selected = duration == minutes, onClick = { duration = minutes },
                         label = { Text("$minutes min") })
+                }
+            }
+        }
+        var expanded by remember { mutableStateOf(false) }
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(if (expanded) "Hide details" else if (selectedMood == null && note.isBlank())
+                "Add a reason (optional)" else "Edit reason", color = accentColor)
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    JournalMood.entries.forEach { mood ->
+                        FilterChip(
+                            selected = selectedMood == mood,
+                            onClick = { selectedMood = mood.takeUnless { it == selectedMood } },
+                            label = { Text(mood.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                var addNote by remember { mutableStateOf(false) }
+                if (selectedMood == null) {
+                    Text("Optional · Only you can see this.", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
+                }
+                TextButton(onClick = { addNote = !addNote }) {
+                    Text(if (addNote) "Close note" else if (note.isBlank()) "Add a private note" else "Edit private note",
+                        color = accentColor)
+                }
+                if (addNote) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        quickReasons.forEach { preset ->
+                            AssistChip(onClick = { note = preset }, label = { Text(preset, fontSize = 12.sp) })
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Private note") },
+                        singleLine = true,
+                        colors = overlayTextFieldColors(accentColor),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

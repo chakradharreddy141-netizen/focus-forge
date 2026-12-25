@@ -75,6 +75,7 @@ fun FocusForgeNavHost(
     }
 
     val navController = rememberNavController()
+    var editingHours by remember { mutableStateOf<Long?>(null) }
     var progressTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
@@ -147,6 +148,7 @@ fun FocusForgeNavHost(
         ) {
             composable(Screen.Home.route) {
                 HomeScreen(
+                    editHours = { editingHours = it; navigateTab(Screen.Blocks.route) },
                     onOpenSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToBlocks = { navigateTab(Screen.Blocks.route) },
                     onNavigateToFocus = { navigateTab(Screen.Focus.route) },
@@ -156,7 +158,7 @@ fun FocusForgeNavHost(
                     onNavigateToPersonality = { navController.navigate(Screen.Personality.route) }
                 )
             }
-            composable(Screen.Blocks.route) { BlocksScreen() }
+            composable(Screen.Blocks.route) { BlocksScreen(request = editingHours, consumed = { editingHours = null }) }
             composable(Screen.Focus.route) { FocusTimerScreen() }
             composable(Screen.Streaks.route) { StreaksScreen() }
             composable(Screen.Stats.route) {

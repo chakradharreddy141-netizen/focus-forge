@@ -56,7 +56,8 @@ internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () 
         group.map { it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() }.distinct().size >= 3 }
     val highest = identified.values.maxOfOrNull { it.size }
     val peakRedirect = identified.entries.singleOrNull { it.value.size == highest }?.key
-    val initial = current?.hour ?: proposal?.hour ?: peakRedirect ?: when (trigger) {
+    val observed = review.bands.filter { it.exits + it.passes > 0 }.maxByOrNull { it.exits + it.passes }
+    val initial = current?.hour ?: proposal?.hour ?: peakRedirect ?: observed?.hour ?: when (trigger) {
         Trigger.WAKE -> 4
         Trigger.NIGHT -> 20
         else -> LocalTime.now().hour / 4 * 4

@@ -56,12 +56,18 @@ fun Trigger.appliesAt(hour: Int) = when (this) {
     Trigger.STUCK, Trigger.BREAK -> true
 }
 
-data class DailyPlan(val goal: Int, val cue: String, val trigger: Trigger? = null)
+data class DailyPlan(val goal: Int, val cue: String, val trigger: Trigger? = null, val lead: String = "auto") {
+    fun protectFirst(hasRules: Boolean) = when (lead) {
+        "focus" -> false
+        "protect" -> true
+        else -> hasRules && trigger != Trigger.STUCK
+    }
+}
 
 fun android.content.Context.dailyPlan(): DailyPlan {
     val prefs = getSharedPreferences("quick-study", 0)
     return DailyPlan(prefs.getInt("goal", 10), prefs.getString("cue", null) ?: "Anytime",
-        Trigger.entries.find { it.name == prefs.getString("trigger", null) })
+        Trigger.entries.find { it.name == prefs.getString("trigger", null) }, prefs.getString("lead", null) ?: "auto")
 }
 
 @Composable
@@ -71,10 +77,19 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
     var goal by rememberSaveable { mutableIntStateOf(initial.goal) }
     var cue by rememberSaveable { mutableStateOf(initial.cue) }
     var trigger by rememberSaveable { mutableStateOf(if (onboarding) selected else initial.trigger) }
+    var lead by rememberSaveable { mutableStateOf(if (onboarding) "focus" else initial.lead) }
     var picking by rememberSaveable { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onClose, title = { Text("My daily plan") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!onboarding) {
+                    Text("Show first on Today", fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("auto" to "Auto", "protect" to "Protect", "focus" to "Focus").forEach { (id, label) ->
+                            FilterChip(lead == id, { lead = id }, { Text(label) })
+                        }
+                    }
+                }
                 Text("Daily focus target", fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(10, 25, 50).forEach { n ->
@@ -100,8 +115,8 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
         }, confirmButton = {
             Button(onClick = {
                 context.getSharedPreferences("quick-study", 0).edit()
-                    .putInt("goal", goal).apply { if (onboarding) putInt("duration", goal) }.putString("cue", cue).putString("trigger", trigger?.name).apply()
-                onSave(DailyPlan(goal, cue, trigger))
+                    .putString("lead", lead).putInt("goal", goal).apply { if (onboarding) putInt("duration", goal) }.putString("cue", cue).putString("trigger", trigger?.name).apply()
+                onSave(DailyPlan(goal, cue, trigger, lead))
             }) { Text("Save plan") }
         }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
 }
@@ -191,7 +206,7 @@ fun MedalShelf(days: Int, openClock: () -> Unit) {
                     3 -> "Aurora clock"
                     7 -> "Orchid clock"
                     else -> "30-pine forest"
-                } else if (target == 1) "$reward · 10 min today" else "$reward · $days of $target days",
+                } else if (target == 1) "$reward · one practice day" else "$reward · $days of $target days",
                     style = MaterialTheme.typography.bodyMedium)
             }
             if (days >= 3) OutlinedButton(onClick = openClock) { Text("Explore clock themes") }
@@ -220,7 +235,14 @@ fun Promotion(state: HomeUiState) {
                 Icon(Icons.Outlined.EmojiEvents, null, Modifier.size(70.dp), tint = Color(0xFFF6BC6A))
             }
         }, title = { Text("You reached $title") }, text = {
-            Text("${state.rank.totalXp} XP earned. Take a moment to notice what worked today.")
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${state.rank.totalXp} lifetime XP  ·  +${state.earnedToday} today", fontWeight = FontWeight.SemiBold)
+                val count = state.medalDays
+                Text(if (count > 0) "$count practice " + (if (count == 1) "day" else "days") +
+                    " in your forest. A rest day keeps every tree." else "Your progress stays with you on rest days.")
+                androidx.compose.material3.LinearProgressIndicator(progress = { rank.level / 18f }, modifier = Modifier.fillMaxWidth())
+                Text("Level ${rank.level} of 18", style = MaterialTheme.typography.labelMedium)
+            }
         }, confirmButton = { Button(onClick = { title = "" }) { Text("Continue") } })
     }
 }

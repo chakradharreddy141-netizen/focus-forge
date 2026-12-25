@@ -51,6 +51,7 @@ data class BlocksUiState(
     val featureMathDiff: ChallengeDifficulty = ChallengeDifficulty.MEDIUM,
     val featureCustomSentence: String = "",
     val adultSiteShield: Boolean = false,
+    val nightHold: String? = null,
     val statusBanner: String? = null
 )
 
@@ -148,6 +149,8 @@ class BlocksViewModel @Inject constructor(
             featureMathDiff = settings.featureMathDiff,
             featureCustomSentence = settings.featureCustomSentence,
             adultSiteShield = settings.adultSiteShieldEnabled,
+            nightHold = settings.run { if (bedtimeEnabled)
+                "%02d:%02d–%02d:%02d".format(bedtimeStartHour, bedtimeStartMinute, bedtimeEndHour, bedtimeEndMinute) else null },
             statusBanner = d.banner
         )
     }.stateIn(

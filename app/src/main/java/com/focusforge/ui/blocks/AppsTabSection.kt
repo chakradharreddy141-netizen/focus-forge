@@ -18,7 +18,7 @@ import com.focusforge.domain.model.BlockType
 import com.focusforge.domain.model.FeatureTarget
 
 @Composable
-internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewModel) {
+internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewModel, request: Long?, consumed: () -> Unit) {
     val featureRulesByPkg = remember(state.rules) {
         state.rules.filter { it.blockType == BlockType.FEATURE_ONLY && it.isEnabled }
             .groupBy { it.packageName }
@@ -40,7 +40,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { ProtectionPanel(state, viewModel) }
+        item { ProtectionPanel(state, viewModel, request, consumed) }
         if (featureRulesByPkg.isNotEmpty() || state.instagramDmsOnly || state.youtubeStudyMode) item {
             TextButton(onClick = { showResponse = !showResponse }, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {

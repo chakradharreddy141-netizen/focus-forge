@@ -37,14 +37,14 @@ import com.focusforge.ui.components.ForgeCard
 import com.focusforge.util.DeviceOptimizationHelper
 import java.time.ZonedDateTime
 
-private val BlockRule.displayName get() = appName + " · " + when (blockType) {
+internal val BlockRule.displayName get() = appName + " · " + when (blockType) {
     BlockType.FULL_APP -> "whole app"
     BlockType.TIME_BUDGET -> "daily limit"
-    BlockType.FEATURE_ONLY -> featureTargets.joinToString { it.name.lowercase().replace('_', ' ') }
+    BlockType.FEATURE_ONLY -> featureTargets.joinToString { it.name.lowercase().replace('_', ' ').replaceFirstChar { ch -> ch.uppercase() } }
 }
 
 @Composable
-internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
+internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request: Long?, consumed: () -> Unit) {
     val context = LocalContext.current
     val connected by BlockAccessibilityService.isRunningFlow.collectAsStateWithLifecycle()
     var passes by remember { mutableStateOf(vm.activePasses()) }
@@ -70,6 +70,14 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
     var check by remember { mutableStateOf(false) }
     var scheduling by remember { mutableStateOf(false) }
     val rules = state.rules.filter { it.isEnabled }
+    var requested by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(request) {
+        if (request != null) {
+            requested = request
+            scheduling = rules.any { it.id == request && !it.lockedAt(now.toInstant()) }
+            consumed()
+        }
+    }
     val due = rules.filter { it.lockedAt(now.toInstant()) || BlockRuleEngine.isWithinSchedule(
         it.scheduleStart, it.scheduleEnd, it.daysOfWeek, now.toLocalTime(), now.dayOfWeek) }
     val budgetMissing = !usage && rules.any { it.blockType == BlockType.TIME_BUDGET }
@@ -124,8 +132,12 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
                     val label = if (rule in due) "until" else "from"
                     Text("${rule.appName} scheduled $label ${boundary.format(java.time.format.DateTimeFormatter.ofPattern(fmt))}",
                         style = MaterialTheme.typography.bodySmall)
-                    DayStrip(rules, now, status) { scheduling = true }
+                    DayStrip(rules, now, status) { requested = null; scheduling = true }
                 }
+            }
+            state.nightHold?.let { hours ->
+                if (rules.any { it.blockType != BlockType.FEATURE_ONLY })
+                    Text("Extra night hold · $hours · whole apps and limits", style = MaterialTheme.typography.bodySmall)
             }
             val plan = context.choicePlan()
             if (plan != null && now.toLocalDate() in plan.start..plan.end &&
@@ -151,7 +163,7 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(onClick = { refresh(); check = true }) { Text(if (ready) "Test" else "Set up") }
-                    TextButton(onClick = { scheduling = true }) { Text("Routines") }
+                    TextButton(onClick = { requested = null; scheduling = true }) { Text("Edit hours") }
                 }
             }
         }
@@ -200,9 +212,9 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
             }) { Text(if (!access || !connected || !overlay || budgetMissing) "Open settings" else "Done") }
         }, dismissButton = { TextButton(onClick = { refresh() }) { Text("Recheck") } })
     if (scheduling) {
-        val existing = remember { rules.singleOrNull()?.takeIf { it.scheduleStart != null && it.scheduleEnd != null } }
+        val existing = remember { rules.find { it.id == requested } ?: rules.singleOrNull() }
         var profile by remember { mutableStateOf(Profile.entries.firstOrNull {
-            it.label == names.singleOrNull() } ?: Profile.ALWAYS) }
+            it.label == (existing?.routineLabel() ?: names.singleOrNull()) } ?: Profile.ALWAYS) }
         var custom by remember { mutableStateOf(existing?.routineLabel() == "My hours") }
         var from by remember { mutableStateOf(existing?.scheduleStart ?: java.time.LocalTime.of(9, 0)) }
         var until by remember { mutableStateOf(existing?.scheduleEnd ?: java.time.LocalTime.of(17, 0)) }
@@ -215,7 +227,7 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
             }
         }
         val valid = !custom || (from != until && weekdays.isNotEmpty())
-        var selected by remember { mutableStateOf(rules.takeIf { it.size == 1 && !it.first().lockedAt(now.toInstant()) }.orEmpty()) }
+        var selected by remember { mutableStateOf(listOfNotNull(existing?.takeUnless { it.lockedAt(now.toInstant()) })) }
         AlertDialog(onDismissRequest = { scheduling = false }, title = { Text("Choose hours") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Profile.entries.forEach { option ->

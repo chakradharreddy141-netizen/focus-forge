@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.focusforge.domain.analytics.*
 import com.focusforge.ui.components.ForgeCard
 import com.focusforge.ui.MedalShelf
+import com.focusforge.ui.growth
 import java.time.LocalTime
 import kotlin.math.*
 
@@ -102,7 +103,11 @@ internal fun Landscape(scene: Habitat, days: Int, modifier: Modifier, drift: Flo
 @Composable
 internal fun FocusWorld(state: StatsUiState, focus: () -> Unit, habits: () -> Unit, rank: () -> Unit) {
     val prefs = LocalContext.current.getSharedPreferences("quick-study",0)
-    val days = earnedDays(prefs.getInt("medalDays", 0), state.focusHistory.values)
+    val practice = state.growth()
+    val days = maxOf(prefs.getInt("medalDays", 0), practice.all.size)
+    LaunchedEffect(days) {
+        if (days > prefs.getInt("medalDays", 0)) prefs.edit().putInt("medalDays", days).apply()
+    }
     var scene by remember { mutableStateOf(Habitat.entries.firstOrNull {
         it.name == prefs.getString("habitat", null)
     } ?: if (LocalTime.now().hour in 6..17) Habitat.RIDGE else Habitat.MOON) }
@@ -122,7 +127,7 @@ internal fun FocusWorld(state: StatsUiState, focus: () -> Unit, habits: () -> Un
                 Column(Modifier.padding(start=18.dp,end=18.dp,bottom=18.dp)) {
                     Text(forestStage(days), color=Color.White, style=MaterialTheme.typography.headlineMedium)
                     Text(if (next == null) "Evergreen reached · $days qualifying days" else
-                        if (days == 0) "Focus for 10 minutes to grow your first pine." else "${if (days == 1) "1 day" else "$days days"} earned · ${forestStage(next)} at $next",
+                        if (days == 0) "Focus for 10 minutes, choose to leave a challenge or keep your routine." else "${if (days == 1) "1 day" else "$days days"} earned · ${forestStage(next)} at $next",
                         color=Color(0xFFE2F3EF), style=MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -142,12 +147,17 @@ internal fun FocusWorld(state: StatsUiState, focus: () -> Unit, habits: () -> Un
             }
         }
         item {
+            Text("One pine per day for ten focused minutes, a voluntary exit or keeping your routine.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 FilledTonalButton(onClick=habits,modifier=Modifier.weight(1f)) { Text("Habits") }
                 if (com.focusforge.ui.showRanks()) OutlinedButton(onClick=rank, modifier=Modifier.weight(1f)) { Text("Rank & XP") }
             }
         }
-        item { Trail(state) }
+        item { com.focusforge.ui.MonthChapter(state, practice) }
+        item { Trail(state, practice.freedom) }
         item { MedalShelf(days,focus) }
         item {
             ForgeCard(Modifier.fillMaxWidth()) {

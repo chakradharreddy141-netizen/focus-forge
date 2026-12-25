@@ -1,5 +1,6 @@
 package com.focusforge.ui.stats
 
+import com.focusforge.ui.dailyPlan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focusforge.data.db.FocusSessionDao
@@ -30,6 +31,9 @@ data class StatsUiState(
     val todayLogs: List<UsageLog> = emptyList(),
     val todayTotalMinutes: Int = 0,
     val todayBlockedCount: Int = 0,
+    val events: List<com.focusforge.domain.model.BehaviorEvent> = emptyList(),
+    val exits: Set<LocalDate> = emptySet(),
+    val blockingGoal: Boolean = false,
     val today: LocalDate = LocalDate.now(),
     val appAttempts: Map<LocalDate, Map<String, Int>> = emptyMap(),
     val patterns: com.focusforge.domain.analytics.FocusPatterns = com.focusforge.domain.analytics.FocusPatterns(),
@@ -46,7 +50,10 @@ data class StatsUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatsViewModel @Inject constructor(
+    @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val events: com.focusforge.data.db.BehaviorEventDao,
+    private val rules: com.focusforge.data.db.BlockRuleDao,
+    private val sites: com.focusforge.data.db.BlockedSiteDao,
     private val usageLogDao: UsageLogDao,
     private val focusSessionDao: FocusSessionDao,
     private val journalEntryDao: JournalEntryDao,
@@ -69,11 +76,16 @@ class StatsViewModel @Inject constructor(
         dateLogsFlow,
         focusSessionDao.getAllSessions(),
         journalEntryDao.getRecentEntries(40),
-        _isSyncing,
+        combine(_isSyncing, rules.getEnabledRules(), sites.getAllSites()) { busy, apps, web ->
+            busy to (apps.isNotEmpty() || web.any { it.isEnabled })
+        },
         currentDateFlow().flatMapLatest { day ->
-            events.getEventsSince(day.minusDays(6).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+            val zone = java.time.ZoneId.systemDefault()
+            combine(events.getEventsSince(day.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()), events.exitTimes()) { rows, times ->
+                rows to times.mapTo(mutableSetOf()) { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+            }
         }
-    ) { (today, todayLogs, weekLogs), sessions, journals, syncing, recent ->
+    ) { (today, todayLogs, weekLogs), sessions, journals, (syncing, rulesEnabled), (recent, exits) ->
 
         val weekSummary = (0L..6L).map { idx ->
             val date = today.minusDays(6 - idx)
@@ -92,7 +104,8 @@ class StatsViewModel @Inject constructor(
             todayLogs = todayLogs.sortedByDescending { it.totalMinutes },
             todayTotalMinutes = todayLogs.sumOf { it.totalMinutes },
             todayBlockedCount = todayLogs.sumOf { it.blockedCount },
-            today = today,
+            blockingGoal = context.dailyPlan().protectFirst(rulesEnabled),
+            today = today, events = recent, exits = exits,
             appAttempts = weekLogs.filter { it.blockedCount > 0 }.groupBy { it.date }
                 .mapValues { (_, day) -> day.groupBy { it.appName }.mapValues { (_, rows) -> rows.sumOf { it.blockedCount } } },
             screenHistory = weekLogs.groupBy { it.date }.mapValues { (_, logs) -> logs.sumOf { it.totalMinutes } },

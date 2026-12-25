@@ -1,5 +1,9 @@
 package com.focusforge.ui.settings
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.outlined.*
 import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -108,11 +112,11 @@ fun SettingsScreen(
     }
 
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
-    val sections = listOf("Blocking access", "Unlocks & bedtime", "Appearance", "Step tracking", "Advanced locks", "Data & setup")
+    val sections = listOf("Blocking access", "Passes & night lock", "Appearance", "Step tracking", "Advanced locks", "Data & setup")
     val granted = listOf(a11yGranted, overlayGranted).count { it }
     val descriptions = listOf(
         if (granted == 2) "Both permissions granted" else "$granted of 2 permissions granted",
-        "${s.unlockGraceMinutes} min passes · " + if (s.bedtimeEnabled) "bedtime on" else "bedtime off",
+        "${s.unlockGraceMinutes} min passes · " + if (s.bedtimeEnabled) "extra lock on" else "extra lock off",
         s.appThemeMode.name.lowercase().replaceFirstChar { it.uppercase() } + " · colors and wallpaper",
         "Optional movement and health access",
         if (s.antiTamperGuard) "Settings guard on" else "Settings and uninstall protection",
@@ -132,8 +136,16 @@ fun SettingsScreen(
             }
         }
     ) { padding ->
-        androidx.compose.runtime.key(section) { LazyColumn(
+        androidx.compose.runtime.key(section) {
+            val colors = MaterialTheme.colorScheme
+            val enter = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { enter.animateTo(1f, tween(245)) }
+            LazyColumn(
             modifier = Modifier
+                .graphicsLayer {
+                    translationX = 16.dp.toPx() * (1f - enter.value) * if (section == null) -1 else 1
+                    alpha = .55f + .45f * enter.value
+                }
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(16.dp),
@@ -156,33 +168,40 @@ fun SettingsScreen(
             }
 
             if (section == null) {
-                item {
-                    Text("Preferences", fontFamily = FontFamily.Serif, fontSize = 32.sp,
-                        lineHeight = 39.sp, modifier = Modifier.padding(bottom = 4.dp))
-                }
-                sections.forEachIndexed { index, title ->
-                    item(key = title) {
-                        if (index == 0 || index == 2 || index == 4) {
-                            Text(listOf("PROTECTION", "PERSONAL", "PRIVACY & DATA")[index / 2],
-                                letterSpacing = 1.4.sp, style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
-                        }
-                        Row(Modifier.fillMaxWidth().tactile().clickable { section = index }
-                            .padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text(title, style = MaterialTheme.typography.titleMedium)
-                                Text(descriptions[index], style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (index == 2) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary,
-                                    MaterialTheme.colorScheme.tertiary).forEach { color ->
-                                    Box(Modifier.size(12.dp).background(color, androidx.compose.foundation.shape.CircleShape))
+                val icons = listOf(Icons.Outlined.Shield, Icons.Outlined.Bedtime, Icons.Outlined.Palette,
+                    Icons.AutoMirrored.Filled.DirectionsWalk, Icons.Outlined.Lock, Icons.Outlined.Inventory2)
+                val accents = listOf(colors.primary, colors.tertiary, colors.secondary)
+                listOf("Protection", "Personal", "Privacy & data").forEachIndexed { group, name ->
+                    item(key = name) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(name, fontFamily = FontFamily.Serif, fontSize = 23.sp,
+                                lineHeight = 27.sp, modifier = Modifier.padding(top = 6.dp, start = 3.dp))
+                            Surface(color = colors.surfaceContainer, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) {
+                                Column {
+                                    repeat(2) { offset ->
+                                        val index = 2 * group + offset
+                                        val accent = accents[group]
+                                        if (offset != 0) HorizontalDivider(Modifier.padding(start = 64.dp),
+                                            color = colors.outline.copy(alpha = .18f))
+                                        Row(Modifier.fillMaxWidth().tactile().clickable { section = index }
+                                            .padding(horizontal = 15.dp, vertical = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                                            Box(Modifier.size(36.dp).background(accent.copy(.11f),
+                                                androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                                                Icon(icons[index], null, Modifier.size(20.dp), tint = accent)
+                                            }
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(sections[index], style = MaterialTheme.typography.titleMedium)
+                                                Text(descriptions[index], style = MaterialTheme.typography.bodyMedium,
+                                                    color = colors.onSurfaceVariant)
+                                            }
+                                            Icon(Icons.Default.ChevronRight, null, tint = colors.onSurfaceVariant)
+                                        }
+                                    }
                                 }
                             }
-                            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .22f))
                     }
                 }
                 item { Text("FocusForge ${BuildConfig.VERSION_NAME}  ·  Offline  ·  GPL 3.0",
@@ -277,7 +296,7 @@ fun SettingsScreen(
                 item {
                     Card {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text("Unlock Pass Duration", fontWeight = FontWeight.Medium)
+                            Text("Default pass length", fontWeight = FontWeight.Medium)
                             Text(
                                 "How long an app stays unlocked after completing a challenge",
                                 style = MaterialTheme.typography.bodySmall,
@@ -308,7 +327,7 @@ fun SettingsScreen(
                 item {
                     ToggleCard(
                         title = "Optional unlock journal",
-                        subtitle = "Ask \"Why are you opening this?\" before unlocking",
+                        subtitle = "Offer a private reason or note after the challenge",
                         checked = s.askJournalOnUnlock,
                         onCheckedChange = { viewModel.setAskJournal(it) }
                     )
@@ -316,23 +335,25 @@ fun SettingsScreen(
 
                 item {
                     ToggleCard(
-                        title = "Grayscale Overlay Cue",
+                        title = "Mute block screen colors",
                         subtitle = "Desaturates the block screen for a calmer visual pause",
                         checked = s.grayscaleOverlayCue,
                         onCheckedChange = { viewModel.setGrayscaleCue(it) }
                     )
                 }
 
-                item { SectionHeader("Bedtime Guardian") }
+                item { SectionHeader("Extra night lock")
+                    Text("Adds a 15-second hold for apps with whole-app blocks or daily limits. Manage Shorts, Reels and regular hours in Protect → Edit hours.",
+                        style = MaterialTheme.typography.bodyMedium) }
 
                 item {
                     Card {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Bedtime Wind-Down Blocking", fontWeight = FontWeight.Medium)
+                                    Text("Extra hold at night", fontWeight = FontWeight.Medium)
                                     Text(
-                                        "Active ${"%02d:%02d".format(s.bedtimeStartHour, s.bedtimeStartMinute)} - ${"%02d:%02d".format(s.bedtimeEndHour, s.bedtimeEndMinute)}",
+                                        if (!s.bedtimeEnabled) "Off" else "Scheduled ${"%02d:%02d".format(s.bedtimeStartHour, s.bedtimeStartMinute)} - ${"%02d:%02d".format(s.bedtimeEndHour, s.bedtimeEndMinute)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -374,7 +395,7 @@ fun SettingsScreen(
                 item {
                     val prefs = context.getSharedPreferences("quick-study", 0)
                     var visible by remember { mutableStateOf(prefs.getBoolean("showRank", true)) }
-                    ToggleCard("Show ranks and XP", "Hide ranks and promotions without losing points.",
+                    ToggleCard("Show game elements", "Hide the forest, ranks and promotions without losing progress.",
                         visible) { visible = it; prefs.edit { putBoolean("showRank", visible) } }
                 }
                 item {

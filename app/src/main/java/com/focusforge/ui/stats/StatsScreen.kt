@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,16 +49,18 @@ fun StatsScreen(
 
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
+        val games = com.focusforge.ui.showRanks()
+        LaunchedEffect(games, selectedTab) { if (!games && selectedTab == 1) onSelect(0) }
+        PrimaryTabRow(selectedTabIndex = if (!games && selectedTab == 2) 1 else selectedTab) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { onSelect(0) },
                 text = { Text("Week") }
             )
-            Tab(selected = selectedTab == 1, onClick = { onSelect(1) }, text = { Text("World") })
+            if (games) Tab(selected = selectedTab == 1, onClick = { onSelect(1) }, text = { Text("World") })
             Tab(selected = selectedTab == 2, onClick = { onSelect(2) }, text = { Text("Insights") })
         }
-        if (selectedTab == 1) {
+        if (selectedTab == 1 && games) {
             FocusWorld(state, onNavigateToFocus, onNavigateToStreaks, onOpenRank)
             return@Column
         }
@@ -86,9 +89,12 @@ fun StatsScreen(
                     }
                 }
             }
-            item { com.focusforge.ui.Practice(state) }
-            item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
-            item { PatternCard(state.patterns, onNavigateToBlocks) }
+            item { com.focusforge.ui.PracticeSummary(state, onNavigateToBlocks, onNavigateToFocus, { onSelect(2) }) }
+            if (!state.blockingGoal || state.totalFocusMinutes > 0) {
+                item { com.focusforge.ui.Practice(state) }
+                item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
+            }
+            if (!state.blockingGoal) item { PatternCard(state.patterns, onNavigateToBlocks) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onNavigateToStreaks, modifier = Modifier.weight(1f)) { Text("Habits") }
@@ -168,7 +174,7 @@ fun StatsScreen(
                 }
             }
 
-            if (!state.hasUsagePermission && state.focusSessions.isEmpty()) {
+            if (!state.blockingGoal && !state.hasUsagePermission && state.focusSessions.isEmpty()) {
                 item {
                     ForgeCard(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

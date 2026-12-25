@@ -114,6 +114,7 @@ fun PersonalityDashboardContent(
         )
     }
 
+    val reviewing = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0).contains("studyStart")
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -136,8 +137,9 @@ fun PersonalityDashboardContent(
             if (report.dayHistory.isNotEmpty()) item { DayByDayHistoryCard(report.dayHistory) }
             return@LazyColumn
         }
-        item { state.review?.let { ChoicePanel(it, report.date, onNavigateToBlocks, state.windowEvents, state.redirectsOnly) } }
-        item { MonthReview(report.date, state.windowEvents) }
+        if (reviewing) item("review") { MonthReview(report.date, state.windowEvents) }
+        item("choices") { state.review?.let { ChoicePanel(it, report.date, onNavigateToBlocks, state.windowEvents, state.redirectsOnly) } }
+        if (!reviewing) item("review") { MonthReview(report.date, state.windowEvents) }
         item { HorizontalDivider() }
         item {
             var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }

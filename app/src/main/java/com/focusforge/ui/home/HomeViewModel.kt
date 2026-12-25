@@ -52,6 +52,9 @@ data class HomeUiState(
     val activeTotalMs: Long = 0L,
     val activePlanTitle: String? = null,
     val activeRuleCount: Int = 0,
+    val rules: List<com.focusforge.domain.model.BlockRule> = emptyList(),
+    val extraNight: String? = null,
+    val events: List<BehaviorEvent> = emptyList(),
     val acceptsPasses: Boolean = false,
     val todayFocusMinutes: Int = 0,
     val totalCompletedFocusMinutes: Int = 0,
@@ -87,6 +90,7 @@ private data class LiveTimerSnapshot(
 private data class CoreHomeSnapshot(
     val isServiceRunning: Boolean,
     val ruleCount: Int,
+    val rules: List<com.focusforge.domain.model.BlockRule>,
     val acceptsPasses: Boolean,
     val streaks: List<Streak>,
     val todayLogs: Triple<LocalDate, List<UsageLog>, DailyStepLog?>,
@@ -107,6 +111,7 @@ private data class BehaviorHomeSnapshot(
 class HomeViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val blockRuleDao: BlockRuleDao,
+    private val passes: com.focusforge.domain.engine.UnlockSessionManager,
     private val blockedSiteDao: BlockedSiteDao,
     private val streakDao: StreakDao,
     private val usageLogDao: UsageLogDao,
@@ -119,6 +124,8 @@ class HomeViewModel @Inject constructor(
     private val usageStatsRepository: UsageStatsRepository,
     private val healthConnectStepSyncManager: HealthConnectStepSyncManager
 ) : ViewModel() {
+
+    fun activePasses() = passes.currentPasses()
 
     private val todayDataFlow = currentDateFlow().flatMapLatest { today ->
         combine(
@@ -159,7 +166,7 @@ class HomeViewModel @Inject constructor(
                     it.unlockChallenge != com.focusforge.domain.model.UnlockChallenge.NONE &&
                     (it.blockType != com.focusforge.domain.model.BlockType.FEATURE_ONLY || !config.instantFeatureBlock)
                 } || sites.any { it.isEnabled && !it.isStrictMode && !it.isNuclearMode }
-                (rules.size + sites.count { it.isEnabled }) to hasChallenge
+                Triple(rules.size + sites.count { it.isEnabled }, hasChallenge, rules)
             }
         ) { running, rules -> running to rules },
         combine(
@@ -171,6 +178,7 @@ class HomeViewModel @Inject constructor(
         CoreHomeSnapshot(
             isServiceRunning = left.first,
             ruleCount = left.second.first,
+            rules = left.second.third,
             acceptsPasses = left.second.second,
             streaks = right.first,
             todayLogs = right.second,
@@ -181,17 +189,20 @@ class HomeViewModel @Inject constructor(
     private val behaviorSignals = combine(
         journalEntryDao.getRecentEntries(40),
         currentDateFlow().flatMapLatest { day ->
-            behaviorEventDao.getEventsSince(day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            behaviorEventDao.getEventsSince(day.minusDays(6).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         },
         focusSessionDao.getAllSessions(),
-        dailyProgressLogDao.getAllLogs()
-    ) { journals, events, sessions, historyLogs ->
+        combine(dailyProgressLogDao.getAllLogs(), behaviorEventDao.exitTimes()) { history, exits -> history to exits }
+    ) { journals, events, sessions, (historyLogs, exits) ->
+        val zone = ZoneId.systemDefault()
         val rewards = context.getSharedPreferences("quick-study", 0)
         val previousDays = rewards.getInt("medalDays", 0)
         val totals = sessions.filter { it.status == SessionStatus.COMPLETED }
             .groupBy { it.startedAt.atZone(ZoneId.systemDefault()).toLocalDate() }
             .mapValues { (_, group) -> group.sumOf { it.completedMinutes } }
-        val days = com.focusforge.domain.analytics.earnedDays(previousDays, totals.values)
+        val dates = exits.mapTo(mutableSetOf()) { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val days = maxOf(previousDays, com.focusforge.domain.analytics.practiceDays(LocalDate.now(), totals, dates,
+            com.focusforge.ui.reportDays(rewards)).all.size)
         if (days > previousDays) rewards.edit().putInt("medalDays", days).apply()
         BehaviorHomeSnapshot(journals, events, sessions, totals, days, historyLogs)
     }
@@ -234,6 +245,9 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             isServiceRunning = core.isServiceRunning,
             activeRuleCount = core.ruleCount,
+            events = beh.events, rules = core.rules,
+            extraNight = core.settings.run { if (bedtimeEnabled)
+                "%02d:%02d–%02d:%02d".format(bedtimeStartHour, bedtimeStartMinute, bedtimeEndHour, bedtimeEndMinute) else null },
             acceptsPasses = core.acceptsPasses,
             todayFocusMinutes = todayFocusMins,
             totalCompletedFocusMinutes = totalFocusMins,
