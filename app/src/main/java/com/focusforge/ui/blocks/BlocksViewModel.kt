@@ -27,6 +27,7 @@ data class InstalledApp(
 )
 
 data class BlocksUiState(
+    val loaded: Boolean = false,
     val rules: List<BlockRule> = emptyList(),
     val sites: List<BlockedSite> = emptyList(),
     val installedApps: List<InstalledApp> = emptyList(),
@@ -55,7 +56,7 @@ data class BlocksUiState(
 
 @HiltViewModel
 class BlocksViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val blockRuleDao: BlockRuleDao,
     private val blockedSiteDao: BlockedSiteDao,
     private val behaviorEventDao: BehaviorEventDao,
@@ -123,6 +124,7 @@ class BlocksViewModel @Inject constructor(
         dialogState
     ) { rules, sites, settings, d ->
         BlocksUiState(
+            loaded = true,
             rules = rules,
             sites = sites,
             installedApps = d.installedApps,

@@ -77,7 +77,7 @@ fun StatsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                SceneHeader("Progress",
+                SceneHeader("Journey",
                     "${state.todayBlockedCount} blocked today",
                     Modifier.fillMaxWidth()) {
                     IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {

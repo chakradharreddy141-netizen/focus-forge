@@ -71,7 +71,13 @@ class Release250Test {
         fun points(days: Int, returned: Boolean) = RankSystem.calculateDailyXp(0, 0, 1, 0, 0, 1, 10, "", days, returned)
         assertEquals(40, points(1,false).totalXp)
         assertEquals(65, points(2,true).totalXp)
-        assertEquals(points(2,true),points(6,true))
+        // The three-day reward still pays exactly once. Five days adds a separate 2.6 bonus.
+        assertEquals(points(2,true).totalXp, points(3,true).totalXp)
+        assertEquals(80, points(4,true).totalXp)
+        assertEquals(points(4,true), points(6,true))
+        assertEquals(1, points(6,true).completedQuestIds.count { it == RankSystem.QUEST_RHYTHM_WEEK })
+        assertEquals(1, points(6,true).completedQuestIds.count { it == RankSystem.QUEST_STEADY })
+        assertEquals(90, RankSystem.preserveEarned(points(6,true),90).totalXp)
         assertEquals(90, RankSystem.preserveEarned(points(2,true),90).totalXp)
     }
     @Test fun overlappingPlansUseStrongest() {

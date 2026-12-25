@@ -60,7 +60,9 @@ enum class Replacement(val title: String, val action: String) {
     HABIT("When I open out of habit", "Name one reason to continue. If none comes to mind, close the app."),
     REST("When I need a break", "Put the phone face down and stretch before deciding."),
     CONNECT("When I want company", "Pick one person to message and skip the feed."),
-    PURPOSE("When I need something specific", "Do just the thing you opened the app for, then leave.")
+    PURPOSE("When I need something specific", "Finish the one thing you came for, then close the app."),
+    NIGHT("When I should be asleep", "Leave the phone out of reach until morning."),
+    WAKE("Before I get out of bed", "Wait until breakfast before checking a feed.")
 }
 
 data class ChoicePlan(val start: LocalDate, val hour: Int, val response: Replacement, val brief: Boolean) {

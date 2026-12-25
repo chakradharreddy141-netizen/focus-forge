@@ -30,18 +30,18 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
                 .padding(padding)
         ) {
             val count = if (selectedTab == 0) state.rules.count { it.isEnabled } else state.sites.count { it.isEnabled }
-            SceneHeader("Protect", if (count == 1) "1 rule enabled" else "$count rules enabled",
+            SceneHeader("Protect", if (!state.loaded) "Checking rules…" else if (count == 1) "1 rule selected" else "$count rules selected",
                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 IconButton(onClick = {
                     if (selectedTab == 0) viewModel.showAddRuleDialog() else viewModel.showAddSiteDialog()
                 }) { Icon(Icons.Default.Add, if (selectedTab == 0) "Add app rule" else "Add website") }
             }
 
-            TabRow(selectedTabIndex = selectedTab) {
+            PrimaryTabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Apps & Features") }
+                    text = { Text("Apps") }
                 )
                 Tab(
                     selected = selectedTab == 1,
@@ -67,7 +67,9 @@ fun BlocksScreen(viewModel: BlocksViewModel = hiltViewModel()) {
                 }
             }
 
-            if (selectedTab == 0) {
+            if (!state.loaded) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (selectedTab == 0) {
                 WallHabitStyleAppsTab(state = state, viewModel = viewModel)
             } else {
                 WebsitesTabContent(state = state, viewModel = viewModel)

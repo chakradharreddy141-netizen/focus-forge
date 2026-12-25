@@ -452,7 +452,7 @@ fun MicroJournalStep(
     graceMinutes: Int,
     accentColor: Color,
     onGoBack: () -> Unit,
-    onConfirmUnlock: (JournalMood, String, Int) -> Unit
+    onConfirmUnlock: (JournalMood?, String, Int) -> Unit
 ) {
     var duration by remember(graceMinutes) { mutableStateOf(graceMinutes) }
     var selectedMood by remember { mutableStateOf<JournalMood?>(null) }
@@ -481,7 +481,7 @@ fun MicroJournalStep(
             JournalMood.entries.forEach { mood ->
                 FilterChip(
                     selected = selectedMood == mood,
-                    onClick = { selectedMood = mood },
+                    onClick = { selectedMood = mood.takeUnless { it == selectedMood } },
                     label = { Text(mood.name.lowercase().replaceFirstChar { it.uppercase() }) }
                 )
             }
@@ -490,7 +490,7 @@ fun MicroJournalStep(
         Spacer(modifier = Modifier.height(10.dp))
         var addNote by remember { mutableStateOf(false) }
         if (selectedMood == null) {
-            Text("Choose a reason above to continue.", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
+            Text("Optional · A reason helps you spot patterns.", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
         }
         TextButton(onClick = { addNote = !addNote }) {
             Text(if (addNote) "Close note" else if (note.isBlank()) "Add a private note" else "Edit private note",
@@ -531,8 +531,7 @@ fun MicroJournalStep(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GoBackButton(onGoBack)
             Button(
-                enabled = selectedMood != null,
-                onClick = { selectedMood?.let { onConfirmUnlock(it, note, duration) } },
+                onClick = { onConfirmUnlock(selectedMood, note, duration) },
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black)
             ) {
                 Text("Open · ${duration}m", fontWeight = FontWeight.Bold)

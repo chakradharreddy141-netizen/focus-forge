@@ -1,5 +1,7 @@
 package com.focusforge.ui.home
 
+import com.focusforge.ui.appliesAt
+
 import com.focusforge.ui.components.tactile
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -70,8 +72,20 @@ internal fun StudyPanel(
             Spacer(Modifier.width(10.dp))
             Icon(Icons.Outlined.Edit, "Edit task", tint = colors.primary, modifier = Modifier.size(18.dp))
         }
-        if (!active && plan.trigger != null && state.todayIntention.isBlank()) {
-            Text(plan.trigger.action, style = MaterialTheme.typography.bodyMedium,
+        if (!active) {
+            var hour by remember { mutableIntStateOf(java.time.LocalTime.now().hour) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    hour = java.time.LocalTime.now().hour
+                    kotlinx.coroutines.delay(60_000)
+                }
+            }
+            val hint = when {
+                plan.cue != "Anytime" -> "${plan.cue} · ${plan.goal} min goal"
+                state.todayIntention.isBlank() && plan.trigger?.appliesAt(hour) == true -> plan.trigger.action
+                else -> null
+            }
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariant)
         }
         val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700

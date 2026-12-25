@@ -1,5 +1,11 @@
 package com.focusforge.ui.onboarding
 
+import com.focusforge.domain.engine.Profile
+import com.focusforge.ui.routine
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.core.content.edit
+
 import android.Manifest
 import com.focusforge.ui.components.tactile
 import androidx.activity.compose.BackHandler
@@ -51,8 +57,8 @@ import com.focusforge.ui.components.ForgeStatusKeycap
 import com.focusforge.util.DeviceOptimizationHelper
 
 private enum class Goal(val title: String, val detail: String) {
-    TIMER("Just the timer", "Start studying with no permissions."),
-    REELS("Block Reels", "Combine with either YouTube option."),
+    TIMER("Just the timer", "Start a session without granting access."),
+    REELS("Block Reels", "Keep messages available."),
     SHORTS("Block Shorts", "Keep regular YouTube videos available."),
     YOUTUBE("Block all of YouTube", "Pause the entire Android app."),
     CUSTOM("Choose other distractions", "Pick your apps and websites in Protect.")
@@ -60,19 +66,21 @@ private enum class Goal(val title: String, val detail: String) {
 
 @HiltViewModel
 class SetupViewModel @Inject constructor(private val rules: BlockRuleDao) : ViewModel() {
-    suspend fun saveReels() {
+    suspend fun saveReels(hours: Profile) {
         val app = "com.instagram.android"
         if (rules.getAllRulesOnce().any { it.packageName == app &&
                 (it.blockType == BlockType.FULL_APP || FeatureTarget.REELS in it.featureTargets) }) return
         rules.insertRule(BlockRule(packageName = app, appName = "Instagram",
+            scheduleStart = hours.start, scheduleEnd = hours.end, daysOfWeek = hours.days,
             blockType = BlockType.FEATURE_ONLY, featureTargets = listOf(FeatureTarget.REELS)))
     }
-    suspend fun saveYoutubeRule(shortsOnly: Boolean) {
+    suspend fun saveYoutubeRule(shortsOnly: Boolean, hours: Profile) {
         val app = "com.google.android.youtube"
         val type = if (shortsOnly) BlockType.FEATURE_ONLY else BlockType.FULL_APP
         // Never replace an existing rule, including a scheduled or locked one.
         if (rules.getAllRulesOnce().any { it.packageName == app && it.blockType == type }) return
         rules.insertRule(BlockRule(packageName = app, appName = "YouTube", blockType = type,
+            scheduleStart = hours.start, scheduleEnd = hours.end, daysOfWeek = hours.days,
             featureTargets = if (shortsOnly) listOf(FeatureTarget.SHORTS) else emptyList()))
     }
 }
@@ -83,6 +91,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
     var choosingMoment by rememberSaveable { mutableStateOf(true) }
     var goal by rememberSaveable { mutableStateOf(Goal.TIMER) }
     var reels by rememberSaveable { mutableStateOf(false) }
+    var hours by rememberSaveable(trigger) { mutableStateOf(trigger.routine()) }
     val combined = reels && (goal == Goal.SHORTS || goal == Goal.YOUTUBE)
     var permissions by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
@@ -153,17 +162,22 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                         onClick = {
                             when {
                                 choosingMoment -> choosingMoment = false
-                                !permissions -> planning = true
+                                !permissions && goal == Goal.TIMER -> planning = true
+                                !permissions -> permissions = true
                                 else -> {
                                     saving = true
                                     scope.launch {
                                         try {
-                                            if (reels) setup.saveReels()
+                                            if (reels) setup.saveReels(hours)
                                             if (goal == Goal.SHORTS || goal == Goal.YOUTUBE) {
-                                                setup.saveYoutubeRule(goal == Goal.SHORTS)
+                                                setup.saveYoutubeRule(goal == Goal.SHORTS, hours)
                                             }
                                             if (connected) runCatching {
                                                 context.startForegroundService(Intent(context, BlockForegroundService::class.java))
+                                            }
+                                            context.getSharedPreferences("quick-study", 0).edit {
+                                                putString("trigger", trigger?.name)
+                                                putBoolean("openProtection", true)
                                             }
                                             onFinish()
                                         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -179,10 +193,11 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     ) {
                         Text(when {
                             choosingMoment -> if (trigger == null) "Skip this step" else "Continue"
-                            !permissions -> "Choose my daily plan"
-                            goal == Goal.CUSTOM -> "Continue to Today"
+                            !permissions && goal == Goal.TIMER -> "Set my focus time"
+                            !permissions -> "Set up protection"
+                            goal == Goal.CUSTOM -> "Choose apps in Protect"
                             hasAccessibility && connected && hasOverlay -> "Save and continue"
-                            else -> "Save rule and finish setup later"
+                            else -> "Save for later · blocking off"
                         }, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -225,7 +240,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
             if (!permissions) {
                 item {
                     com.focusforge.ui.components.SceneHeader("What pulls you in?",
-                        trigger?.moment ?: "Choose a distraction or use the timer alone.")
+                        trigger?.moment ?: "Pick a feed to protect or start with the timer.")
                 }
                 Goal.entries.forEach { choice ->
                     item(key = choice.name) {
@@ -276,8 +291,22 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     Goal.REELS -> "FocusForge checks Instagram’s visible controls for Reels. Detection depends on the app layout."
                     Goal.SHORTS -> "FocusForge checks the YouTube app’s visible controls for Shorts. Detection depends on its layout. Add browser rules separately in Protect."
                     Goal.YOUTUBE -> "This rule covers the YouTube app. Browser rules are separate."
-                    else -> "After setup, open Protect to choose what to pause."
+                    else -> "Choose apps and websites in Protect. You can set different hours for each."
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (goal != Goal.CUSTOM) item {
+                Text("When should it work?", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf(trigger.routine(), Profile.ALWAYS, Profile.SLEEP, Profile.WORK, Profile.MORNING)
+                        .distinct()).forEach { option ->
+                        FilterChip(hours == option, { hours = option }, { Text(option.label) })
+                    }
+                }
+                Text(if (hours == Profile.ALWAYS) "All day, every day" else hours.description,
+                    color = MaterialTheme.colorScheme.primary)
+                Text(if (goal == Goal.YOUTUBE) "A hold challenge lets you take a temporary pass."
+                     else "Blocked feeds go back automatically. Choose a challenge instead in Protect.",
+                    style = MaterialTheme.typography.bodySmall)
             }
             item {
                 SetupPermissionCard(

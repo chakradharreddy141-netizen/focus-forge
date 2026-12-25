@@ -90,7 +90,7 @@ fun HomeScreen(
         }
         val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
         val inSession = state.isFocusActive || state.activeTimerState == com.focusforge.service.FocusTimerService.TimerState.PAUSED
-        if (!inSession) {
+        if (!inSession && state.loaded) {
             item(key = "protection") { ShieldSummary(state, protection, onNavigateToBlocks) }
             item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights) }
             if (state.medalDays > 0) item {
@@ -102,7 +102,7 @@ fun HomeScreen(
                             Text(com.focusforge.domain.analytics.forestStage(state.medalDays), fontWeight = FontWeight.Bold)
                             Text("Your world · ${state.medalDays} qualifying " + if (state.medalDays == 1) "day" else "days", style = MaterialTheme.typography.bodySmall)
                         }
-                        Icon(Icons.Outlined.ChevronRight, "Open Progress")
+                        Icon(Icons.Outlined.ChevronRight, "Open Journey")
                     }
                 }
             }

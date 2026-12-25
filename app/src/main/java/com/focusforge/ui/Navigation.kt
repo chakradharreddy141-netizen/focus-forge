@@ -1,5 +1,7 @@
 package com.focusforge.ui
 
+import androidx.core.content.edit
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,7 +52,7 @@ sealed class Screen(
     data object Blocks : Screen("blocks", "Protect", Icons.Filled.Block, Icons.Outlined.Block)
     data object Focus : Screen("focus", "Focus", Icons.Filled.Timer, Icons.Outlined.Timer)
     data object Streaks : Screen("streaks", "Rhythm", Icons.Filled.EventAvailable, Icons.Outlined.EventAvailable)
-    data object Stats : Screen("stats", "Progress", Icons.Filled.BarChart, Icons.Outlined.BarChart)
+    data object Stats : Screen("stats", "Journey", Icons.Filled.BarChart, Icons.Outlined.BarChart)
     data object Settings : Screen("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
     data object Personality : Screen("personality", "Personality", Icons.Filled.Psychology, Icons.Outlined.Psychology)
 }
@@ -125,6 +127,13 @@ fun FocusForgeNavHost(
             }
         }
 
+        val setupPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0)
+        androidx.compose.runtime.LaunchedEffect(navController) {
+            if (setupPrefs.getBoolean("openProtection", false)) {
+                navigateTab(Screen.Blocks.route)
+                setupPrefs.edit { remove("openProtection") }
+            }
+        }
         NavHost(
             navController = navController,
             startDestination = Screen.Home.route,

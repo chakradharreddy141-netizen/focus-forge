@@ -1,5 +1,6 @@
 package com.focusforge.ui.overlay
 
+import com.focusforge.ui.appliesAt
 import android.content.Intent
 import androidx.core.net.toUri
 import android.os.Bundle
@@ -132,10 +133,13 @@ class BlockOverlayActivity : ComponentActivity() {
                             }
                         } else null
 
+                        val recentCount = recent.collectAsState(initial = 0).value
                         BlockOverlayScreen(
                             appName = appName,
                             challengeType = challengeType,
-                            holdDurationSec = holdDuration,
+                            holdDurationSec = com.focusforge.domain.analytics.holdSeconds(holdDuration,
+                                recentCount, getSharedPreferences("quick-study", 0)
+                                    .getBoolean("extraHold", false) && voluntaryChoice),
                             targetSteps = targetSteps,
                             mathOperation = mathOperation,
                             mathDifficulty = mathDifficulty,
@@ -153,7 +157,7 @@ class BlockOverlayActivity : ComponentActivity() {
                             askJournalOnUnlock = settings.askJournalOnUnlock,
                             graceMinutes = maxMinutes,
                             plan = plan,
-                            recentUnlocks = recent.collectAsState(initial = 0).value,
+                            recentUnlocks = recentCount,
                             onGoBack = {
                                 exitSafely(pkgName, appName, featureBlocked, blockedSite, safeRedirectUrl, isSubPathSite, isNuclear)
                             },
@@ -415,7 +419,8 @@ fun BlockOverlayScreen(
             }
 
             if (!challengeSolved && recentUnlocks >= 2 && !isStrict && !isNuclear && !isFocusLock) {
-                val prompt = if (plan != null) "" else androidx.compose.ui.platform.LocalContext.current.dailyPlan().trigger?.action
+                val prompt = if (plan != null) "" else androidx.compose.ui.platform.LocalContext.current.dailyPlan()
+                    .trigger?.takeIf { it.appliesAt(LocalDateTime.now().hour) }?.action
                 var breathing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 var remaining by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(10) }
                 androidx.compose.runtime.LaunchedEffect(breathing) {
@@ -427,7 +432,7 @@ fun BlockOverlayScreen(
                         breathing = false
                     }
                 }
-                Text("$recentUnlocks unlocks in 30 minutes. " + (prompt ?: "What did you come here to do?"),
+                Text("$recentUnlocks passes in 30 minutes. " + (prompt ?: "What did you open this for?"),
                     color = accentColor, textAlign = TextAlign.Center)
                 if (remaining > 0) {
                     androidx.compose.material3.TextButton(onClick = { breathing = true }, enabled = !breathing) {

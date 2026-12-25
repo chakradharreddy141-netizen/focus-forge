@@ -50,6 +50,8 @@ data class DailyXpBreakdown(
 object RankSystem {
 
     const val QUEST_RHYTHM_WEEK = "three_focus_days"
+    const val QUEST_STEADY = "five_practice_days"
+    const val QUEST_COMEBACK = "restart_after_break"
     const val QUEST_RETURN = "return_after_pause"
 
     const val QUEST_START = "focus_10"
@@ -131,7 +133,8 @@ object RankSystem {
         focusMinutes: Int,
         offlineQuestNote: String,
         priorFocusDays: Int = 0,
-        returnedToFocus: Boolean = false
+        returnedToFocus: Boolean = false,
+        resumedAfterBreak: Boolean = false
     ): DailyXpBreakdown {
         // No points for opening the phone, accumulating triggers or merely saving a rule.
         val focus = focusMinutes.coerceAtLeast(0)
@@ -183,6 +186,22 @@ object RankSystem {
                 rewardXp = 10,
                 isCompleted = returnedToFocus,
                 progressLabel = if (returnedToFocus) "Earned today" else "Once per day"
+            ),
+            DailyQuestStatus(
+                id = QUEST_STEADY,
+                title = "Steady practice",
+                description = "Ten minutes today and on four other days in the past week",
+                rewardXp = 15,
+                isCompleted = startDone && priorFocusDays >= 4,
+                progressLabel = "${priorFocusDays.coerceIn(0, 4) + (if (startDone) 1 else 0)}/5 days"
+            ),
+            DailyQuestStatus(
+                id = QUEST_COMEBACK,
+                title = "A fresh start",
+                description = "Complete five minutes after two or more full days away",
+                rewardXp = 10,
+                isCompleted = focus >= 5 && resumedAfterBreak,
+                progressLabel = if (focus >= 5 && resumedAfterBreak) "Welcome back" else "No streak required"
             ),
             DailyQuestStatus(
                 id = QUEST_BODY_OVER_SCROLL,

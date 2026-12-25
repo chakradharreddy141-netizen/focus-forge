@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
 import android.os.Build
 import com.focusforge.ui.components.SceneHeader
 import com.focusforge.ui.components.tactile
@@ -13,11 +14,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.PermissionController
 import com.focusforge.data.usage.HealthConnectStepSyncManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -103,9 +109,14 @@ fun SettingsScreen(
 
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     val sections = listOf("Blocking access", "Unlocks & bedtime", "Appearance", "Step tracking", "Advanced locks", "Data & setup")
-    val descriptions = listOf("Permissions and background reliability", "Pass length, journal and night hours",
-        "Theme, colors and wallpaper", "Optional movement and health access",
-        "Settings guard and uninstall protection", "Export, import and setup guide")
+    val granted = listOf(a11yGranted, overlayGranted).count { it }
+    val descriptions = listOf(
+        if (granted == 2) "Both permissions granted" else "$granted of 2 permissions granted",
+        "${s.unlockGraceMinutes} min passes · " + if (s.bedtimeEnabled) "bedtime on" else "bedtime off",
+        s.appThemeMode.name.lowercase().replaceFirstChar { it.uppercase() } + " · colors and wallpaper",
+        "Optional movement and health access",
+        if (s.antiTamperGuard) "Settings guard on" else "Settings and uninstall protection",
+        "Personal backup and configuration")
     androidx.activity.compose.BackHandler(section != null) { section = null }
     Scaffold(
         topBar = {
@@ -146,38 +157,36 @@ fun SettingsScreen(
 
             if (section == null) {
                 item {
-                    val missing = listOf(a11yGranted, overlayGranted).count { !it }
-                    SceneHeader("Protection", when (missing) {
-                        0 -> "Blocking permissions granted. Check live status in Protect."
-                        1 -> "One blocking permission needed"
-                        else -> "Two blocking permissions needed"
-                    })
+                    Text("Preferences", fontFamily = FontFamily.Serif, fontSize = 32.sp,
+                        lineHeight = 39.sp, modifier = Modifier.padding(bottom = 4.dp))
                 }
                 sections.forEachIndexed { index, title ->
                     item(key = title) {
-                        Surface(onClick = { section = index }, shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(listOf(Icons.Default.Shield, Icons.Default.Timer, Icons.Default.Palette,
-                                    Icons.Default.DirectionsWalk, Icons.Default.Lock, Icons.Default.Backup)[index],
-                                    null, tint = MaterialTheme.colorScheme.primary)
-                                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                    Text(title, style = MaterialTheme.typography.titleMedium)
-                                    Text(descriptions[index], style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Default.ChevronRight, null)
-                            }
+                        if (index == 0 || index == 2 || index == 4) {
+                            Text(listOf("PROTECTION", "PERSONAL", "PRIVACY & DATA")[index / 2],
+                                letterSpacing = 1.4.sp, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
                         }
+                        Row(Modifier.fillMaxWidth().tactile().clickable { section = index }
+                            .padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                Text(descriptions[index], style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (index == 2) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary,
+                                    MaterialTheme.colorScheme.tertiary).forEach { color ->
+                                    Box(Modifier.size(12.dp).background(color, androidx.compose.foundation.shape.CircleShape))
+                                }
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .22f))
                     }
                 }
-                item {
-                    ListItem(
-                        headlineContent = { Text("FocusForge v${BuildConfig.VERSION_NAME}") },
-                        supportingContent = { Text("100% Free & Open Source (GPL-3.0) · Zero Internet Permission") },
-                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
-                    )
-                }
+                item { Text("FocusForge ${BuildConfig.VERSION_NAME}  ·  Offline  ·  GPL 3.0",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (section == 0) {
                 item {
@@ -289,8 +298,16 @@ fun SettingsScreen(
                 }
 
                 item {
+                    val quick = context.getSharedPreferences("quick-study", 0)
+                    var extra by remember { mutableStateOf(quick.getBoolean("extraHold", false)) }
+                    ToggleCard("Slow repeated opens", "After two passes in 30 minutes, add 3 seconds per repeat to hold challenges, up to 9 extra seconds.", extra) {
+                        extra = it
+                        quick.edit { putBoolean("extraHold", extra) }
+                    }
+                }
+                item {
                     ToggleCard(
-                        title = "Usage Journal Prompt",
+                        title = "Optional unlock journal",
                         subtitle = "Ask \"Why are you opening this?\" before unlocking",
                         checked = s.askJournalOnUnlock,
                         onCheckedChange = { viewModel.setAskJournal(it) }
@@ -358,7 +375,7 @@ fun SettingsScreen(
                     val prefs = context.getSharedPreferences("quick-study", 0)
                     var visible by remember { mutableStateOf(prefs.getBoolean("showRank", true)) }
                     ToggleCard("Show ranks and XP", "Hide ranks and promotions without losing points.",
-                        visible) { visible = it; prefs.edit().putBoolean("showRank", it).apply() }
+                        visible) { visible = it; prefs.edit { putBoolean("showRank", visible) } }
                 }
                 item {
                     Card {
@@ -415,7 +432,7 @@ fun SettingsScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     item {
                         PermissionCard(
-                            icon = Icons.Default.DirectionsWalk,
+                            icon = Icons.AutoMirrored.Filled.DirectionsWalk,
                             title = "Physical Activity (Step Tracking)",
                             description = "Enables hardware step counter for Walk challenges & daily step analysis",
                             isGranted = activityGranted,
@@ -527,10 +544,11 @@ fun SettingsScreen(
 
             }
             if (section == 5) {
+                item { ArchiveControls(viewModel) }
                 item {
-                    SectionHeader("Back up settings")
+                    SectionHeader("Unencrypted settings file")
                     Text(
-                        text = "Includes rules, sites, streaks, focus plans & settings (excludes private journal & usage history).",
+                        text = "For sharing rules, sites and settings only. Your personal history and XP stay out of the JSON file.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -605,24 +623,15 @@ private fun ToggleCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Card {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Medium)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+    Row(Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(.2f))
 }
 
 @Composable

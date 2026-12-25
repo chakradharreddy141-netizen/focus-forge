@@ -43,7 +43,8 @@ enum class BehaviorEventType {
     BLOCK_ADDED,
     BLOCK_REMOVED,
     BLOCK_ENABLED,
-    BLOCK_DISABLED
+    BLOCK_DISABLED,
+    AUTO_REDIRECT
 }
 
 enum class FeatureTarget {

@@ -25,6 +25,7 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: FocusForgePreferences,
+    private val archive: com.focusforge.data.backup.PersonalArchive,
     private val backupManager: ConfigBackupManager,
     val healthConnectStepSyncManager: HealthConnectStepSyncManager
 ) : ViewModel() {
@@ -59,6 +60,23 @@ class SettingsViewModel @Inject constructor(
             _hcGranted.value = granted
             if (granted) {
                 healthConnectStepSyncManager.syncRecentDays(7)
+            }
+        }
+    }
+
+    val transferring = MutableStateFlow(false)
+
+    fun transfer(uri: android.net.Uri, password: CharArray, restoring: Boolean) {
+        if (!transferring.compareAndSet(false, true)) {
+            password.fill(' ')
+            return
+        }
+        viewModelScope.launch {
+            try {
+                _statusMessage.value = archive.transfer(uri, password, restoring)
+            } finally {
+                transferring.value = false
+                password.fill(' ')
             }
         }
     }

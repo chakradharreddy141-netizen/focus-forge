@@ -36,6 +36,9 @@ data class PersonalityUiState(
     val hasActivityPermission: Boolean = true,
     val healthConnectStatus: HealthConnectStepSyncManager.Status = HealthConnectStepSyncManager.Status.UNAVAILABLE,
     val hasHealthConnectStepsPermission: Boolean = false,
+    val record: com.focusforge.domain.analytics.PracticeRecord? = null,
+    val windowEvents: List<BehaviorEvent> = emptyList(),
+    val redirectsOnly: Boolean = false,
     val recentEvents: List<BehaviorEvent> = emptyList(),
     val review: com.focusforge.domain.analytics.ChoiceReview? = null,
     val isRefreshing: Boolean = false
@@ -76,7 +79,7 @@ class PersonalityViewModel @Inject constructor(
         dateRangeLogsFlow,
         journalEntryDao.getRecentEntries(100),
         currentDateFlow().flatMapLatest { day ->
-            behaviorEventDao.getEventsSince(day.minusDays(13).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+            behaviorEventDao.getEventsSince(day.minusDays(29).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
         },
         focusSessionDao.getAllSessions()
     ) { rangeLogs, journals, events, sessions ->
@@ -144,6 +147,11 @@ class PersonalityViewModel @Inject constructor(
             hasActivityPermission = DeviceOptimizationHelper.hasActivityRecognitionPermission(context),
             healthConnectStatus = healthConnectStepSyncManager.getStatus(),
             hasHealthConnectStepsPermission = flags.third,
+            redirectsOnly = settings.instantFeatureBlock && activeRules.isNotEmpty() && activeRules.all {
+                it.blockType == com.focusforge.domain.model.BlockType.FEATURE_ONLY && !it.isStrictMode && !it.isNuclearMode
+            },
+            windowEvents = events,
+            record = com.focusforge.domain.analytics.practiceRecord(today, sessions, events),
             recentEvents = events.take(20),
             review = com.focusforge.domain.analytics.choiceReview(today, events),
             isRefreshing = flags.first

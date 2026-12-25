@@ -201,7 +201,8 @@ object PersonalityAnalyzer {
             focusMinutes = focusMinutesToday,
             offlineQuestNote = persistedTodayNote,
             priorFocusDays = credit.priorDays,
-            returnedToFocus = credit.returned
+            returnedToFocus = credit.returned,
+            resumedAfterBreak = isReturnDay(today, focusSessions, zone)
         )
 
         val dailyXp = RankSystem.preserveEarned(calculated,

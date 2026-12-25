@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
+import com.focusforge.domain.engine.Profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +41,19 @@ enum class Trigger(val moment: String, val action: String) {
     STUCK("When a task gets difficult", "Write down the smallest step you can finish."),
     BREAK("During a short break", "Stand up and stretch before opening a feed."),
     NIGHT("When I should be asleep", "Set tomorrow’s first task, then put the phone away.")
+}
+
+fun Trigger?.routine(): Profile = when (this) {
+    Trigger.NIGHT -> Profile.SLEEP
+    Trigger.WAKE -> Profile.MORNING
+    Trigger.STUCK -> Profile.WORK
+    else -> Profile.ALWAYS
+}
+
+fun Trigger.appliesAt(hour: Int) = when (this) {
+    Trigger.NIGHT -> hour >= 21 || hour < 5
+    Trigger.WAKE -> hour in 5..9
+    Trigger.STUCK, Trigger.BREAK -> true
 }
 
 data class DailyPlan(val goal: Int, val cue: String, val trigger: Trigger? = null)
@@ -86,7 +100,7 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
         }, confirmButton = {
             Button(onClick = {
                 context.getSharedPreferences("quick-study", 0).edit()
-                    .putInt("goal", goal).putInt("duration", goal).putString("cue", cue).putString("trigger", trigger?.name).apply()
+                    .putInt("goal", goal).apply { if (onboarding) putInt("duration", goal) }.putString("cue", cue).putString("trigger", trigger?.name).apply()
                 onSave(DailyPlan(goal, cue, trigger))
             }) { Text("Save plan") }
         }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })

@@ -128,6 +128,7 @@ internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, 
             if (state.hasUsagePermission) {
                 Text("${state.todayScreenTimeMinutes} min on screen today", style = MaterialTheme.typography.bodySmall)
             }
+            if (!state.acceptsPasses) return@Column
             HorizontalDivider()
             val pause = LocalContext.current.choicePlan()?.takeIf { state.today in it.start..it.end }
             Row(Modifier.fillMaxWidth().clickable(onClick = insights).heightIn(min = 52.dp),

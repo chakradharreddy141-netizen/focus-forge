@@ -93,6 +93,7 @@ fun PersonalityDashboardContent(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val report = state.report
 
+    var reveal by remember { mutableStateOf(false) }
     var showOfflineQuestDialog by remember { mutableStateOf(false) }
 
     if (report == null) {
@@ -131,10 +132,12 @@ fun PersonalityDashboardContent(
                     onOpenOfflineQuestDialog = { showOfflineQuestDialog = true }
                 )
             }
+            item { state.record?.let { PracticeLedger(it) } }
             if (report.dayHistory.isNotEmpty()) item { DayByDayHistoryCard(report.dayHistory) }
             return@LazyColumn
         }
-        item { state.review?.let { ChoicePanel(it, report.date, onNavigateToBlocks) } }
+        item { state.review?.let { ChoicePanel(it, report.date, onNavigateToBlocks, state.windowEvents, state.redirectsOnly) } }
+        item { MonthReview(report.date, state.windowEvents) }
         item { HorizontalDivider() }
         item {
             var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -156,7 +159,10 @@ fun PersonalityDashboardContent(
                 }
             }
         }
-        if (state.recentEvents.isNotEmpty()) {
+        if (state.recentEvents.isNotEmpty()) item {
+            TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide activity" else "View private activity") }
+        }
+        if (reveal && state.recentEvents.isNotEmpty()) {
             item {
                 Text(
                     text = "Recent decisions",
@@ -180,6 +186,7 @@ private fun BehaviorEventRow(event: BehaviorEvent) {
         .format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
 
     val (label, icon, tint) = when (event.eventType) {
+        BehaviorEventType.AUTO_REDIRECT -> Triple("Sent back · ${event.appName}", Icons.Default.Shield, MaterialTheme.colorScheme.primary)
         BehaviorEventType.APP_UNLOCKED -> Triple("Unlocked ${event.appName}", Icons.Default.LockOpen, Color(0xFFFFAB40))
         BehaviorEventType.URGE_RESISTED -> Triple("Resisted ${event.appName}", Icons.Default.Shield, Color(0xFF4ADE80))
         BehaviorEventType.BLOCK_ADDED -> Triple("Blocked ${event.appName}", Icons.Default.AddModerator, MaterialTheme.colorScheme.primary)

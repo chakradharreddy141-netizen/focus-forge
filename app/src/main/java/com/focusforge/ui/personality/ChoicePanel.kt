@@ -1,6 +1,10 @@
 package com.focusforge.ui.personality
 
 import android.content.Context
+import com.focusforge.ui.dailyPlan
+import com.focusforge.ui.Trigger
+import com.focusforge.domain.model.BehaviorEvent
+import com.focusforge.domain.model.BehaviorEventType
 import androidx.core.content.edit
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
@@ -38,13 +42,25 @@ private fun Context.storePlan(plan: ChoicePlan?) {
 }
 
 @Composable
-internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () -> Unit) {
+internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () -> Unit, events: List<BehaviorEvent>, redirectsOnly: Boolean) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     var saved by remember(today) { mutableStateOf(context.choicePlan()) }
     val current = saved?.takeIf { today in it.start..it.end }
     val proposal = review.suggested
-    val initial = current?.hour ?: proposal?.hour ?: LocalTime.now().hour / 4 * 4
+    val trigger = context.dailyPlan().trigger
+    val auto = events.filter { it.eventType == BehaviorEventType.AUTO_REDIRECT &&
+        it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() in today.minusDays(13)..today }
+    val hourly = auto.groupBy { it.timestamp.atZone(ZoneId.systemDefault()).hour / 4 * 4 }
+    val identified = hourly.filterValues { group -> group.size >= 4 &&
+        group.map { it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() }.distinct().size >= 3 }
+    val highest = identified.values.maxOfOrNull { it.size }
+    val peakRedirect = identified.entries.singleOrNull { it.value.size == highest }?.key
+    val initial = current?.hour ?: proposal?.hour ?: peakRedirect ?: when (trigger) {
+        Trigger.WAKE -> 4
+        Trigger.NIGHT -> 20
+        else -> LocalTime.now().hour / 4 * 4
+    }
     var selected by rememberSaveable(today.toString()) { mutableIntStateOf(initial / 4) }
     val band = review.bands[selected]
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -56,8 +72,30 @@ internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () 
         androidx.compose.ui.graphics.Color(0xFF116859) else androidx.compose.ui.graphics.Color(0xFF82D6BF)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Last 14 days · includes today", color = ink, style = MaterialTheme.typography.labelLarge)
-        Text(if (total == 0) "When do you reach for your phone?" else "At the block screen",
+        Text(if (total == 0 && auto.isEmpty()) "Your first week" else "At the block screen",
             fontFamily = FontFamily.Serif, fontSize = 29.sp, lineHeight = 32.sp)
+        if (auto.isNotEmpty()) {
+            Text(if (auto.size == 1) "1 automatic redirect" else "${auto.size} automatic redirects", color = ink, style = MaterialTheme.typography.titleMedium)
+            val most = hourly.values.maxOf { it.size }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                review.bands.forEachIndexed { index, slot ->
+                    val count = hourly[slot.hour]?.size ?: 0
+                    Column(Modifier.weight(1f).clickable { selected = index }.padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth(.5f).height(46.dp).background(dim), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth().fillMaxHeight(count.toFloat()/most).background(if (selected == index) ink else teal))
+                        }
+                        Text("%02d".format(slot.hour), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            Text("${band.label} · Automatic: ${hourly[band.hour]?.size ?: 0}. Redirects are separate from your choices and earn no XP.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (redirectsOnly) {
+            Text("Your feeds go back immediately. Pause plans need a challenge. To try one, change the response under Blocked features.")
+            TextButton(onClick = openBlocks) { Text("Review response in Protect") }
+        }
         fun Int.exits() = if (this == 1) "1 exit" else "$this exits"
         fun Int.passes() = if (this == 1) "1 pass" else "$this passes"
         if (total > 0) {
@@ -94,19 +132,36 @@ internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () 
             })
             if (review.repeatDays >= 2) {
                 val count = if (review.repeatPairs == 2) "twice" else "${review.repeatPairs} times"
-                Text("You took a second pass for the same app within 30 minutes $count across ${review.repeatDays} days.")
+                Text("You took another pass for the same app within 30 minutes on ${review.repeatDays} days ($count in total).")
             }
             review.mood?.let { mood ->
-                Text("Most common journal label: “${mood.name.lowercase()}” (${review.moodCount} times).",
+                Text("You chose “${mood.name.lowercase()}” most often (${review.moodCount} times).",
                     color = colors.onSurfaceVariant)
             }
             if (review.recent.second >= 3 && review.previous.second >= 3) {
                 Text("Left without opening · ${review.recent.first}/${review.recent.second} this week, ${review.previous.first}/${review.previous.second} in the prior seven days.",
                     style = MaterialTheme.typography.bodyMedium)
             }
-        } else {
-            Text("After you choose to leave or continue at a challenge, you’ll see the hours here. Automatic redirects don’t count.")
+        } else if (auto.isEmpty() && !redirectsOnly) {
+            Text("Your first redirect or unlock decision will appear here. Choose one distraction to start.")
             TextButton(onClick = openBlocks) { Text("Choose an app to protect") }
+        }
+        val trial = saved
+        if (trial != null && today >= trial.start && today.minusDays(29) <= trial.start.minusDays(7)) {
+            val after = reviewWindow(trial, events)
+            Text(if (today <= trial.end) "Your plan so far" else "Your seven-day review",
+                style = MaterialTheme.typography.titleMedium)
+            Text("${after.exits.exits()} · ${after.passes.passes()} · ${after.automatic} automatic")
+            if (today > trial.end) {
+                val before = reviewWindow(trial.copy(start = trial.start.minusDays(7)), events)
+                Text(when {
+                    before.observedDays < 3 || after.observedDays < 3 || before.choices < 4 || after.choices < 4 ->
+                        "Too few choices to compare weeks. Try a different time if this window was quiet."
+                    after.exits * before.choices > before.exits * after.choices ->
+                        "You chose to leave more often than the week before (${before.exits} of ${before.choices}). Keep these hours?"
+                    else -> "The week before, you left ${before.exits} of ${before.choices} times. Try another response or a shorter pass."
+                })
+            }
         }
         if (current != null) {
             HorizontalDivider()
@@ -118,8 +173,8 @@ internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () 
                 TextButton(onClick = { editing = true }) { Text("Edit plan") }
                 TextButton(onClick = { context.storePlan(null); saved = null }) { Text("End plan") }
             }
-        } else {
-            Button(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("Try a seven-day plan") }
+        } else if (!redirectsOnly) {
+            Button(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text(if (saved == null) "Try a seven-day plan" else "Plan another week") }
         }
     }
     if (editing) {
@@ -130,7 +185,13 @@ internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () 
             JournalMood.LONELY -> Replacement.CONNECT
             JournalMood.PROCRASTINATING -> Replacement.TASK
             JournalMood.INTENTIONAL -> Replacement.PURPOSE
-            else -> Replacement.HABIT
+            else -> when (trigger) {
+                Trigger.NIGHT -> Replacement.NIGHT
+                Trigger.WAKE -> Replacement.WAKE
+                Trigger.BREAK -> Replacement.REST
+                Trigger.STUCK -> Replacement.TASK
+                null -> Replacement.HABIT
+            }
         }) }
         AlertDialog(onDismissRequest = { editing = false }, title = { Text("My pause plan") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

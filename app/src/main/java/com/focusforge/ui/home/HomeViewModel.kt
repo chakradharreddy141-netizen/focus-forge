@@ -52,6 +52,7 @@ data class HomeUiState(
     val activeTotalMs: Long = 0L,
     val activePlanTitle: String? = null,
     val activeRuleCount: Int = 0,
+    val acceptsPasses: Boolean = false,
     val todayFocusMinutes: Int = 0,
     val totalCompletedFocusMinutes: Int = 0,
     val todayIntention: String = "",
@@ -86,6 +87,7 @@ private data class LiveTimerSnapshot(
 private data class CoreHomeSnapshot(
     val isServiceRunning: Boolean,
     val ruleCount: Int,
+    val acceptsPasses: Boolean,
     val streaks: List<Streak>,
     val todayLogs: Triple<LocalDate, List<UsageLog>, DailyStepLog?>,
     val settings: FocusForgeSettings
@@ -152,8 +154,12 @@ class HomeViewModel @Inject constructor(
     private val coreSignals = combine(
         combine(
             BlockAccessibilityService.isRunningFlow,
-            combine(blockRuleDao.getEnabledRules(), blockedSiteDao.getAllSites()) { rules, sites ->
-                rules.size + sites.count { it.isEnabled }
+            combine(blockRuleDao.getEnabledRules(), blockedSiteDao.getAllSites(), preferences.settings) { rules, sites, config ->
+                val hasChallenge = rules.any { !it.isStrictMode && !it.isNuclearMode &&
+                    it.unlockChallenge != com.focusforge.domain.model.UnlockChallenge.NONE &&
+                    (it.blockType != com.focusforge.domain.model.BlockType.FEATURE_ONLY || !config.instantFeatureBlock)
+                } || sites.any { it.isEnabled && !it.isStrictMode && !it.isNuclearMode }
+                (rules.size + sites.count { it.isEnabled }) to hasChallenge
             }
         ) { running, rules -> running to rules },
         combine(
@@ -164,7 +170,8 @@ class HomeViewModel @Inject constructor(
     ) { left, right ->
         CoreHomeSnapshot(
             isServiceRunning = left.first,
-            ruleCount = left.second,
+            ruleCount = left.second.first,
+            acceptsPasses = left.second.second,
             streaks = right.first,
             todayLogs = right.second,
             settings = right.third
@@ -227,6 +234,7 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             isServiceRunning = core.isServiceRunning,
             activeRuleCount = core.ruleCount,
+            acceptsPasses = core.acceptsPasses,
             todayFocusMinutes = todayFocusMins,
             totalCompletedFocusMinutes = totalFocusMins,
             todayIntention = activeIntention,

@@ -42,6 +42,7 @@ class BlockAccessibilityService : AccessibilityService() {
     @Inject lateinit var blockRuleEngine: BlockRuleEngine
     @Inject lateinit var blockRuleDao: BlockRuleDao
     @Inject lateinit var planDao: com.focusforge.data.db.FocusPlanDao
+    @Inject lateinit var behaviorDao: com.focusforge.data.db.BehaviorEventDao
     @Inject lateinit var usageLogDao: UsageLogDao
     @Inject lateinit var detectorRegistry: ContentDetectorRegistry
     @Inject lateinit var preferences: FocusForgePreferences
@@ -285,9 +286,8 @@ class BlockAccessibilityService : AccessibilityService() {
         if (decision.instantBackRedirect && decision.blockedSitePattern != null && decision.safeRedirectUrl != null) {
             logBlockedAttempt(decision.packageName, decision.appName)
             unlockSessionManager.suppressBriefly(decision.packageName, 2000L)
-            withContext(Dispatchers.Main) {
-                performInstantSiteRedirect(decision)
-            }
+            val sent = withContext(Dispatchers.Main) { performInstantSiteRedirect(decision) }
+            if (sent) recordRedirect(decision)
             return
         }
 
@@ -295,9 +295,8 @@ class BlockAccessibilityService : AccessibilityService() {
             if (decision.featureBlocked != FeatureTarget.FEED) {
                 logBlockedAttempt(decision.packageName, decision.appName)
             }
-            withContext(Dispatchers.Main) {
-                performInstantFeatureRedirect(decision)
-            }
+            val sent = withContext(Dispatchers.Main) { performInstantFeatureRedirect(decision) }
+            if (sent) recordRedirect(decision)
             return
         }
 
@@ -305,8 +304,18 @@ class BlockAccessibilityService : AccessibilityService() {
         launchOverlay(decision)
     }
 
-    private fun performInstantSiteRedirect(decision: BlockRuleEngine.BlockDecision) {
-        val safeUrl = decision.safeRedirectUrl ?: return
+    // Record accepted actions separately. They are not choices, XP, or minutes saved.
+    private suspend fun recordRedirect(decision: BlockRuleEngine.BlockDecision) {
+        behaviorDao.insertEvent(com.focusforge.domain.model.BehaviorEvent(
+            eventType = com.focusforge.domain.model.BehaviorEventType.AUTO_REDIRECT,
+            packageName = decision.packageName,
+            appName = if (decision.blockedSitePattern == null) decision.appName else "Browser",
+            detail = decision.featureBlocked?.name?.lowercase() ?: "website"
+        ))
+    }
+
+    private fun performInstantSiteRedirect(decision: BlockRuleEngine.BlockDecision): Boolean {
+        val safeUrl = decision.safeRedirectUrl ?: return false
         val navigated = runCatching {
             val viewIntent = Intent(Intent.ACTION_VIEW, safeUrl.toUri()).apply {
                 setPackage(decision.packageName)
@@ -318,15 +327,14 @@ class BlockAccessibilityService : AccessibilityService() {
 
         if (navigated) {
             showToast("Blocked ${decision.appName} - returned to safe page")
-        } else {
-            safePerformBack()
         }
+        return navigated || safePerformBack()
     }
 
-    private fun performInstantFeatureRedirect(decision: BlockRuleEngine.BlockDecision) {
-        val root = rootInActiveWindow ?: return
+    private fun performInstantFeatureRedirect(decision: BlockRuleEngine.BlockDecision): Boolean {
+        val root = rootInActiveWindow ?: return false
         // The user may have switched apps during the asynchronous rule lookup.
-        if (root.packageName?.toString() != decision.packageName) return
+        if (root.packageName?.toString() != decision.packageName) return false
         val metrics = resources.displayMetrics
         val screenW = metrics.widthPixels.coerceAtLeast(1)
         val screenH = metrics.heightPixels.coerceAtLeast(1)
@@ -338,24 +346,26 @@ class BlockAccessibilityService : AccessibilityService() {
                 if (decision.featureBlocked != FeatureTarget.FEED) {
                     showToast("Blocked ${decision.featureBlocked?.name?.lowercase()} - opening DMs")
                 }
-                return
+                return true
             }
-            if (decision.featureBlocked == FeatureTarget.FEED) return
+            if (decision.featureBlocked == FeatureTarget.FEED) return false
         }
 
         if (decision.packageName == "com.google.android.youtube" &&
             AccessibilityNodeMatcher.tryClickYouTubeHome(root, screenW, screenH)
         ) {
             showToast("Blocked by FocusForge")
-            return
+            return true
         }
 
         if (decision.featureBlocked != FeatureTarget.FEED || decision.packageName != "com.instagram.android") {
             if (safePerformBack()) {
                 val label = decision.featureBlocked?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Feature"
                 showToast("$label blocked by FocusForge")
+                return true
             }
         }
+        return false
     }
 
     private fun safePerformBack(): Boolean {

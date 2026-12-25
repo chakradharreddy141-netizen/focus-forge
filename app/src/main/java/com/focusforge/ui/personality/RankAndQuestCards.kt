@@ -5,6 +5,8 @@ import com.focusforge.ui.components.tactile
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -53,24 +55,7 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
         Text(if (left > 0) "$left min left today" else "Daily goal reached", style = MaterialTheme.typography.titleLarge)
         Text("Last 7 days · $days at your ${plan.goal} min goal · $exits " +
             if (exits == 1) "exit" else "exits", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (i in 6 downTo 0) {
-                val date = today.date.minusDays(i.toLong())
-                val minutes = recent.firstOrNull { it.date == date }?.focusMinutes ?: 0
-                Column(Modifier.weight(1f),horizontalAlignment = Alignment.CenterHorizontally) {
-                    val ink = MaterialTheme.colorScheme.primary
-                    Canvas(Modifier.size(30.dp)) {
-                        val circle = size.copy(width = size.width - 8f, height = size.height - 8f)
-                        val pen = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-                        drawArc(ink.copy(.16f),0f,360f,false,Offset(4f,4f),circle,style = pen)
-                        drawArc(ink,-90f,360f * (minutes.toFloat()/plan.goal.coerceAtLeast(1)).coerceIn(0f,1f),
-                            false,Offset(4f,4f),circle,style = pen)
-                    }
-                    Text(date.dayOfWeek.name.take(2), style = MaterialTheme.typography.labelSmall)
-                    Text(if (minutes > 0) "${minutes}m" else "–", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
+        WeeklyGrove(today.date, recent, plan.goal)
         TextButton(onClick = { expanded = !expanded }) {
             Text(if (expanded) "Close breakdown" else "+${report.dailyXp.totalXp} XP today · How it adds up")
         }
@@ -262,4 +247,68 @@ internal fun OfflineQuestDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+/** Each tree is a real day. Missing data stays empty and short sessions still leave a mark. */
+@Composable
+private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLog>, goal: Int) {
+    val dates = (6L downTo 0L).map { last.minusDays(it) }
+    var selected by rememberSaveable(last.toString()) { mutableIntStateOf(6) }
+    val colors = MaterialTheme.colorScheme
+    val pine = if (colors.surface.red > .5f) Color(0xff166457) else Color(0xff86D8BB)
+    val gold = colors.primary
+    val faint = colors.onSurface.copy(.24f)
+    val ticks = listOf(.73f,.68f,.72f,.79f,.76f,.66f,.70f)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .background(Brush.verticalGradient(listOf(pine.copy(.06f),pine.copy(.14f)))).padding(10.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            dates.forEachIndexed { index, date ->
+                val day = history.find { it.date == date }
+                val minutes = day?.focusMinutes ?: 0
+                val ratio = (minutes.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f,1f)
+                val height by animateFloatAsState(ratio, spring(.85f, 185f), label = "Growth")
+                val chosen = index == selected
+                val ink = if (ratio >= 1) pine else gold
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (chosen) gold.copy(.13f) else Color.Transparent)
+                    .clickable { selected = index }
+                    .semantics(mergeDescendants = true) {
+                        this.selected = chosen
+                        contentDescription = "$date, $minutes minutes, ${day?.totalXpEarnedToday ?: 0} XP"
+                    }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Canvas(Modifier.fillMaxWidth().height(60.dp)) {
+                        val x = size.width / 2
+                        val y = size.height * ticks[index]
+                        val left = size.height * ((ticks.getOrElse(index-1) { ticks[index] } + ticks[index]) / 2)
+                        val right = size.height * ((ticks.getOrElse(index+1) { ticks[index] } + ticks[index]) / 2)
+                        drawLine(faint, Offset(0f,left), Offset(x,y), 1.dp.toPx())
+                        drawLine(faint, Offset(x,y), Offset(size.width,right), 1.dp.toPx())
+                        if (minutes > 0) {
+                            val h = size.height * (.16f + .45f * height)
+                            drawLine(ink, Offset(x,y), Offset(x,y-h), 1.4.dp.toPx())
+                            repeat(3) { tier ->
+                                val r = minOf(size.width * .37f, h * (.18f + tier*.053f))
+                                val apex = y - h + h*.2f*tier
+                                drawPath(Path().apply {
+                                    moveTo(x,apex)
+                                    lineTo(x+r,apex+.38f*h)
+                                    lineTo(x-r,apex+.38f*h)
+                                    close()
+                                }, ink.copy(.9f - .1f*tier))
+                            }
+                        } else drawCircle(faint, 2.dp.toPx(), Offset(x,y))
+                        if ((day?.resistedCount ?: 0) > 0) drawCircle(gold, 2.5.dp.toPx(), Offset(x,size.height*.93f))
+                    }
+                    Text(date.dayOfWeek.name.take(2), style = MaterialTheme.typography.labelSmall,
+                        color = if (chosen) gold else colors.onSurfaceVariant)
+                }
+            }
+        }
+        val date = dates[selected]
+        val day = history.find { it.date == date }
+        Text("${date.format(DateTimeFormatter.ofPattern("EEE d"))}  ·  ${day?.focusMinutes ?: 0} min  ·  +${day?.totalXpEarnedToday ?: 0} XP",
+            Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleSmall)
+        Text("Trees grow with focus. A dot below marks a choice to leave.", style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant)
+    }
 }

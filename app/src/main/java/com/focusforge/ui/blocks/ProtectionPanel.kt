@@ -2,6 +2,13 @@ package com.focusforge.ui.blocks
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import com.focusforge.domain.engine.routineLabel
+import com.focusforge.domain.engine.nextBoundary
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,37 +73,65 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
     val due = rules.filter { it.lockedAt(now.toInstant()) || BlockRuleEngine.isWithinSchedule(
         it.scheduleStart, it.scheduleEnd, it.daysOfWeek, now.toLocalTime(), now.dayOfWeek) }
     val budgetMissing = !usage && rules.any { it.blockType == BlockType.TIME_BUDGET }
+    val ready = access && connected && overlay && !budgetMissing
     val title = when {
-        rules.isEmpty() -> "Choose an app below"
-        !access -> "Blocking off · Enable accessibility"
-        !connected -> "Blocking off · Service disconnected"
-        !overlay -> "Setup incomplete · Allow overlays"
+        !access -> "Accessibility is off"
+        !connected -> "Reconnect the service"
+        !overlay -> "Allow display over apps"
         budgetMissing -> "Limits need usage access"
-        due.isEmpty() -> "Outside scheduled hours"
-        else -> "Blocker connected"
+        rules.isEmpty() -> "Choose an app"
+        due.isEmpty() -> "Outside your hours"
+        else -> "Service connected"
     }
-    ForgeCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            val ready = access && connected && overlay && !budgetMissing
-            val status = when {
-                rules.isEmpty() || (ready && due.isEmpty()) -> MaterialTheme.colorScheme.onSurfaceVariant
-                !ready -> MaterialTheme.colorScheme.primary
-                MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f -> androidx.compose.ui.graphics.Color(0xff83dabe)
-                else -> androidx.compose.ui.graphics.Color(0xff176653)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Canvas(Modifier.size(16.dp)) {
-                    drawCircle(status.copy(.48f), style = Stroke(1.dp.toPx()))
-                    drawCircle(status, size.minDimension * .25f)
+    val names = rules.map { it.routineLabel() }.distinct()
+    val next = rules.mapNotNull { rule -> rule.nextBoundary(now)?.let { rule to it } }.minByOrNull { it.second }
+    val heading = when {
+        rules.isEmpty() -> "Start small"
+        names.size == 1 -> names.first()
+        else -> "Your routines"
+    }
+    val dark = MaterialTheme.colorScheme.surface.let { it.red + it.green + it.blue < 1.5f }
+    val start = when {
+        !dark -> if (ready) Color(0xffd5ede6) else Color(0xffffe6d0)
+        !ready -> Color(0xff472b27)
+        names.singleOrNull() == "Wind down" -> Color(0xff292b50)
+        else -> Color(0xff143f3a)
+    }
+    val status = when {
+        !ready -> MaterialTheme.colorScheme.primary
+        dark -> Color(0xff89e1cb)
+        else -> Color(0xff155c51)
+    }
+    val top by androidx.compose.animation.animateColorAsState(start, label = "Connection")
+    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) {
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(top, MaterialTheme.colorScheme.surface)))
+            .padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Canvas(Modifier.size(12.dp)) {
+                    drawCircle(status.copy(.6f), style = Stroke(1.dp.toPx()))
+                    drawCircle(status, size.minDimension * .23f)
                 }
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(if (rules.isEmpty()) "No app rules yet" else title, style = MaterialTheme.typography.labelLarge, color = status)
             }
-            if (rules.any { it.scheduleStart != null }) DayStrip(rules, now, status) { scheduling = true }
             Spacer(Modifier.height(5.dp))
+            Text(heading, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 35.sp)
+            if (rules.isNotEmpty()) {
+                val summary = rules.singleOrNull()?.let { it.displayName } ?: "${due.size} of ${rules.size} scheduled now"
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                if (next != null) {
+                    val (rule, boundary) = next
+                    val fmt = if (boundary.toLocalDate() == now.toLocalDate()) "HH:mm" else "EEE HH:mm"
+                    val label = if (rule in due) "until" else "from"
+                    Text("${rule.appName} scheduled $label ${boundary.format(java.time.format.DateTimeFormatter.ofPattern(fmt))}",
+                        style = MaterialTheme.typography.bodySmall)
+                    DayStrip(rules, now, status) { scheduling = true }
+                }
+            }
             val plan = context.choicePlan()
-            if (plan != null && now.toLocalDate() in plan.start..plan.end) {
-                Text("Pause plan · ${plan.label} · Edit in Insights", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary)
+            if (plan != null && now.toLocalDate() in plan.start..plan.end &&
+                rules.any { !it.isStrictMode && !it.lockedAt(now.toInstant()) &&
+                    (it.blockType != BlockType.FEATURE_ONLY || !state.instantFeatureBlock) }) {
+                Text("Pause plan · ${plan.label}", style = MaterialTheme.typography.bodySmall, color = status)
             }
             if (passes.isNotEmpty()) passes.forEach { pass ->
                 val parts = pass.key.split(":", limit = 3)
@@ -108,26 +143,42 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
                     TextButton(onClick = { vm.endPass(pass); refresh() }) { Text("End pass") }
                 }
             }
-            Text(if (rules.isEmpty()) "Tap + for other apps or daily limits." else "Scheduled now · ${due.size} of ${rules.size}",
-                style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { refresh(); check = true }) { Text(if (access && connected && overlay && !budgetMissing && due.isNotEmpty()) "Test blocking" else "Check setup") }
-                if (rules.isNotEmpty()) TextButton(onClick = { scheduling = true }) { Text("Schedules") }
+            if (rules.isEmpty()) {
+                Text("Pick a feed below or add a whole app with its own hours.", style = MaterialTheme.typography.bodyMedium)
+                Button({ vm.showAddRuleDialog() }, Modifier.padding(top = 10.dp)) { Text("Choose an app") }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = { refresh(); check = true }) { Text(if (ready) "Test" else "Set up") }
+                    TextButton(onClick = { scheduling = true }) { Text("Routines") }
+                }
             }
         }
     }
     if (check) AlertDialog(onDismissRequest = { check = false }, title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (ready && rules.isNotEmpty()) {
+                    var minute by remember { mutableIntStateOf(now.hour * 60 + now.minute) }
+                    val time = java.time.LocalTime.ofSecondOfDay(minute * 60L)
+                    Text("Preview today at $time", style = MaterialTheme.typography.titleMedium)
+                    Slider(minute.toFloat(), { minute = it.toInt() }, valueRange = 0f..1439f)
+                    rules.forEach { rule ->
+                        val on = rule.lockedAt(now.with(time).toInstant()) || BlockRuleEngine.isWithinSchedule(
+                            rule.scheduleStart, rule.scheduleEnd, rule.daysOfWeek, time, now.dayOfWeek)
+                        Text(rule.displayName + if (on) " · scheduled" else " · outside hours")
+                    }
+                    Text("Preview only. Passes, limits and permissions still apply.", style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                }
                 Text("Accessibility · " + if (access) "allowed" else "off")
                 Text("Service · " + if (connected) "connected" else "disconnected")
                 Text("Display over apps · " + if (overlay) "allowed" else "off")
-                rules.forEach { rule ->
-                    Text(rule.displayName + " · " + when {
-                        rule.lockedAt(now.toInstant()) -> "locked"
-                        rule in due -> "in schedule"
-                        else -> "outside schedule"
-                    })
+                if (ready) due.distinctBy { it.packageName }.forEach { rule ->
+                    val launch = context.packageManager.getLaunchIntentForPackage(rule.packageName)
+                    if (launch != null) OutlinedButton({ runCatching { context.startActivity(launch) } }) { Text("Open ${rule.appName}") }
+                    else Text("${rule.appName} isn’t available to launch here.")
                 }
                 Text(when {
                     !access -> "Open settings and turn on FocusForge in Accessibility. Return here to recheck."
@@ -150,8 +201,9 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
         }, dismissButton = { TextButton(onClick = { refresh() }) { Text("Recheck") } })
     if (scheduling) {
         val existing = remember { rules.singleOrNull()?.takeIf { it.scheduleStart != null && it.scheduleEnd != null } }
-        var profile by remember { mutableStateOf(Profile.STUDY) }
-        var custom by remember { mutableStateOf(existing != null) }
+        var profile by remember { mutableStateOf(Profile.entries.firstOrNull {
+            it.label == names.singleOrNull() } ?: Profile.ALWAYS) }
+        var custom by remember { mutableStateOf(existing?.routineLabel() == "My hours") }
         var from by remember { mutableStateOf(existing?.scheduleStart ?: java.time.LocalTime.of(9, 0)) }
         var until by remember { mutableStateOf(existing?.scheduleEnd ?: java.time.LocalTime.of(17, 0)) }
         var weekdays by remember { mutableStateOf(existing?.daysOfWeek?.takeIf { it.isNotEmpty() } ?: java.time.DayOfWeek.entries.toSet()) }
@@ -163,8 +215,8 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
             }
         }
         val valid = !custom || (from != until && weekdays.isNotEmpty())
-        var selected by remember { mutableStateOf(listOf<BlockRule>()) }
-        AlertDialog(onDismissRequest = { scheduling = false }, title = { Text("Set a schedule") }, text = {
+        var selected by remember { mutableStateOf(rules.takeIf { it.size == 1 && !it.first().lockedAt(now.toInstant()) }.orEmpty()) }
+        AlertDialog(onDismissRequest = { scheduling = false }, title = { Text("Choose hours") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Profile.entries.forEach { option ->
                     Row(Modifier.fillMaxWidth().clickable { custom = false; profile = option }, verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +265,7 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     listOf("00", "06", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
                 }
-                Text("Replaces the schedule on selected rules. All day keeps blocking enabled around the clock.",
+                Text("Replaces the schedule on selected rules. Everyday covers all 24 hours.",
                     Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
                 rules.forEach { rule ->
                     val editable = !rule.lockedAt(now.toInstant())

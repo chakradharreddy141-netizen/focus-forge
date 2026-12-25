@@ -63,12 +63,14 @@ internal fun PlatformShieldCard(
     activeCount: Int,
     initiallyExpanded: Boolean,
     packageId: String,
+    targets: Set<com.focusforge.domain.model.FeatureTarget>,
+    full: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
 
     val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "Expand")
-    com.focusforge.ui.components.ForgeCard {
+    Surface(color = if (activeCount > 0) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background, shape = MaterialTheme.shapes.large) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -91,7 +93,11 @@ internal fun PlatformShieldCard(
                             "Reddit" -> "Popular and Watch"
                             else -> "Choose features to block"
                         }
-                        else "$activeCount rule${if (activeCount > 1) "s" else ""} saved",
+                        else when {
+                            full -> "Whole app"
+                            targets.isEmpty() -> "Custom controls"
+                            else -> targets.joinToString("  ·  ") { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (activeCount > 0) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant

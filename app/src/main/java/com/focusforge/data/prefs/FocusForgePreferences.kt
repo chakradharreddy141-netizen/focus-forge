@@ -263,6 +263,73 @@ class FocusForgePreferences @Inject constructor(
         )
     }
 
+    // Device permissions, active timers and step counters stay on their original device.
+    private val portable by lazy {
+        mapOf(
+            Keys.APP_THEME_MODE.name to "string",
+            Keys.AMOLED_DARK.name to "boolean",
+            Keys.DYNAMIC_COLORS.name to "boolean",
+            Keys.UNLOCK_GRACE_MINUTES.name to "int",
+            Keys.ASK_JOURNAL_ON_UNLOCK.name to "boolean",
+            Keys.FOCUS_BLOCK_DISTRACTIONS.name to "boolean",
+            Keys.BEDTIME_ENABLED.name to "boolean",
+            Keys.BEDTIME_START_HOUR.name to "int",
+            Keys.BEDTIME_START_MINUTE.name to "int",
+            Keys.BEDTIME_END_HOUR.name to "int",
+            Keys.BEDTIME_END_MINUTE.name to "int",
+            Keys.GRAYSCALE_OVERLAY_CUE.name to "boolean",
+            Keys.INSTAGRAM_DMS_ONLY.name to "boolean",
+            Keys.YOUTUBE_STUDY_MODE.name to "boolean",
+            Keys.YOUTUBE_WHITELIST.name to "string",
+            Keys.INSTANT_FEATURE_BLOCK.name to "boolean",
+            Keys.AUTO_UPDATE_WALLPAPER.name to "boolean",
+            Keys.WALLPAPER_TEMPLATE.name to "string",
+            Keys.ADULT_SITE_SHIELD.name to "boolean",
+            Keys.CUSTOM_DETECTORS_JSON.name to "string",
+            Keys.YOUTUBE_AUTO_SKIP_ADS.name to "boolean",
+            Keys.ANALYSIS_CADENCE_DAILY.name to "boolean",
+            Keys.FEATURE_CHALLENGE_TYPE.name to "string",
+            Keys.FEATURE_HOLD_SEC.name to "int",
+            Keys.FEATURE_TARGET_STEPS.name to "int",
+            Keys.FEATURE_MATH_OP.name to "string",
+            Keys.FEATURE_MATH_DIFF.name to "string",
+            Keys.FEATURE_CUSTOM_SENTENCE.name to "string",
+            Keys.FLIP_THEME.name to "string",
+            Keys.FLIP_USE_24H.name to "boolean",
+            Keys.FLIP_SHOW_SECONDS.name to "boolean",
+            Keys.FLIP_SHOW_DATE.name to "boolean",
+            Keys.FLIP_KEEP_SCREEN_ON.name to "boolean",
+            Keys.FLIP_TICK_SOUND.name to "boolean",
+            Keys.FLIP_DISPLAY_STYLE.name to "string",
+            Keys.FLIP_FONT.name to "string",
+            Keys.FLIP_LANDSCAPE_SCALE.name to "float",
+            Keys.FLIP_BRIGHTNESS.name to "float",
+            Keys.FLIP_BURN_IN_PROTECTION.name to "boolean",
+            Keys.TODAY_INTENTION.name to "string",
+            Keys.TODAY_INTENTION_DATE.name to "string",
+            Keys.FLIP_WORLD_ZONES.name to "string",
+        )
+    }
+
+    internal suspend fun portableSettings() = context.dataStore.data.first().asMap()
+        .filterKeys { it.name in portable }.mapKeys { it.key.name }
+
+    internal suspend fun restoreSettings(values: Map<String, Any>) {
+        context.dataStore.edit { prefs ->
+            prefs.asMap().keys.filter { it.name in portable }.forEach { prefs.remove(it) }
+            values.forEach { (name, value) ->
+                when (portable[name]) {
+                    "string" -> prefs[stringPreferencesKey(name)] = value as String
+                    "boolean" -> prefs[booleanPreferencesKey(name)] = value as Boolean
+                    "int" -> prefs[intPreferencesKey(name)] = (value as Number).toInt()
+                    "float" -> prefs[floatPreferencesKey(name)] = (value as Number).toFloat()
+                    "long" -> prefs[longPreferencesKey(name)] = (value as Number).toLong()
+                    else -> error("Unknown setting")
+                }
+            }
+        }
+    }
+
     suspend fun getSnapshot(): FocusForgeSettings = settings.first()
 
     suspend fun update(block: (MutablePreferences) -> Unit) {

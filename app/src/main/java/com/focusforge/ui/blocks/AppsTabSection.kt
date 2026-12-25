@@ -41,7 +41,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { ProtectionPanel(state, viewModel) }
-        item {
+        if (featureRulesByPkg.isNotEmpty() || state.instagramDmsOnly || state.youtubeStudyMode) item {
             TextButton(onClick = { showResponse = !showResponse }, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("Blocked features", color = MaterialTheme.colorScheme.onSurface)
@@ -87,7 +87,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                                         state.featureMathOp,
                                         state.featureMathDiff
                                     )
-                                    Text("Feature Challenge: $summary")
+                                    Text("Edit · $summary")
                                 }
                             }
                         }
@@ -119,7 +119,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         val ordered = platforms.sortedByDescending { it in enabled || (it == "com.instagram.android" && state.instagramDmsOnly) }
         ordered.forEachIndexed { index, pkg ->
             if (index == 0 || (pkg !in enabled && ordered[index - 1] in enabled)) {
-                item { Text(if (pkg in enabled) "Feature controls" else "Choose features to block", style = MaterialTheme.typography.titleMedium) }
+                item { Text(if (pkg in enabled) "Your apps" else "More apps", style = MaterialTheme.typography.titleMedium) }
             }
             item(key = pkg) {
                 when (pkg) {
@@ -128,7 +128,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                         val targets = featureRulesByPkg[pkg] ?: emptySet()
                         val activeCount = targets.size + (if (state.instagramDmsOnly) 1 else 0) + (if (isFull) 1 else 0)
 
-                        PlatformShieldCard("Instagram", "IG", Color(0xFFE1306C), activeCount, false, pkg) {
+                        PlatformShieldCard("Instagram", "IG", Color(0xFFE1306C), activeCount, false, pkg, targets, isFull) {
                             FeatureToggleRow(
                                 Icons.Default.Movie, "Block Reels", "Blocks Reels tab & full-screen Reels player",
                                 FeatureTarget.REELS in targets, !isFull
@@ -168,7 +168,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                             (if (state.youtubeAutoSkipAds) 1 else 0) + (if (isFull) 1 else 0)
                         var whitelistDraft by remember(state.youtubeWhitelistKeywords) { mutableStateOf(state.youtubeWhitelistKeywords) }
 
-                        PlatformShieldCard("YouTube", "YT", Color(0xFFFF0000), activeCount, false, pkg) {
+                        PlatformShieldCard("YouTube", "YT", Color(0xFFFF0000), activeCount, false, pkg, targets, isFull) {
                             FeatureToggleRow(
                                 Icons.Default.SlowMotionVideo, "Block Shorts", "Blocks Shorts tab & player, keeps normal videos working",
                                 FeatureTarget.SHORTS in targets, !isFull
@@ -219,7 +219,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                     "com.snapchat.android" -> {
                         val isFull = pkg in fullEnabledPkgs
                         val targets = featureRulesByPkg[pkg] ?: emptySet()
-                        PlatformShieldCard("Snapchat", "SC", Color(0xFFE6C600), targets.size + (if (isFull) 1 else 0), false, pkg) {
+                        PlatformShieldCard("Snapchat", "SC", Color(0xFFE6C600), targets.size + (if (isFull) 1 else 0), false, pkg, targets, isFull) {
                             FeatureToggleRow(
                                 Icons.Default.PlayCircle, "Block Spotlight & Discover", "Keeps Snaps & Chat working",
                                 FeatureTarget.FEED in targets, !isFull
@@ -235,7 +235,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                     "com.facebook.katana" -> {
                         val isFull = pkg in fullEnabledPkgs
                         val targets = featureRulesByPkg[pkg] ?: emptySet()
-                        PlatformShieldCard("Facebook", "FB", Color(0xFF1877F2), targets.size + (if (isFull) 1 else 0), false, pkg) {
+                        PlatformShieldCard("Facebook", "FB", Color(0xFF1877F2), targets.size + (if (isFull) 1 else 0), false, pkg, targets, isFull) {
                             FeatureToggleRow(
                                 Icons.Default.Movie, "Block Facebook Reels", "Blocks short-form video loops",
                                 FeatureTarget.REELS in targets, !isFull
@@ -261,7 +261,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                     "com.twitter.android" -> {
                         val isFull = pkg in fullEnabledPkgs
                         val targets = featureRulesByPkg[pkg] ?: emptySet()
-                        PlatformShieldCard("X (Twitter)", "X", Color(0xFF475569), targets.size + (if (isFull) 1 else 0), false, pkg) {
+                        PlatformShieldCard("X (Twitter)", "X", Color(0xFF475569), targets.size + (if (isFull) 1 else 0), false, pkg, targets, isFull) {
                             FeatureToggleRow(
                                 Icons.Default.DynamicFeed, "Block For You Feed", "Blocks algorithmic For You tab",
                                 FeatureTarget.FEED in targets, !isFull
@@ -282,7 +282,7 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
                     "com.reddit.frontpage" -> {
                         val isFull = pkg in fullEnabledPkgs
                         val targets = featureRulesByPkg[pkg] ?: emptySet()
-                        PlatformShieldCard("Reddit", "R", Color(0xFFFF4500), targets.size + (if (isFull) 1 else 0), false, pkg) {
+                        PlatformShieldCard("Reddit", "R", Color(0xFFFF4500), targets.size + (if (isFull) 1 else 0), false, pkg, targets, isFull) {
                             FeatureToggleRow(
                                 Icons.Default.Whatshot, "Block Popular & Watch", "Blocks Popular/Watch feeds",
                                 FeatureTarget.FEED in targets, !isFull
