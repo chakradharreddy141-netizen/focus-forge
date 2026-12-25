@@ -143,6 +143,7 @@ class PersonalArchive @Inject constructor(
         try {
             database.withTransaction {
                 populate(database.openHelper.writableDatabase, payload)
+                database.dailyProgressLogDao().reconcile(null)
                 changing = true
                 preferences.restoreSettings(payload.getJSONObject("settings").values())
                 applyQuick(payload.getJSONObject("personal").values())

@@ -71,135 +71,144 @@ fun HomeScreen(
         }
         return
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                com.focusforge.ui.components.Daymark(Modifier.size(28.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
-                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { editingPlan = true }) { Text("My plan") }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Settings",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            ActivePasses(viewModel, state.rules)
         }
-
-        val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
-        val inSession = state.isFocusActive || state.activeTimerState == com.focusforge.service.FocusTimerService.TimerState.PAUSED
-        val protectFirst = plan.protectFirst(state.activeRuleCount > 0) && !inSession && state.loaded
-        if (protectFirst) item(key = "dayWindow") {
-            Column {
-                DayWindow(state, plan, protection, viewModel, onNavigateToBlocks, editHours, onNavigateToStats)
-                HorizontalDivider()
-                com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
-            }
-        }
-        item(key = "timer") {
-            Column {
-                SessionReceipt(state, plan.goal)
-                var expand by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                if (protectFirst) {
-                    OutlinedButton({ expand = !expand }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                        Text(if (expand) "Hide timer" else if (state.todayFocusMinutes == 0) "Open focus timer" else "Focus timer   ·   ${state.todayFocusMinutes} min today")
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    com.focusforge.ui.components.Daymark(Modifier.size(28.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { editingPlan = true }) { Text("My plan") }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
-                androidx.compose.animation.AnimatedVisibility(!protectFirst || expand) {
-                    StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
-                }
             }
-        }
-        if (!inSession && state.loaded) {
-            if (!protectFirst) item(key = "protection") {
+
+            val protection = protectionState(hasAccess, state.isServiceRunning, hasOverlay, state.activeRuleCount)
+            val inSession = state.isFocusActive || state.activeTimerState == com.focusforge.service.FocusTimerService.TimerState.PAUSED
+            val protectFirst = plan.protectFirst(state.activeRuleCount > 0) && !inSession && state.loaded
+            if (protectFirst) item(key = "dayWindow") {
                 Column {
-                    ShieldSummary(state, protection, onNavigateToBlocks)
+                    DayWindow(state, plan, protection, onNavigateToBlocks, editHours, onNavigateToStats)
+                    HorizontalDivider()
                     com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
                 }
             }
-            item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights) }
-            if (state.medalDays > 0 && ranks) item {
-                ForgeCard(onClick = onNavigateToWorld) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        com.focusforge.ui.Medal(when { state.medalDays < 3 -> 1; state.medalDays < 7 -> 3
-                            state.medalDays < 30 -> 7; else -> 30 }, state.medalDays, true)
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(com.focusforge.domain.analytics.forestStage(state.medalDays), fontWeight = FontWeight.Bold)
-                            Text("Your world · ${state.medalDays} qualifying " + if (state.medalDays == 1) "day" else "days", style = MaterialTheme.typography.bodySmall)
+            val repair = state.activeRuleCount > 0 && protection != Protection.READY && !protectFirst
+            if (repair) item(key = "repair") { ShieldSummary(state, protection, onNavigateToBlocks) }
+            item(key = "timer") {
+                Column {
+                    SessionReceipt(state, plan.goal)
+                    var expand by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    if (protectFirst) {
+                        OutlinedButton({ expand = !expand }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(if (expand) "Hide timer" else if (state.todayFocusMinutes == 0) "Open focus timer" else "Focus timer   ·   ${state.todayFocusMinutes} min today")
                         }
-                        Icon(Icons.Outlined.ChevronRight, "Open Journey")
+                    }
+                    androidx.compose.animation.AnimatedVisibility(!protectFirst || expand) {
+                        StudyPanel(state, viewModel, plan, edit = { showIntentionDialog = true }, more = onNavigateToFocus)
                     }
                 }
             }
-        }
-        if (!inSession && state.activeStreaks.isNotEmpty()) {
-            item { ForgeSectionHeader(title = "Daily habits") }
-            items(state.activeStreaks.take(3), key = { it.id }) { streak ->
-                CalmRhythmRow(streak)
+            if (!inSession && state.loaded) {
+                if (!protectFirst) item(key = "protection") {
+                    Column {
+                        if (!repair) ShieldSummary(state, protection, onNavigateToBlocks)
+                        com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
+                    }
+                }
+                item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights) }
+                if (state.medalDays > 0 && ranks) item {
+                    ForgeCard(onClick = onNavigateToWorld) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            com.focusforge.ui.Medal(when { state.medalDays < 3 -> 1; state.medalDays < 7 -> 3
+                                state.medalDays < 30 -> 7; else -> 30 }, state.medalDays, true)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(com.focusforge.domain.analytics.forestStage(state.medalDays), fontWeight = FontWeight.Bold)
+                                Text("Your forest · ${state.medalDays} " + if (state.medalDays == 1) "pine" else "pines", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, "Open Journey")
+                        }
+                    }
+                }
+            }
+            if (!inSession && state.activeStreaks.isNotEmpty()) {
+                item { ForgeSectionHeader(title = "Daily habits") }
+                items(state.activeStreaks.take(3), key = { it.id }) { streak ->
+                    CalmRhythmRow(streak)
+                }
+            }
+
+            if (!inSession && state.topBlockedApps.isNotEmpty()) {
+                item {
+                    ForgeSectionHeader(
+                        title = "Most blocked today",
+                        action = {
+                            TextButton(onClick = onNavigateToBlocks) { Text("Edit rules") }
+                        }
+                    )
+                }
+                items(state.topBlockedApps, key = { it.id }) { log ->
+                    BlockedAppRow(log)
+                }
             }
         }
+    }
+    if (showIntentionDialog) IntentionEditor(state, viewModel) { showIntentionDialog = false }
+}
 
-        if (!inSession && state.topBlockedApps.isNotEmpty()) {
-            item {
-                ForgeSectionHeader(
-                    title = "Most blocked today",
-                    action = {
-                        TextButton(onClick = onNavigateToBlocks) { Text("Edit rules") }
-                    }
+@Composable
+private fun IntentionEditor(state: HomeUiState, viewModel: HomeViewModel, close: () -> Unit) {
+    var draft by remember(state.todayIntention) { mutableStateOf(state.todayIntention) }
+    AlertDialog(
+        onDismissRequest = { close() },
+        title = { Text("Today's intention") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "What would make this session worthwhile?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("Intention") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-            items(state.topBlockedApps, key = { it.id }) { log ->
-                BlockedAppRow(log)
+        },
+        confirmButton = {
+            Button(onClick = {
+                viewModel.setTodayIntention(draft)
+                close()
+            }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { close() }) {
+                Text("Cancel")
             }
         }
-    }
-
-    if (showIntentionDialog) {
-        var draft by remember(state.todayIntention) { mutableStateOf(state.todayIntention) }
-        AlertDialog(
-            onDismissRequest = { showIntentionDialog = false },
-            title = { Text("Today's intention") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "What would make this session worthwhile?",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        label = { Text("Intention") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    viewModel.setTodayIntention(draft)
-                    showIntentionDialog = false
-                }) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showIntentionDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
+    )
 }
 
 @Composable

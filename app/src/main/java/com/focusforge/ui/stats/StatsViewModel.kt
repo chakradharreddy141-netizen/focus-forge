@@ -132,7 +132,7 @@ class StatsViewModel @Inject constructor(
     fun syncUsage() {
         viewModelScope.launch {
             _isSyncing.value = true
-            usageStatsRepository.syncRecentDays(7)
+            usageStatsRepository.syncRecentDays(15)
             _isSyncing.value = false
         }
     }

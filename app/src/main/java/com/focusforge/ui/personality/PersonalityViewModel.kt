@@ -1,5 +1,6 @@
 package com.focusforge.ui.personality
 
+import com.focusforge.ui.dailyPlan
 import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
@@ -38,6 +39,7 @@ data class PersonalityUiState(
     val hasHealthConnectStepsPermission: Boolean = false,
     val record: com.focusforge.domain.analytics.PracticeRecord? = null,
     val windowEvents: List<BehaviorEvent> = emptyList(),
+    val protectionFirst: Boolean = false,
     val redirectsOnly: Boolean = false,
     val recentEvents: List<BehaviorEvent> = emptyList(),
     val review: com.focusforge.domain.analytics.ChoiceReview? = null,
@@ -147,6 +149,7 @@ class PersonalityViewModel @Inject constructor(
             hasActivityPermission = DeviceOptimizationHelper.hasActivityRecognitionPermission(context),
             healthConnectStatus = healthConnectStepSyncManager.getStatus(),
             hasHealthConnectStepsPermission = flags.third,
+            protectionFirst = context.dailyPlan().protectFirst(activeRules.isNotEmpty()),
             redirectsOnly = settings.instantFeatureBlock && activeRules.isNotEmpty() && activeRules.all {
                 it.blockType == com.focusforge.domain.model.BlockType.FEATURE_ONLY && !it.isStrictMode && !it.isNuclearMode
             },
@@ -181,36 +184,7 @@ class PersonalityViewModel @Inject constructor(
         val clean = note.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
-            val today = LocalDate.now()
-            val currentReport = uiState.value.report
-            val existing = dailyProgressLogDao.getForDate(today)
-            val baseLog = currentReport?.todayProgressLog?.takeIf { it.date == today } ?: existing ?: DailyProgressLog(date = today)
-            val updatedBreakdown = RankSystem.calculateDailyXp(
-                steps = baseLog.steps,
-                screenMinutes = baseLog.screenMinutes,
-                resistedCount = baseLog.resistedCount,
-                unlockedCount = baseLog.unlockedCount,
-                clearedRulesCount = currentReport?.unblockOrClearCountToday ?: 0,
-                activeRulesCount = maxOf(currentReport?.blockAdditionsToday ?: 0, 1),
-                focusMinutes = baseLog.focusMinutes,
-                offlineQuestNote = clean,
-                priorFocusDays = if (RankSystem.QUEST_RHYTHM_WEEK in baseLog.completedQuestIds) 2 else 0,
-                returnedToFocus = RankSystem.QUEST_RETURN in baseLog.completedQuestIds
-            )
-            val priorXp = dailyProgressLogDao.getAllLogsAscOnce()
-                .filter { it.date != today }
-                .sumOf { it.totalXpEarnedToday }
-            val newRank = RankSystem.rankForXp(priorXp + maxOf(updatedBreakdown.totalXp, existing?.totalXpEarnedToday ?: 0))
-            dailyProgressLogDao.recordProgress(
-                baseLog.copy(
-                    baseXp = updatedBreakdown.baseXp,
-                    questXp = updatedBreakdown.questXp,
-                    totalXpEarnedToday = updatedBreakdown.totalXp,
-                    completedQuestIds = updatedBreakdown.completedQuestIds,
-                    offlineQuestNote = clean,
-                    rankTitleAtEnd = newRank.currentRank.title
-                ), editingNote = true
-            )
+            dailyProgressLogDao.saveOfflineNote(LocalDate.now(), clean)
         }
     }
 

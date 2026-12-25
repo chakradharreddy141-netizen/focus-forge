@@ -126,6 +126,7 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     fun activePasses() = passes.currentPasses()
+    fun endPass(pass: com.focusforge.domain.engine.UnlockSessionManager.Pass) = passes.end(pass)
 
     private val todayDataFlow = currentDateFlow().flatMapLatest { today ->
         combine(

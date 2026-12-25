@@ -12,16 +12,16 @@ Keep YouTube for a lecture and block Shorts. Give yourself a minute to answer a 
 
 FocusForge runs offline with no ads, subscriptions or accounts. Its [Android manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 3.0.0 · Stable
+## FocusForge 3.1.0 · Stable
 
-[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v3.0.0/FocusForge-v3.0.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v3.0.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v3.1.0/FocusForge-v3.1.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v3.1.0)
 
-**Already on 2.6.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
+**Already on 3.0.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
 
 <p align="center">
-  <img src="docs/today-300.png" width="31%" alt="Today shows the YouTube Shorts rule and its overnight hours">
-  <img src="docs/week-300.png" width="31%" alt="The weekly review separates Focus from Freedom">
-  <img src="docs/world-300.png" width="31%" alt="A pine grows from a voluntary exit on a day without a timer">
+  <img src="docs/pass-310.png" width="31%" alt="Today shows the Clock pass countdown above the active Shorts schedule">
+  <img src="docs/week-310.png" width="31%" alt="Check marks, dashes and dots separate kept, missed and unreported days">
+  <img src="docs/rank-310.png" width="31%" alt="Rank shows 80 XP after an eight-day run across New Year">
 </p>
 
 ### One app, two different mornings
@@ -30,7 +30,13 @@ FocusForge runs offline with no ads, subscriptions or accounts. Its [Android man
 
 **I want to finish something.** Choose Focus in **My plan**. The timer comes first. Pause whenever you need to. Once one minute has elapsed, use **Done** to save completed minutes. You can change which screen comes first without resetting your plan.
 
-**Did this week go better?** Tap any day in **Journey → Week**. Focus means at least ten minutes of timer use. Freedom means choosing to leave a challenge or reporting that you followed your routine. Their combined total counts each date once. A blank day means there is no qualifying record. A warning indicates a connection or permission gap observed by the app. The absence of a warning cannot prove continuous coverage.
+**I opened a blocked app, then put the phone down.** Choosing to leave saves your decision and XP together, even if you never open Today that day. Your first exit of the day earns 10 XP. Other exits are counted without extra points. The update checks saved events and completed sessions for missed credit and keeps previously earned XP. Sessions that finish after midnight belong to the day they started.
+
+**I only needed a minute.** Today lists active passes above your normal routine, including passes for other apps and sites. Tap **End now** to close one early.
+
+**Did this week go better?** Pick a date in **Journey → Week** to mark a plan kept or missed. You can log last night the next morning, or tap the same answer again to clear it. Blank days stay unreported. With usage access, the screen-time comparison uses the previous seven full days against the week before, requiring at least three matching weekdays with activity in both weeks. A protection warning marks a connection or permission gap the app observed. You can hide a suggestion for a week.
+
+**What earns a tree?** Focus for at least ten minutes, choose to leave a challenge or report that you followed your plan. A check-in alone earns no XP.
 
 The forest grows by at most one pine per day. Review monthly milestones in **Journey → World**. To remove ranks, promotions and the forest from view, turn off **Settings → Appearance → Show game elements**. Earned XP stays on the phone.
 

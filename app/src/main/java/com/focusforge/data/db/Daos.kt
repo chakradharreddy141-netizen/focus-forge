@@ -246,6 +246,53 @@ interface FocusPlanDao {
 
 @Dao
 interface DailyProgressLogDao {
+    @Query("SELECT timestamp, eventType FROM behavior_events WHERE timestamp >= :since AND eventType IN ('URGE_RESISTED','APP_UNLOCKED')")
+    suspend fun choicesSince(since: Long): List<com.focusforge.domain.analytics.LedgerChoice>
+
+    @Query("SELECT * FROM focus_sessions WHERE status = 'COMPLETED' AND startedAt >= :since")
+    suspend fun finishedSince(since: Long): List<FocusSession>
+
+    @Query("SELECT * FROM daily_step_logs WHERE date >= :since")
+    suspend fun stepsSince(since: LocalDate): List<DailyStepLog>
+
+    @Insert
+    suspend fun saveChoice(choice: BehaviorEvent)
+
+    @Update
+    suspend fun saveSession(session: FocusSession)
+
+    @Transaction
+    suspend fun recordChoice(choice: BehaviorEvent) {
+        saveChoice(choice)
+        val zone = java.time.ZoneId.systemDefault()
+        reconcile(choice.timestamp.atZone(zone).toLocalDate())
+    }
+
+    @Transaction
+    suspend fun finishSession(session: FocusSession) {
+        saveSession(session)
+        if (session.status == SessionStatus.COMPLETED)
+            reconcile(session.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+    }
+
+    @Transaction
+    suspend fun reconcile(from: LocalDate?) {
+        val zone = java.time.ZoneId.systemDefault()
+        val day = java.time.LocalDate.now(zone)
+        val since = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE
+        val updates = com.focusforge.domain.analytics.reconcileDays(
+            day, zone, getAllLogsAscOnce(), choicesSince(since), finishedSince(since),
+            stepsSince(from ?: LocalDate.of(1970, 1, 1)), from ?: LocalDate.MIN
+        )
+        for (update in updates) upsert(update)
+    }
+
+    @Transaction
+    suspend fun saveOfflineNote(date: LocalDate, note: String) {
+        upsert((getForDate(date) ?: DailyProgressLog(date)).copy(offlineQuestNote = note))
+        reconcile(date)
+    }
+
     @Transaction
     suspend fun recordProgress(log: DailyProgressLog, editingNote: Boolean = false) {
         val previous = getForDate(log.date)
@@ -254,7 +301,10 @@ interface DailyProgressLogDao {
             (previous.offlineQuestNote != log.offlineQuestNote || previous.totalXpEarnedToday >= log.totalXpEarnedToday)
         ) return
         val keep = maxOf(previous?.totalXpEarnedToday ?: 0, log.totalXpEarnedToday)
-        upsert(log.copy(totalXpEarnedToday = keep, baseXp = keep - log.questXp))
+        upsert(log.copy(totalXpEarnedToday = keep, baseXp = keep - log.questXp,
+            resistedCount = maxOf(previous?.resistedCount ?: 0, log.resistedCount),
+            unlockedCount = maxOf(previous?.unlockedCount ?: 0, log.unlockedCount),
+            completedQuestIds = (previous?.completedQuestIds.orEmpty() + log.completedQuestIds).distinct()))
     }
 
     @Query("SELECT * FROM daily_progress_logs ORDER BY date DESC")

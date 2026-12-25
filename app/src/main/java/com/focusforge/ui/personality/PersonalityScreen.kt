@@ -121,7 +121,7 @@ fun PersonalityDashboardContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (ranksOnly) {
-            item { RankProgressHeroCard(report) }
+            item { RankProgressHeroCard(report, state.protectionFirst) }
             item {
                 var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {

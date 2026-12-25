@@ -81,7 +81,7 @@ fun StatsScreen(
         ) {
             item {
                 SceneHeader("Journey",
-                    "${state.todayBlockedCount} blocked today",
+                    state.today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")),
                     Modifier.fillMaxWidth()) {
                     IconButton(onClick = { viewModel.syncUsage() }, enabled = !state.isSyncing) {
                         if (state.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp)
@@ -90,11 +90,11 @@ fun StatsScreen(
                 }
             }
             item { com.focusforge.ui.PracticeSummary(state, onNavigateToBlocks, onNavigateToFocus, { onSelect(2) }) }
-            if (!state.blockingGoal || state.totalFocusMinutes > 0) {
+            if (!state.blockingGoal) {
                 item { com.focusforge.ui.Practice(state) }
                 item { com.focusforge.ui.WeeklyCard(state, onNavigateToBlocks) }
             }
-            if (!state.blockingGoal) item { PatternCard(state.patterns, onNavigateToBlocks) }
+
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onNavigateToStreaks, modifier = Modifier.weight(1f)) { Text("Habits") }
@@ -137,7 +137,7 @@ fun StatsScreen(
                 }
             }
 
-            item {
+            if (state.totalFocusMinutes > 0 || state.hasUsagePermission) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -146,7 +146,7 @@ fun StatsScreen(
                         modifier = Modifier.weight(1f),
                         label = "Today", glyph = Icons.Outlined.PhoneAndroid,
                         value = if (state.hasUsagePermission) formatMinutes(state.todayTotalMinutes) else "Off",
-                        detail = if (state.hasUsagePermission) "7d avg ${formatMinutes(state.weekTotalMinutes / 7)}" else "Set up",
+                        detail = if (state.hasUsagePermission) "Screen time" else "Set up",
                         onClick = if (state.hasUsagePermission) null else ({ DeviceOptimizationHelper.openUsageAccessSettings(context) })
                     )
                     ForgeMetricTile(

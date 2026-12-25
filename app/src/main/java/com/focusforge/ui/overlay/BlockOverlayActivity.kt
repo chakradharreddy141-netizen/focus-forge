@@ -58,6 +58,7 @@ class BlockOverlayActivity : ComponentActivity() {
 
     @Inject lateinit var unlockSessionManager: UnlockSessionManager
     @Inject lateinit var journalEntryDao: JournalEntryDao
+    @Inject lateinit var ledger: com.focusforge.data.db.DailyProgressLogDao
     @Inject lateinit var behaviorEventDao: BehaviorEventDao
     @Inject lateinit var dailyStepLogDao: DailyStepLogDao
     @Inject lateinit var preferences: FocusForgePreferences
@@ -200,16 +201,6 @@ class BlockOverlayActivity : ComponentActivity() {
                                         )
                                     }
                                     val stepsEarned = if (challengeType == UnlockChallenge.STEPS) targetSteps else 0
-                                    behaviorEventDao.insertEvent(
-                                        BehaviorEvent(
-                                            eventType = BehaviorEventType.APP_UNLOCKED,
-                                            packageName = pkgName,
-                                            appName = appName,
-                                            detail = resolvedReason,
-                                            mood = mood,
-                                            stepsEarned = stepsEarned
-                                        )
-                                    )
                                     if (stepsEarned > 0) {
                                         val today = LocalDate.now()
                                         val existing = dailyStepLogDao.getForDate(today)
@@ -223,6 +214,17 @@ class BlockOverlayActivity : ComponentActivity() {
                                             )
                                         )
                                     }
+                                    if (intent !== currentIntent) return@grant
+                                    ledger.recordChoice(
+                                        BehaviorEvent(
+                                            eventType = BehaviorEventType.APP_UNLOCKED,
+                                            packageName = pkgName,
+                                            appName = appName,
+                                            detail = resolvedReason,
+                                            mood = mood,
+                                            stepsEarned = stepsEarned
+                                        )
+                                    )
                                     if (intent !== currentIntent) return@grant
                                     when {
                                         blockedSite != null ->
@@ -248,7 +250,7 @@ class BlockOverlayActivity : ComponentActivity() {
             outcomeLogged = true
             // The wall finishes immediately. Let this one Room write finish on exit.
             lifecycleScope.launch(kotlinx.coroutines.NonCancellable) {
-                behaviorEventDao.insertEvent(
+                ledger.recordChoice(
                     BehaviorEvent(
                         eventType = BehaviorEventType.URGE_RESISTED,
                         packageName = pkgName,

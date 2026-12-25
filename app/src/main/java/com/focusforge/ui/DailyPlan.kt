@@ -124,8 +124,8 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
 @Composable
 fun WeeklyCard(state: StatsUiState, openBlocks: () -> Unit) {
     val plan = LocalContext.current.dailyPlan()
-    val week = weeklyReview(state.today, state.focusHistory,
-        if (state.hasUsagePermission) state.screenHistory else emptyMap(), plan.goal)
+    // Usage has its own paired-day comparison. Missing data must never imply a reduction.
+    val week = weeklyReview(state.today, state.focusHistory, emptyMap(), plan.goal)
     val date = DateTimeFormatter.ofPattern("MMM d")
     val repeated = remember(state.today, state.appAttempts) {
         com.focusforge.domain.analytics.repeatedDistraction(state.today, state.appAttempts)

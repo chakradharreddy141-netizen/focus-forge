@@ -88,7 +88,7 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
             }
             val exits = events.count { it.eventType == BehaviorEventType.URGE_RESISTED &&
                 it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() in start..end }
-            if (today <= end) Text(if (exits == 1) "1 voluntary exit" else "$exits voluntary exits", style = MaterialTheme.typography.bodySmall)
+            if (today <= end) Text(if (exits == 1) "You chose to leave once" else "You chose to leave $exits times", style = MaterialTheme.typography.bodySmall)
             val first = summarizeChecks(rows, start, start.plusDays(6)).typicalMinutes
             val last = summarizeChecks(rows, end.minusDays(6), end).typicalMinutes
             if (first != null && last != null && today >= end) {

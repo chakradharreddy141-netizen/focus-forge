@@ -111,7 +111,8 @@ internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, 
     val weeks = remember(state.events, state.today) {
         val zone = java.time.ZoneId.systemDefault()
         state.events.filter { it.eventType == com.focusforge.domain.model.BehaviorEventType.URGE_RESISTED }
-            .map { it.timestamp.atZone(zone).toLocalDate() }.distinct().size
+            .map { it.timestamp.atZone(zone).toLocalDate() }
+            .filter { it in state.today.minusDays(6)..state.today }.distinct().size
     }
     ForgeCard(modifier = Modifier.fillMaxWidth(), onClick = stats) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -141,11 +142,12 @@ internal fun TodayBoard(state: HomeUiState, plan: DailyPlan, stats: () -> Unit, 
             if (!state.acceptsPasses) return@Column
             HorizontalDivider()
             val pause = LocalContext.current.choicePlan()?.takeIf { state.today in it.start..it.end }
+            if (pause == null && state.events.count { it.eventType == com.focusforge.domain.model.BehaviorEventType.APP_UNLOCKED } < 2) return@Column
             Row(Modifier.fillMaxWidth().clickable(onClick = insights).heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Outlined.Timelapse, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f)) {
-                    Text(if (pause == null) "Try a pause plan" else "Pause plan · ${pause.label}",
+                    Text(if (pause == null) "Make next week easier" else "Pause plan · ${pause.label}",
                         fontWeight = FontWeight.SemiBold)
                     Text(pause?.response?.action ?: "Choose what to do when a block appears.",
                         style = MaterialTheme.typography.bodySmall)

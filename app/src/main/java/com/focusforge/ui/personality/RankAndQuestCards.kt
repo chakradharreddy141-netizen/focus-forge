@@ -41,7 +41,7 @@ import com.focusforge.domain.model.DailyProgressLog
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
+internal fun RankProgressHeroCard(report: PersonalityAnalysisReport, protectionFirst: Boolean) {
     val plan = androidx.compose.ui.platform.LocalContext.current.dailyPlan()
     val today = report.todayProgressLog
     val recent = report.dayHistory.filter { it.date in today.date.minusDays(6)..today.date }
@@ -52,10 +52,19 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Journey(report.rankProgress)
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
-        Text(if (left > 0) "$left min to your timer goal" else "Timer goal reached", style = MaterialTheme.typography.titleLarge)
-        Text("Last 7 days · $days at your ${plan.goal} min goal · $exits " +
+        val kept = com.focusforge.ui.reportDays(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0))
+        val practiced = kept.filter { it in today.date.minusDays(6)..today.date }.toSet() +
+            recent.filter { it.resistedCount > 0 || it.focusMinutes >= 10 }.map { it.date }
+        Text(if (protectionFirst) "Practice on ${practiced.size} of 7 days"
+            else if (left > 0) "$left min to your timer goal" else "Timer goal reached",
+            style = MaterialTheme.typography.titleLarge)
+        Text(if (protectionFirst) when (exits) {
+            0 -> "Your first choice to leave earns 10 XP each day."
+            1 -> "You chose to leave once this week."
+            else -> "You chose to leave $exits times this week."
+        } else "Last 7 days · $days at your ${plan.goal} min goal · $exits " +
             if (exits == 1) "exit" else "exits", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        WeeklyGrove(today.date, recent, plan.goal)
+        WeeklyGrove(today.date, recent, plan.goal, kept)
         TextButton(onClick = { expanded = !expanded }) {
             Text(if (expanded) "Close breakdown" else "+${report.dailyXp.totalXp} XP today · How it adds up")
         }
@@ -184,7 +193,12 @@ internal fun DayByDayHistoryCard(history: List<DailyProgressLog>) {
                         )
                         val notePart = log.offlineQuestNote.takeIf { it.isNotBlank() }?.let { " · \"$it\"" }.orEmpty()
                         Text(
-                            text = "${log.steps} steps · ${log.focusMinutes}m focus · ${log.resistedCount} resisted$notePart",
+                            text = listOfNotNull(
+                                log.steps.takeIf { it > 0 }?.let { "$it steps" },
+                                log.focusMinutes.takeIf { it > 0 }?.let { "$it min focused" },
+                                log.resistedCount.takeIf { it > 0 }?.let { "Chose to leave ×$it" },
+                                log.unlockedCount.takeIf { it > 0 }?.let { "Passes ×$it" }
+                            ).joinToString(" · ").ifEmpty { "No activity recorded" } + notePart,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -249,10 +263,9 @@ internal fun OfflineQuestDialog(
     )
 }
 
-/** Each tree is a real day. Missing data stays empty and short sessions still leave a mark. */
+/** The same practice threshold as Week and World. Short sessions still earn XP. */
 @Composable
-private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLog>, goal: Int) {
-    val kept = com.focusforge.ui.reportDays(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0))
+private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLog>, goal: Int, kept: Set<java.time.LocalDate>) {
     val dates = (6L downTo 0L).map { last.minusDays(it) }
     var selected by rememberSaveable(last.toString()) { mutableIntStateOf(6) }
     val colors = MaterialTheme.colorScheme
@@ -270,7 +283,7 @@ private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLo
                 val ratio = (minutes.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f,1f)
                 val height by animateFloatAsState(if (freedom) ratio.coerceAtLeast(.52f) else ratio, spring(.85f, 185f), label = "Growth")
                 val chosen = index == selected
-                val ink = if (freedom || ratio >= 1) pine else gold
+                val ink = if (freedom || minutes >= 10) pine else gold
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
                     .background(if (chosen) gold.copy(.13f) else Color.Transparent)
                     .clickable { selected = index }
@@ -285,7 +298,7 @@ private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLo
                         val right = size.height * ((ticks.getOrElse(index+1) { ticks[index] } + ticks[index]) / 2)
                         drawLine(faint, Offset(0f,left), Offset(x,y), 1.dp.toPx())
                         drawLine(faint, Offset(x,y), Offset(size.width,right), 1.dp.toPx())
-                        if (minutes > 0 || freedom) {
+                        if (minutes >= 10 || freedom) {
                             val h = size.height * (.16f + .45f * height)
                             drawLine(ink, Offset(x,y), Offset(x,y-h), 1.4.dp.toPx())
                             repeat(3) { tier ->
@@ -310,7 +323,7 @@ private fun WeeklyGrove(last: java.time.LocalDate, history: List<DailyProgressLo
         val day = history.find { it.date == date }
         Text("${date.format(DateTimeFormatter.ofPattern("EEE d"))}  ·  ${day?.focusMinutes ?: 0} min  ·  +${day?.totalXpEarnedToday ?: 0} XP",
             Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleSmall)
-        Text("Trees mark focus or freedom. A dot marks a choice to leave.", style = MaterialTheme.typography.bodySmall,
+        Text("Trees mark 10+ min of focus, a kept plan or a choice to leave. Gold dots mark exits.", style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
     }
 }

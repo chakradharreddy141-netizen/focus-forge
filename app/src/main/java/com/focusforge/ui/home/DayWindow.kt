@@ -28,12 +28,12 @@ import kotlin.math.*
 
 @Composable
 internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protection,
-                       vm: HomeViewModel, open: () -> Unit, edit: (Long) -> Unit, journey: () -> Unit) {
+                       open: () -> Unit, edit: (Long) -> Unit, journey: () -> Unit) {
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
     LifecycleResumeEffect(Unit) { now = ZonedDateTime.now(); onPauseOrDispose {} }
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(1000L * if (vm.activePasses().isEmpty()) 15 else 1)
+            kotlinx.coroutines.delay(60000L - System.currentTimeMillis() % 60000L + 75L)
             now = ZonedDateTime.now()
         }
     }
@@ -50,7 +50,6 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
         it.scheduleStart, it.scheduleEnd, it.daysOfWeek, now.toLocalTime(), now.dayOfWeek) } == true
     val next = chosen?.nextBoundary(now)
     val boundary = next?.format(DateTimeFormatter.ofPattern(if (next.toLocalDate() == dates) "HH:mm" else "EEE HH:mm"))
-    val pass = vm.activePasses().firstOrNull { it.key.split(":").getOrNull(1) == chosen?.packageName }
     val limit = chosen?.blockType == BlockType.TIME_BUDGET && !state.hasUsagePermission
     val ready = protection == Protection.READY && !limit
     val dark = plan.trigger == Trigger.NIGHT || chosen?.routineLabel() == "Wind down" || now.hour !in 6..17
@@ -60,7 +59,6 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
         state.activeRuleCount == 0 -> "Choose a distraction"
         !ready -> if (limit) "Allow usage access" else protection.title
         chosen == null -> "Website rules"
-        pass != null -> "Pass in progress"
         chosen.lockedAt(now.toInstant()) -> "Strict lock"
         !due -> if (boundary != null) "Starts $boundary" else "Outside hours"
         boundary != null -> "Until $boundary"
@@ -87,8 +85,6 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
             val detail = when {
                 state.activeRuleCount == 0 -> "Keep the parts you need. Pause the rest."
                 !ready -> if (limit) "Time limits need Android usage access." else protection.detail
-                pass != null -> "Pass for ${chosen?.appName} until " +
-                    Instant.ofEpochMilli(pass.expiresAt).atZone(now.zone).format(DateTimeFormatter.ofPattern("HH:mm"))
                 chosen?.lockedAt(now.toInstant()) == true -> boundary?.let { "Lock ends $it" } ?: "No temporary passes"
                 chosen?.scheduleStart != null && chosen.scheduleEnd != null ->
                     "${chosen.scheduleStart} – ${chosen.scheduleEnd}  ·  " + dayNames(chosen.daysOfWeek)
@@ -100,7 +96,7 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                val canEdit = ready && chosen != null && !chosen.lockedAt(now.toInstant()) && pass == null
+                val canEdit = ready && chosen != null && !chosen.lockedAt(now.toInstant())
                 Button({ if (canEdit) edit(checkNotNull(chosen).id) else open() }, Modifier.tactile(),
                     colors = ButtonDefaults.buttonColors(containerColor = light, contentColor = ink)) {
                     Text(if (canEdit) "Edit hours" else if (!ready) "Set up" else "Open Protect")
@@ -119,8 +115,8 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
             Text(if (exits + redirects == 0 && state.todayBlockedCount == 0) "No blocks recorded yet" else
                 buildList {
                     if (state.todayBlockedCount > 0) add("${state.todayBlockedCount} blocked")
-                    if (exits > 0) add("$exits left by choice")
-                    if (redirects > 0) add("$redirects automatic")
+                    if (exits > 0) add("You left $exits " + if (exits == 1) "time" else "times")
+                    if (redirects > 0) add("$redirects stopped automatically")
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyLarge)
         }

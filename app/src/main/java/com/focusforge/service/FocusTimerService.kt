@@ -41,6 +41,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class FocusTimerService : Service() {
 
+    @Inject lateinit var ledger: com.focusforge.data.db.DailyProgressLogDao
     @Inject lateinit var focusSessionDao: FocusSessionDao
     @Inject lateinit var unlockSessionManager: UnlockSessionManager
     @Inject lateinit var ambientSoundEngine: AmbientSoundEngine
@@ -368,7 +369,7 @@ class FocusTimerService : Service() {
             } else {
                 (elapsedMs.value.coerceAtLeast(0L) / 60_000L).toInt()
             }
-            focusSessionDao.updateSession(active.copy(
+            ledger.finishSession(active.copy(
                 completedMinutes = recordedMinutes,
                 status = if (completed && recordedMinutes > 0) SessionStatus.COMPLETED else SessionStatus.ABANDONED
             ))

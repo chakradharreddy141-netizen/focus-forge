@@ -12,6 +12,10 @@ Choose a single problem before starting. One example is watching Shorts after go
 
 At the same time each evening, tap the check-in on Today. Record time spent scrolling when you meant to be doing something else. Use a consistent definition. Skipped days stay blank. A zero means you believe there really were zero minutes.
 
+In **Journey → Week**, tap a day to mark your routine kept or missed. A full 30-day check-in supplies that day's answer. A quick mark alone does not add an estimate to the 30-day review.
+
+The screen-time comparison in Week uses Android usage records. It compares the last seven full calendar days with the seven before them. It requires at least three matching weekdays with usable activity on both sides. Your private estimate of unwanted scrolling is a separate measure.
+
 Each week, look at the days separately. A voluntary exit and an automatic redirect have different meanings. Multiple blocks might reflect more attempts, a stronger rule or a detection issue. Avoid using block counts as a time-saved estimate.
 
 If a rule interferes with something important, narrow its hours or scope. Note when you made the change. You can stop at any time. Deleting the review removes its check-ins. Separate XP, sessions and rule history remain.
