@@ -50,7 +50,11 @@ internal fun reconcileDays(
             unlockedCount = passes, clearedRulesCount = 0, activeRulesCount = 0, focusMinutes = focus,
             offlineQuestNote = previous.offlineQuestNote,
             priorFocusDays = (1L..6L).count { (minutes[date.minusDays(it)] ?: 0) >= 10 },
-            returnedToFocus = returned, resumedAfterBreak = comeback
+            returnedToFocus = returned, resumedAfterBreak = comeback,
+            planKept = RankSystem.QUEST_PLAN in previous.completedQuestIds,
+            priorKeptDays = (1L..6L).count {
+                RankSystem.QUEST_PLAN in old[date.minusDays(it)]?.completedQuestIds.orEmpty()
+            }
         )
         val xp = RankSystem.preserveEarned(calculated, previous.totalXpEarnedToday)
         lifetime += xp.totalXp

@@ -8,6 +8,12 @@ Choose a single problem before starting. One example is watching Shorts after go
 2. In **Protect**, verify the hours and permissions. Try opening the distracting feed, then try a task you want to keep, such as playing a lecture. Record any unexpected interruption.
 3. Under **Journey → Insights**, start your private 30-day review. Enter an honest estimate of unwanted scrolling minutes. Use **Unsure** if you did not test the blocker.
 
+## What counts
+
+The weekly routine question and the full review share the same daily answer. A check-in records the instruction shown at the time. Changing routines does not relabel earlier answers. Entries from versions without the original instruction say **Previous plan** and stay out of same-routine comparisons. The 30-day first/last-week comparison uses all reported days in those windows, so take any plan change into account.
+
+The review shows the median unwanted scrolling on kept and missed days for the current plan when each has three or more entries. It also flags repeated missed blocks or interruptions in recent responses. These are personal observations. They do not establish a cause.
+
 ## Days 2–29
 
 At the same time each evening, tap the check-in on Today. Record time spent scrolling when you meant to be doing something else. Use a consistent definition. Skipped days stay blank. A zero means you believe there really were zero minutes.

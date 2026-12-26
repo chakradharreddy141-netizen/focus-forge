@@ -12,31 +12,33 @@ Keep YouTube for a lecture and block Shorts. Give yourself a minute to answer a 
 
 FocusForge runs offline with no ads, subscriptions or accounts. Its [Android manifest](app/src/main/AndroidManifest.xml) requests no internet access.
 
-## FocusForge 3.1.0 · Stable
+## FocusForge 3.2.0 · Stable
 
-[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v3.1.0/FocusForge-v3.1.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v3.1.0)
+[Download FocusForge for Android](https://github.com/chakradharreddy141-netizen/focus-forge/releases/download/v3.2.0/FocusForge-v3.2.0.apk) · [Release notes](https://github.com/chakradharreddy141-netizen/focus-forge/releases/tag/v3.2.0)
 
-**Already on 3.0.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
+**Already on 3.1.0?** Open the APK and choose **Update**. Keep the app installed and its storage intact. If Android asks you to uninstall, cancel and check the package and signature. The configuration export does not include your history.
 
 <p align="center">
-  <img src="docs/pass-310.png" width="31%" alt="Today shows the Clock pass countdown above the active Shorts schedule">
-  <img src="docs/week-310.png" width="31%" alt="Check marks, dashes and dots separate kept, missed and unreported days">
-  <img src="docs/rank-310.png" width="31%" alt="Rank shows 80 XP after an eight-day run across New Year">
+  <img src="docs/week-320.png" width="31%" alt="A week of bedtime check-ins with a comparison of matching days">
+  <img src="docs/rank-320.png" width="31%" alt="First light III with the original 300 XP">
+  <img src="docs/settings-320.png" width="31%" alt="Settings shows the two blocking permissions and connection state">
 </p>
 
 ### One app, two different mornings
 
-**I want to stop scrolling.** Choose Protect in **Today → My plan**. The first screen shows a rule, its hours and any missing access. Tap **Edit hours** to change just that rule, or open Protect to see them all. The extra night lock under Settings applies to whole apps and daily limits. Your Shorts and Reels hours remain independent.
+**I want to stop scrolling.** Choose Protect in **Today → My plan**. The first screen shows a rule, its hours and any missing access. Open **Protect → Edit hours** to adjust one rule or several. The extra night lock under Settings applies to whole apps and daily limits. Your Shorts and Reels hours remain independent.
 
 **I want to finish something.** Choose Focus in **My plan**. The timer comes first. Pause whenever you need to. Once one minute has elapsed, use **Done** to save completed minutes. You can change which screen comes first without resetting your plan.
 
-**I opened a blocked app, then put the phone down.** Choosing to leave saves your decision and XP together, even if you never open Today that day. Your first exit of the day earns 10 XP. Other exits are counted without extra points. The update checks saved events and completed sessions for missed credit and keeps previously earned XP. Sessions that finish after midnight belong to the day they started.
+**I opened a blocked app, then put the phone down.** Choosing to leave saves your decision and XP together, even if you never open Today that day. Your first exit of the day earns 10 XP unless your kept plan already covers it. Other exits are counted without extra points. The update checks saved events and completed sessions for missed credit and keeps previously earned XP. Sessions that finish after midnight belong to the day they started.
 
 **I only needed a minute.** Today lists active passes above your normal routine, including passes for other apps and sites. Tap **End now** to close one early.
 
-**Did this week go better?** Pick a date in **Journey → Week** to mark a plan kept or missed. You can log last night the next morning, or tap the same answer again to clear it. Blank days stay unreported. With usage access, the screen-time comparison uses the previous seven full days against the week before, requiring at least three matching weekdays with activity in both weeks. A protection warning marks a connection or permission gap the app observed. You can hide a suggestion for a week.
+**Did this week go better?** Pick a date in **Journey → Week** to mark a plan kept or missed. You can log last night the next morning, or tap the same answer again to clear it. Blank days stay unreported. With usage access, the screen-time comparison uses the previous seven full days against the week before, requiring at least three matching weekdays with activity in both weeks. A protection warning marks a connection or permission gap the app observed. You can hide a suggestion for a week or a month. Changing your plan leaves previous answers attached to their original instructions. Older entries without a saved prompt appear as **Previous plan**.
 
-**What earns a tree?** Focus for at least ten minutes, choose to leave a challenge or report that you followed your plan. A check-in alone earns no XP.
+**What earns a tree?** Focus for at least ten minutes, choose to leave a challenge or report that you followed your plan. A kept routine logged that day or the following day earns 20 XP, including any 10 XP from choosing to leave. Keeping your routine on at least four of the previous six days adds a 15 XP bonus on a qualifying day. Older entries can still be edited. Edits never take away points or pay twice.
+
+**What happened to my rank?** The 18 levels now use the landscape chapters, from First light to Aurora. The XP thresholds and existing history stay in place. Bronze 3, for example, is now First light III. No account or transfer is required.
 
 The forest grows by at most one pine per day. Review monthly milestones in **Journey → World**. To remove ranks, promotions and the forest from view, turn off **Settings → Appearance → Show game elements**. Earned XP stays on the phone.
 
@@ -44,9 +46,9 @@ The forest grows by at most one pine per day. Review monthly milestones in **Jou
 
 **Scrolling at bedtime?** Pick *When I should be asleep*, then *Block Shorts*. Setup suggests Wind down, from 22:00 to 07:00. Choose different hours before saving. Under **Protect → Edit hours**, select an app, a weekday preset or your own hours. Friday night ends on Saturday morning. Review which rules you selected before applying changes.
 
-**Check your protection.** A saved rule still needs the Android permissions listed in Protect. Once connected, tap **Test** to preview today's hours. Open the app from the test panel to check the real result. A schedule preview cannot verify third-party layouts, limits or temporary passes.
+**Check your protection.** A saved rule still needs the Android permissions listed in Protect. Check for an unavailable app before relying on the schedule. With permissions on and the rule in its active hours, open **Protect → Check rules**, launch the app and try the selected feed. Return to FocusForge and tell it whether the block worked. A connected service, an observed block screen and your confirmation are shown separately. Test results stay on that device for seven days, and a changed schedule or target needs another check.
 
-**Choose how to respond.** Feeds go back immediately by default. Switch to a challenge under **Protect → Blocked features** to allow a short pass. Completing a challenge lets you continue without a journal label. Repeated opens can add a few seconds to future holds if you enable **Settings → Passes & night lock → Slow repeated opens**. You can end an active pass early.
+**Choose how to respond.** Feeds go back immediately by default. Switch to a challenge under **Protect → When a feed opens** to allow a short pass. Completing a challenge lets you continue without a journal label. Repeated opens can add a few seconds to future holds if you enable **Settings → Passes & night lock → Slow repeated opens**. You can end an active pass early.
 
 **Try one change.** In **Journey → Insights**, automatic redirects count separately from decisions and earn no XP. For eligible challenges, choose a four-hour window, a response and an optional one-minute pass limit. After seven days, review the results against the previous week when enough choices exist. Strict rules stay strict.
 
@@ -122,8 +124,8 @@ Inspects active browser URL bars locally across Chrome, Brave, Edge, Firefox, Op
 
 ### 6. 18-Tier Discipline Ranks, Quests, Protection & Backup
 - **Screen Time Analytics**: Uses `UsageStatsManager` to track merged foreground intervals, 7-day history, and daily budget enforcement (`StatsScreen`).
-- **Personal progress**. Tap the medal on Today to check the last seven days, XP earned today and the next of 18 ranks. Swipe through the chapters and tap **How it adds up** for today’s breakdown. Missing a day costs nothing. There is no public leaderboard.
-- **Daily XP**. Each completed focus minute earns 1 XP up to 120 minutes. The first resisted distraction earns 10 XP. Every 1,000 steps earns 4 XP up to 12,000 steps. Passive phone use and simply adding a rule earn nothing.
+- **Personal progress**. Tap your XP on Today to check the last seven days, XP earned today and the next of 18 ranks. Swipe through the chapters and tap **How it adds up** for today’s breakdown. Missing a day costs nothing. There is no public leaderboard.
+- **Daily XP**. Each completed focus minute earns 1 XP up to 120 minutes. The first exit earns 10 XP toward that day’s 20 XP routine credit. Every 1,000 steps earns 4 XP up to 12,000 steps. Passive phone use and simply adding a rule earn nothing.
 - **Milestones**. Earn another 20, 35 and 55 XP at 10, 25 and 45 total focus minutes respectively. An optional 6,000-step goal adds 40 XP. Logging one offline activity earns 10 XP. Editing it does not award a second bonus. Complete ten minutes today and on two other days in the last seven for 15 XP. Start a session within 15 minutes of choosing to leave a challenge and finish at least five minutes for 10 XP. Each bonus pays once per day. Five qualifying days in seven adds 15 XP once for the day. After two full days away, five focus minutes earn a 10 XP return bonus. Existing XP totals are protected when scoring changes.
 - **Bedtime Guardian**: Scheduled overnight wind-down protection window wrapping accurately across midnight.
 - **Panic Rescue**: Built-in breathing exercise and urge-surfing reset screen.

@@ -90,6 +90,7 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
                         }
                     }
                 }
+                if (lead != "protect") {
                 Text("Daily focus target", fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(10, 25, 50).forEach { n ->
@@ -100,6 +101,11 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
                 listOf("After breakfast", "After lunch", "After dinner", "Anytime").forEach { option ->
                     FilterChip(cue == option, { cue = option }, { Text(option) }, Modifier.fillMaxWidth())
                 }
+                }
+                if (lead == "protect") {
+                    Text("Your routine", fontWeight = FontWeight.Bold)
+                    Text("Rule hours stay as saved in Protect.", style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = { picking = !picking }) {
                     Text(trigger?.moment ?: "Choose a distraction trigger")
                 }
@@ -109,13 +115,14 @@ fun PlanDialog(onClose: () -> Unit, onboarding: Boolean = false, selected: Trigg
                     }
                     TextButton(onClick = { trigger = null; picking = false }) { Text("No prompt") }
                 }
-                Text(trigger?.action ?: "You can split the target into shorter sessions.",
+                Text(trigger?.action ?: if (lead == "protect") "Your limits remain in Protect." else "You can split the target into shorter sessions.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }, confirmButton = {
             Button(onClick = {
                 context.getSharedPreferences("quick-study", 0).edit()
-                    .putString("lead", lead).putInt("goal", goal).apply { if (onboarding) putInt("duration", goal) }.putString("cue", cue).putString("trigger", trigger?.name).apply()
+                    .putString("lead", lead).putInt("goal", goal).apply { if (onboarding) putInt("duration", goal) }.putString("cue", cue).putString("trigger", trigger?.name)
+                    .putString("planAt/${java.time.LocalDate.now()}", DailyPlan(goal, cue, trigger, lead).stamp().encoded).apply()
                 onSave(DailyPlan(goal, cue, trigger, lead))
             }) { Text("Save plan") }
         }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
@@ -225,7 +232,7 @@ fun Promotion(state: HomeUiState) {
     LaunchedEffect(state.loaded, rank.level) {
         if (!state.loaded) return@LaunchedEffect
         val seen = prefs.getInt("seenRank", rank.level)
-        if (rank.level > seen) title = rank.title
+        if (rank.level > seen) title = rank.displayTitle
         prefs.edit().putInt("seenRank", maxOf(seen, rank.level)).apply()
     }
     if (title.isNotEmpty()) {

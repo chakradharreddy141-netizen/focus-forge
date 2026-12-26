@@ -1,5 +1,6 @@
 package com.focusforge.ui.home
 
+import com.focusforge.domain.analytics.Evidence
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -37,14 +38,21 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
             now = ZonedDateTime.now()
         }
     }
-    val chosen = remember(state.rules, plan.trigger) {
+    val checks = ruleChecks(state.rules)
+    val issues = checks.filterValues { it.status(now.toInstant().toEpochMilli()) in setOf(Evidence.UNAVAILABLE, Evidence.FAILED) }
+    val chosen = remember(state.rules, plan.trigger, issues.keys, now.toEpochSecond() / 60) {
         state.rules.sortedByDescending { rule ->
             val profile = plan.trigger.routine()
-            (if (profile.start != null && rule.scheduleStart == profile.start && rule.scheduleEnd == profile.end) 8 else 0) +
+            (if (rule.id in issues) 32 else 0) +
+                (if (rule.lockedAt(now.toInstant()) || BlockRuleEngine.isWithinSchedule(
+                    rule.scheduleStart, rule.scheduleEnd, rule.daysOfWeek, now.toLocalTime(), now.dayOfWeek)) 16 else 0) +
+                (if (profile.start != null && rule.scheduleStart == profile.start && rule.scheduleEnd == profile.end) 8 else 0) +
                 (if (rule.scheduleStart != null) 4 else 0) +
                 (if (rule.blockType == BlockType.FEATURE_ONLY) 2 else 0)
         }.firstOrNull()
     }
+    val evidence = checks[chosen?.id]?.status(now.toInstant().toEpochMilli())
+    val issue = evidence == Evidence.UNAVAILABLE || evidence == Evidence.FAILED
     val dates = now.toLocalDate()
     val due = chosen?.let { it.lockedAt(now.toInstant()) || BlockRuleEngine.isWithinSchedule(
         it.scheduleStart, it.scheduleEnd, it.daysOfWeek, now.toLocalTime(), now.dayOfWeek) } == true
@@ -57,6 +65,8 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
     val light = if (dark) Color(0xFFFFD69E) else Color(0xFFABEAD4)
     val title = when {
         state.activeRuleCount == 0 -> "Choose a distraction"
+        evidence == Evidence.UNAVAILABLE -> "App unavailable"
+        evidence == Evidence.FAILED -> "Check this rule"
         !ready -> if (limit) "Allow usage access" else protection.title
         chosen == null -> "Website rules"
         chosen.lockedAt(now.toInstant()) -> "Strict lock"
@@ -71,10 +81,10 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
             Column(Modifier.padding(start = 21.dp, end = 16.dp, top = 22.dp, bottom = 57.dp)
                 .fillMaxWidth(.78f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (state.activeRuleCount == 0) "PROTECT" else
-                    if (!ready) "SETUP NEEDED" else chosen?.routineLabel()?.uppercase() ?: "WEB",
+                    if (issue) "NEEDS ATTENTION" else if (!ready) "SETUP NEEDED" else chosen?.routineLabel()?.uppercase() ?: "WEB",
                     color = light, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 AnimatedContent(title, label = "Schedule boundary") {
-                    Text(it, color = Color.White, fontSize = 31.sp, lineHeight = 35.sp, fontFamily = FontFamily.Serif)
+                    Text(it, color = Color.White, fontSize = if (issue) 27.sp else 31.sp, lineHeight = 35.sp, fontFamily = FontFamily.Serif)
                 }
                 Text(chosen?.displayName ?: if (state.activeRuleCount == 0) "Pick a feed, app or site."
                     else "See your saved sites in Protect.", color = Color.White, style = MaterialTheme.typography.bodyLarge)
@@ -84,6 +94,8 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
             val detail = when {
                 state.activeRuleCount == 0 -> "Keep the parts you need. Pause the rest."
+                evidence == Evidence.UNAVAILABLE -> "Install or enable ${chosen?.appName} to use this rule."
+                evidence == Evidence.FAILED -> "You reported a missed block. Check the rule before relying on it."
                 !ready -> if (limit) "Time limits need Android usage access." else protection.detail
                 chosen?.lockedAt(now.toInstant()) == true -> boundary?.let { "Lock ends $it" } ?: "No temporary passes"
                 chosen?.scheduleStart != null && chosen.scheduleEnd != null ->
@@ -91,17 +103,34 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
                 else -> "Service connected  ·  ${state.activeRuleCount} enabled"
             }
             Text(detail, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            if (ready && evidence != null && !issue) {
+                Text("Connected  ·  ${evidence.label}", color = light, style = MaterialTheme.typography.labelMedium)
+            }
             if (state.extraNight != null && state.rules.any { it.blockType != BlockType.FEATURE_ONLY }) {
                 Text("Extra hold for whole apps · ${state.extraNight}", color = light, style = MaterialTheme.typography.bodySmall)
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
+                val verify = !ready || issue || (due && evidence != null && evidence != Evidence.CONFIRMED)
                 val canEdit = ready && chosen != null && !chosen.lockedAt(now.toInstant())
-                Button({ if (canEdit) edit(checkNotNull(chosen).id) else open() }, Modifier.tactile(),
-                    colors = ButtonDefaults.buttonColors(containerColor = light, contentColor = ink)) {
-                    Text(if (canEdit) "Edit hours" else if (!ready) "Set up" else "Open Protect")
+                Button({
+                    when {
+                        verify && chosen != null -> edit(CHECK_RULES)
+                        canEdit -> edit(checkNotNull(chosen).id)
+                        else -> open()
+                    }
+                }, Modifier.tactile(), colors = ButtonDefaults.buttonColors(containerColor = light, contentColor = ink)) {
+                    Text(when {
+                        issue -> "Review rule"
+                        !ready -> "Set up"
+                        verify -> "Test rule"
+                        canEdit -> "Edit hours"
+                        else -> "Open Protect"
+                    })
                 }
-                TextButton(open) { Text(if (state.activeRuleCount > 1) "All rules (${state.activeRuleCount})" else "Protect", color = Color.White) }
+                if (canEdit && verify && !issue) TextButton({ edit(checkNotNull(chosen).id) }) { Text("Edit hours", color = Color.White) }
+                else if (state.activeRuleCount > 1 || verify || canEdit)
+                    TextButton(open) { Text(if (state.activeRuleCount > 1) "All rules (${state.activeRuleCount})" else "Protect", color = Color.White) }
             }
         }
     }
@@ -109,6 +138,7 @@ internal fun DayWindow(state: HomeUiState, plan: DailyPlan, protection: Protecti
         it.timestamp.atZone(now.zone).toLocalDate() == dates }
     val redirects = state.events.count { it.eventType == BehaviorEventType.AUTO_REDIRECT &&
         it.timestamp.atZone(now.zone).toLocalDate() == dates }
+    if (exits + redirects == 0 && state.todayBlockedCount == 0) return
     Surface(onClick = journey, color = Color.Transparent, modifier = Modifier.fillMaxWidth().tactile()) {
         Column(Modifier.padding(vertical = 16.dp)) {
             Text("Today", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)

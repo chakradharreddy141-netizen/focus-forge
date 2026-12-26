@@ -44,8 +44,8 @@ internal fun WallHabitStyleAppsTab(state: BlocksUiState, viewModel: BlocksViewMo
         if (featureRulesByPkg.isNotEmpty() || state.instagramDmsOnly || state.youtubeStudyMode) item {
             TextButton(onClick = { showResponse = !showResponse }, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    Text("Blocked features", color = MaterialTheme.colorScheme.onSurface)
-                    Text(if (state.instantFeatureBlock) "Go back immediately" else "Show a challenge",
+                    Text("When a feed opens", color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (state.instantFeatureBlock) "Return immediately" else "Pause before a pass",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Text(if (showResponse) "Close" else "Change")

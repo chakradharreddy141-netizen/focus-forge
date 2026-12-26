@@ -18,7 +18,12 @@ data class DisciplineRank(
     val title: String,
     val group: DisciplineTierGroup,
     val minTotalXp: Int
-)
+) {
+    // Stored titles stay stable for old histories and exported archives.
+    val chapter get() = listOf("First light", "Roots", "Grove", "Canopy", "Summit", "Aurora")[group.ordinal]
+    val step get() = listOf("I", "II", "III")[(level - 1) % 3]
+    val displayTitle get() = "$chapter $step"
+}
 
 data class RankProgress(
     val currentRank: DisciplineRank,
@@ -52,6 +57,8 @@ object RankSystem {
     const val QUEST_RHYTHM_WEEK = "three_focus_days"
     const val QUEST_STEADY = "five_practice_days"
     const val QUEST_COMEBACK = "restart_after_break"
+    const val QUEST_PLAN = "kept_routine_v1"
+    const val QUEST_WEEK = "routine_week_v1"
     const val QUEST_RETURN = "return_after_pause"
 
     const val QUEST_START = "focus_10"
@@ -134,12 +141,14 @@ object RankSystem {
         offlineQuestNote: String,
         priorFocusDays: Int = 0,
         returnedToFocus: Boolean = false,
-        resumedAfterBreak: Boolean = false
+        resumedAfterBreak: Boolean = false,
+        planKept: Boolean = false,
+        priorKeptDays: Int = 0
     ): DailyXpBreakdown {
         // No points for opening the phone, accumulating triggers or merely saving a rule.
         val focus = focusMinutes.coerceAtLeast(0)
         val baseXp = focus.coerceAtMost(120) + (steps.coerceIn(0, 12000) / 1000) * 4 +
-            if (resistedCount > 0) 10 else 0
+            if (!planKept && resistedCount > 0) 10 else 0
         val startDone = focus >= 10
         val rhythmDone = focus >= 25
         val deepWorkDone = focusMinutes >= 45
@@ -147,6 +156,18 @@ object RankSystem {
         val offlineDone = offlineQuestNote.isNotBlank()
 
         val quests = listOf(
+            DailyQuestStatus(
+                id = QUEST_PLAN, title = "Kept your plan",
+                description = "Check in on Week. Includes any points for leaving an app.",
+                rewardXp = 20, isCompleted = planKept,
+                progressLabel = if (planKept) "Self-reported" else "Today or yesterday"
+            ),
+            DailyQuestStatus(
+                id = QUEST_WEEK, title = "Your weekly rhythm",
+                description = "Keep your plan today and on four of the previous six days",
+                rewardXp = 15, isCompleted = planKept && priorKeptDays >= 4,
+                progressLabel = "${(priorKeptDays.coerceIn(0, 4) + if (planKept) 1 else 0)}/5 days"
+            ),
             DailyQuestStatus(
                 id = QUEST_START,
                 title = "Make a start",

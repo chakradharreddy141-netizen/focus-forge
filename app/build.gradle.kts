@@ -15,8 +15,8 @@ android {
         applicationId = "com.focusforge"
         minSdk = 26 // Android 8+ for UsageStats reliability
         targetSdk = 35 // Android 15
-        versionCode = 24
-        versionName = "3.1.0"
+        versionCode = 25
+        versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

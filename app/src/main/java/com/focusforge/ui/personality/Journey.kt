@@ -121,7 +121,7 @@ internal fun Journey(progress: RankProgress) {
                                 if (reached) drawCircle(tint,3.5.dp.toPx())
                                 if (current) drawCircle(tint,10.dp.toPx(),style=Stroke(1.dp.toPx()))
                             }
-                            Text(rank.title, color = Color.White, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                            Text("Stage ${rank.step}", color = Color.White, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                                 fontSize = 12.sp)
                             Text(if (current) "You" else if (reached) "Reached" else "${rank.minTotalXp} XP",
                                 color = tint, fontSize = 11.sp)
@@ -145,17 +145,17 @@ internal fun Journey(progress: RankProgress) {
     }
     if (page == group) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(progress.currentRank.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text(progress.currentRank.displayTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             Text("${progress.totalXp} XP", color = colors.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         LinearProgressIndicator(progress = { progress.progressFraction }, modifier = Modifier.fillMaxWidth())
-        Text(progress.nextRank?.let { "${it.minTotalXp - progress.totalXp} XP to ${it.title}  ·  Swipe to explore" }
+        Text(progress.nextRank?.let { "${it.minTotalXp - progress.totalXp} XP to ${it.displayTitle}  ·  Swipe to explore" }
             ?: "All 18 ranks reached", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     } else {
         Text(if (page < group) "Chapter complete" else "${chapters[page].first().minTotalXp - progress.totalXp} XP to this chapter",
             style = MaterialTheme.typography.titleMedium)
         TextButton(onClick = { scope.launch { pager.animateScrollToPage(group) } }) {
-            Text("Back to ${progress.currentRank.title}")
+            Text("Back to ${progress.currentRank.displayTitle}")
         }
     }
 }

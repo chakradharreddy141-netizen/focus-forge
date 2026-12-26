@@ -1,5 +1,8 @@
 package com.focusforge.ui.blocks
 
+import com.focusforge.ui.ruleChecks
+import com.focusforge.ui.label
+import com.focusforge.domain.analytics.Evidence
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -67,12 +70,21 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
             now = ZonedDateTime.now()
         }
     }
-    var check by remember { mutableStateOf(false) }
+    var check by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var testing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    var started by androidx.compose.runtime.saveable.rememberSaveable { mutableLongStateOf(0L) }
     var scheduling by remember { mutableStateOf(false) }
     val rules = state.rules.filter { it.isEnabled }
+    val checks = ruleChecks(rules)
+    val health = checks.mapValues { it.value.status(now.toInstant().toEpochMilli()) }
+    val warning = rules.firstOrNull { health[it.id] == Evidence.UNAVAILABLE || health[it.id] == Evidence.FAILED }
     var requested by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(request) {
-        if (request != null) {
+    LaunchedEffect(request, state.loaded) {
+        if (!state.loaded) return@LaunchedEffect
+        if (request == com.focusforge.ui.CHECK_RULES) {
+            check = true
+            consumed()
+        } else if (request != null) {
             requested = request
             scheduling = rules.any { it.id == request && !it.lockedAt(now.toInstant()) }
             consumed()
@@ -83,13 +95,15 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
     val budgetMissing = !usage && rules.any { it.blockType == BlockType.TIME_BUDGET }
     val ready = access && connected && overlay && !budgetMissing
     val title = when {
+        warning != null -> "${warning.appName} · ${health.getValue(warning.id).label}"
         !access -> "Accessibility is off"
         !connected -> "Reconnect the service"
         !overlay -> "Allow display over apps"
         budgetMissing -> "Limits need usage access"
         rules.isEmpty() -> "Choose an app"
         due.isEmpty() -> "Outside your hours"
-        else -> "Service connected"
+        rules.size == 1 -> "Connected · " + health.getValue(rules.first().id).label
+        else -> "Connected · ${health.values.count { it == Evidence.CONFIRMED }} of ${rules.size} tested"
     }
     val names = rules.map { it.routineLabel() }.distinct()
     val next = rules.mapNotNull { rule -> rule.nextBoundary(now)?.let { rule to it } }.minByOrNull { it.second }
@@ -101,12 +115,12 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
     val dark = MaterialTheme.colorScheme.surface.let { it.red + it.green + it.blue < 1.5f }
     val start = when {
         !dark -> if (ready) Color(0xffd5ede6) else Color(0xffffe6d0)
-        !ready -> Color(0xff472b27)
+        !ready || warning != null -> Color(0xff472b27)
         names.singleOrNull() == "Wind down" -> Color(0xff292b50)
         else -> Color(0xff143f3a)
     }
     val status = when {
-        !ready -> MaterialTheme.colorScheme.primary
+        !ready || warning != null -> MaterialTheme.colorScheme.primary
         dark -> Color(0xff89e1cb)
         else -> Color(0xff155c51)
     }
@@ -124,6 +138,9 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
             Spacer(Modifier.height(5.dp))
             Text(heading, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 35.sp)
             if (rules.isNotEmpty()) {
+                if (warning != null) Text(if (health[warning.id] == Evidence.UNAVAILABLE)
+                    "This rule is saved. Install or enable the app to use it."
+                    else "You reported a missed block. Try the rule again.", style = MaterialTheme.typography.bodyMedium)
                 val summary = rules.singleOrNull()?.let { it.displayName } ?: "${due.size} of ${rules.size} scheduled now"
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
                 if (next != null) {
@@ -162,16 +179,53 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(onClick = { refresh(); check = true }) { Text(if (ready) "Test" else "Set up") }
+                    FilledTonalButton(onClick = { refresh(); check = true }) { Text(if (ready) "Check rules" else "Set up") }
                     TextButton(onClick = { requested = null; scheduling = true }) { Text("Edit hours") }
                 }
             }
         }
     }
-    if (check) AlertDialog(onDismissRequest = { check = false }, title = { Text(title) },
+    if (check) AlertDialog(onDismissRequest = { check = false; testing = null },
+        title = { Text(if (ready) "Check protection" else title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (ready && rules.isNotEmpty()) {
+                    Text("Test one rule at a time. Confirm what you saw. Results last seven days on this phone.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    rules.sortedByDescending { it.id == testing }.forEach { rule ->
+                        val probe = checks.getValue(rule.id)
+                        HorizontalDivider()
+                        Text(rule.displayName, fontWeight = FontWeight.Bold)
+                        Text(if (rule in due) "Scheduled now" else "Outside scheduled hours", style = MaterialTheme.typography.labelMedium)
+                        Text(health.getValue(rule.id).label, color = MaterialTheme.colorScheme.primary)
+                        if (!probe.available) {
+                            Text("Install or enable ${rule.appName}, then return here.", style = MaterialTheme.typography.bodySmall)
+                        } else if (rule in due) {
+                            if (testing == rule.id) {
+                                val seen = probe.lastSignal >= started
+                                Text(if (seen) "Did FocusForge stop the distraction?" else "No new block detected. Check the time, limits and any active pass.")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(enabled = seen, onClick = {
+                                        probe.confirm(true); testing = null; refresh()
+                                    }) { Text("It worked") }
+                                    TextButton(onClick = {
+                                        probe.confirm(false); testing = null; refresh()
+                                    }) { Text("Missed it") }
+                                }
+                            } else if (rule.blockType == BlockType.FEATURE_ONLY) {
+                                Text("Open the selected feed, then return here.", style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(onClick = {
+                                val launch = context.packageManager.getLaunchIntentForPackage(rule.packageName)
+                                if (launch != null) {
+                                    started = System.currentTimeMillis()
+                                    testing = rule.id
+                                    runCatching { context.startActivity(launch) }.onFailure { testing = null; refresh() }
+                                }
+                            }) { Text("Open ${rule.appName}") }
+                        }
+                    }
+                    HorizontalDivider()
                     var minute by remember { mutableIntStateOf(now.hour * 60 + now.minute) }
                     val time = java.time.LocalTime.ofSecondOfDay(minute * 60L)
                     Text("Preview today at $time", style = MaterialTheme.typography.titleMedium)
@@ -187,18 +241,13 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
                 Text("Accessibility · " + if (access) "allowed" else "off")
                 Text("Service · " + if (connected) "connected" else "disconnected")
                 Text("Display over apps · " + if (overlay) "allowed" else "off")
-                if (ready) due.distinctBy { it.packageName }.forEach { rule ->
-                    val launch = context.packageManager.getLaunchIntentForPackage(rule.packageName)
-                    if (launch != null) OutlinedButton({ runCatching { context.startActivity(launch) } }) { Text("Open ${rule.appName}") }
-                    else Text("${rule.appName} isn’t available to launch here.")
-                }
-                Text(when {
+                if (!ready) Text(when {
                     !access -> "Open settings and turn on FocusForge in Accessibility. Return here to recheck."
                     !connected -> "Switch FocusForge off and on in Accessibility, then recheck."
                     !overlay -> "Allow FocusForge to display over other apps, then recheck."
                     budgetMissing -> "Grant usage access so daily limits can count time in each app."
                     due.isEmpty() -> "Choose an app and schedule it for the current time before testing."
-                    else -> "Open ${due.first().displayName}. Check for a redirect or block screen. A temporary pass or unused daily allowance may still allow access."
+                    else -> "Check your saved rules."
                 })
             }
         }, confirmButton = {
@@ -207,7 +256,7 @@ internal fun ProtectionPanel(state: BlocksUiState, vm: BlocksViewModel, request:
                     !access || !connected -> DeviceOptimizationHelper.openAccessibilitySettings(context)
                     !overlay -> DeviceOptimizationHelper.openOverlaySettings(context)
                     budgetMissing -> DeviceOptimizationHelper.openUsageAccessSettings(context)
-                    else -> check = false
+                    else -> { check = false; testing = null }
                 }
             }) { Text(if (!access || !connected || !overlay || budgetMissing) "Open settings" else "Done") }
         }, dismissButton = { TextButton(onClick = { refresh() }) { Text("Recheck") } })

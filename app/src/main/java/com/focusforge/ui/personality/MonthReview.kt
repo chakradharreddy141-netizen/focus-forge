@@ -1,5 +1,9 @@
 package com.focusforge.ui.personality
 
+import com.focusforge.ui.stampFor
+import com.focusforge.ui.stamp
+import com.focusforge.ui.recordAnswer
+import com.focusforge.ui.dailyPlan
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -7,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,6 +51,7 @@ private fun daily(date: LocalDate, data: String?): DailyCheck? = runCatching {
 @Composable
 internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
     val prefs = LocalContext.current.getSharedPreferences("quick-study", 0)
+    val current = LocalContext.current.dailyPlan().stamp()
     var begin by remember { mutableStateOf(prefs.getString("studyStart", null)?.let { LocalDate.parse(it) }) }
     val start = begin
     val end = start?.plusDays(29)
@@ -71,13 +77,30 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
         } else {
             val fmt = DateTimeFormatter.ofPattern("MMM d")
             Text("${start.format(fmt)} – ${end.format(fmt)}   ·   ${rows.size} of 30 logged", color = accent)
+            val stamps = rows.associate { it.day to prefs.getString("answeredFor/${it.day}", "").orEmpty() }
+            val observation = reviewObservation(rows, stamps, current)
+            val maximum = maxOf(1, rows.maxOfOrNull { it.minutes } ?: 1)
             for (week in 0..1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 repeat(15) {
                     val date = start.plusDays(week * 15L + it)
-                    Box(Modifier.size(11.dp).background(if (rows.any { row -> row.day == date }) accent else ink.copy(.15f), CircleShape)
-                        .then(if (date == today) Modifier.border(1.dp, ink, CircleShape) else Modifier))
+                    val row = rows.firstOrNull { it.day == date }
+                    val fraction by androidx.compose.animation.core.animateFloatAsState(
+                        if (row != null) row.minutes.toFloat() / maximum else 0f, label = "Logged minutes")
+                    Box(Modifier.weight(1f).padding(horizontal = 2.dp).height(34.dp)
+                        .semantics { contentDescription = "$date, " + (row?.let { "${it.minutes} minutes" } ?: "unreported") },
+                        contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth(.8f).height(if (row == null) 3.dp else (6 + 26 * fraction).dp)
+                            .background(when {
+                                row == null -> ink.copy(.15f)
+                                row.followed -> accent
+                                else -> ink.copy(.7f)
+                            }, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
+                    }
                 }
             }
+            Text("Bar height shows unwanted minutes. A short grey line is a blank day.",
+                style = MaterialTheme.typography.bodySmall, color = ink)
+            if (observation != null) Text(observation, fontWeight = FontWeight.Medium)
             val summary = summarizeChecks(rows, start, end)
             if (rows.isNotEmpty()) {
                 val recent = rows.last()
@@ -88,13 +111,15 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
             }
             val exits = events.count { it.eventType == BehaviorEventType.URGE_RESISTED &&
                 it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() in start..end }
-            if (today <= end) Text(if (exits == 1) "You chose to leave once" else "You chose to leave $exits times", style = MaterialTheme.typography.bodySmall)
+            if (today <= end && exits > 0) Text(if (exits == 1) "You chose to leave once" else "You chose to leave $exits times", style = MaterialTheme.typography.bodySmall)
             val first = summarizeChecks(rows, start, start.plusDays(6)).typicalMinutes
             val last = summarizeChecks(rows, end.minusDays(6), end).typicalMinutes
             if (first != null && last != null && today >= end) {
                 Text("Unwanted scrolling · median minutes per logged day", style = MaterialTheme.typography.labelLarge)
                 Text("First week   $first min\nLast week   $last min", color = accent, fontSize = 20.sp, lineHeight = 26.sp)
-            } else Text("A comparison needs three check-ins in both the first and last seven days. Missed days stay blank.", style = MaterialTheme.typography.bodySmall)
+            } else if (today >= end) Text("There were fewer than three check-ins in the first or last week. No comparison is available.", style = MaterialTheme.typography.bodySmall)
+            else Text("Log at least three days in weeks one and four for a comparison on ${end.format(fmt)}.",
+                style = MaterialTheme.typography.bodySmall)
             if (today in start..end) Button({ editing = true }) {
                 Text(if (rows.any { it.day == today }) "Edit today" else "Check in today")
             }
@@ -108,7 +133,13 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
         confirmButton = { TextButton({
             prefs.edit {
                 if (stopping && start != null) {
-                    repeat(30) { remove("check-${start.plusDays(it.toLong())}") }
+                    repeat(30) {
+                        val date = start.plusDays(it.toLong())
+                        if (prefs.contains("check-$date")) {
+                            remove("check-$date")
+                            if (!prefs.contains("routine-$date")) remove("answeredFor/$date")
+                        }
+                    }
                     remove("studyStart")
                 } else putString("studyStart", today.toString())
             }
@@ -118,6 +149,7 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
         }) { Text(if (stopping) "Delete" else "Start review") } },
         dismissButton = { TextButton({ starting = false; stopping = false }) { Text("Cancel") } })
     if (editing) {
+        val stamp = prefs.stampFor(today, current)
         val entry = rows.find { it.day == today }
         var value by remember { mutableStateOf(entry?.minutes?.toString().orEmpty()) }
         val last = rows.lastOrNull { it.day < today }
@@ -138,12 +170,13 @@ internal fun MonthReview(today: LocalDate, events: List<BehaviorEvent>) {
                 }
                 Answer("Did the blocker interrupt a task you needed?", friction) { friction = it }
                 Answer("Did blocking work when needed?", works, true) { works = it }
-                Answer("Did you follow today's routine?", routine) { routine = it }
+                Text(stamp.action, style = MaterialTheme.typography.bodySmall)
+                Answer("Did you follow this plan?", routine) { routine = it }
             }
         }, confirmButton = { Button(enabled = value.toIntOrNull()?.let { it in 0..1440 } == true &&
             minOf(friction, routine, works) >= 0, onClick = {
             val worked = listOf(true, false, null)[works]
-            prefs.edit { remove("routine-$today"); putString(key, "$value|${friction == 0}|$worked|${routine == 0}") }
+            prefs.recordAnswer(today, stamp, routine == 0, "$value|${friction == 0}|$worked|${routine == 0}")
             revision++
             editing = false
         }) { Text("Save") } }, dismissButton = { TextButton({ editing = false }) { Text("Cancel") } })

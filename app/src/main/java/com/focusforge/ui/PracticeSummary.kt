@@ -26,7 +26,7 @@ import com.focusforge.ui.stats.StatsUiState
 import java.time.*
 import java.time.format.DateTimeFormatter
 
-private fun answers(prefs: SharedPreferences): Map<LocalDate, Boolean> = buildMap {
+internal fun answers(prefs: SharedPreferences): Map<LocalDate, Boolean> = buildMap {
     val entries = prefs.all
     for (prefix in listOf("routine-", "check-")) {
         entries.forEach { (key, value) ->
@@ -94,20 +94,23 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
     val week = practiceDays(today, state.focusHistory, state.exits, reports.filterValues { it }.keys)
         .within(dates.first(), today)
     val night = plan.trigger == Trigger.NIGHT
-    val title = when (plan.trigger) {
-        Trigger.WAKE -> "Morning routine"
-        Trigger.NIGHT -> "Bedtime"
-        Trigger.STUCK -> "Getting back to work"
-        Trigger.BREAK -> "Taking breaks"
-        null -> "Your routine"
-    }
+    val current = plan.stamp()
+    val stamps = (0L..13L).map { today.minusDays(it) }.mapNotNull { day ->
+        prefs.getString("answeredFor/$day", null)?.let { day to it }
+    }.toMap()
+    val same = reports.filterKeys { stamps[it] == current.encoded }
+    val mixed = reports.keys.any { it in dates && stamps[it] != current.encoded }
+    val title = if (mixed) "Your routines" else current.title
+    val trend = routineTrend(today, reports, stamps, current)
     var picked by remember(today) { mutableStateOf(
         if (night && LocalTime.now().hour < 12 && today.minusDays(1) !in reports) today.minusDays(1) else today
     ) }
     val zone = ZoneId.systemDefault()
-    val interruptionDays = dates.count { prefs.getString("check-$it", null)?.split('|')?.getOrNull(1) == "true" }
+    val interruptionDays = dates.filter { it in same }.count { prefs.getString("check-$it", null)?.split('|')?.getOrNull(1) == "true" }
     val events = state.events.filter { it.timestamp.atZone(zone).toLocalDate() in dates }
-    val advice = weeklySuggestion(today, reports,
+    val failures = dates.filter { it in same }.count { prefs.getString("check-$it", null)?.split('|')?.getOrNull(2) == "false" }
+    val advice = if (failures >= 2) Coaching("You reported missed blocks on $failures days.",
+        "Open Check rules in Protect and confirm the app actually stops you.") else weeklySuggestion(today, same,
         nextExperiment(today, events, state.focusHistory, interruptionDays, plan.goal), state.blockingGoal)
     val comparison = if (state.hasUsagePermission) pairedWeek(today, state.screenHistory) else null
     val colors = MaterialTheme.colorScheme
@@ -117,12 +120,14 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
         .padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("$title   ·   Last seven days", style = MaterialTheme.typography.labelLarge, color = colors.primary)
         val headline = when {
-            logged > 0 -> "Kept on ${record.kept} of $logged " + if (logged == 1) "day" else "days"
+            logged == 1 -> if (record.kept == 1) "One plan kept" else "One day missed"
+            logged > 1 -> "Kept on ${record.kept} of $logged days"
+            mixed -> "How did your plans go?"
             state.blockingGoal -> if (night) "How did bedtime go?" else "How did your plan go?"
             else -> "${dates.sumOf { state.focusHistory[it] ?: 0 }} min focused"
         }
         Text(headline, fontSize = 27.sp, lineHeight = 31.sp, fontFamily = FontFamily.Serif)
-        if (logged > 0) Text("${record.missed} missed   ·   ${record.unreported} unreported",
+        if (logged > 0) Text(if (logged == 1) "Six days unreported" else "${record.missed} missed   ·   ${record.unreported} unreported",
             style = MaterialTheme.typography.bodyMedium)
         else Text("Pick a day to check in. You can log yesterday too.", style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -160,7 +165,9 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
             val redirects = rows.count { it.eventType == AUTO_REDIRECT }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(date.format(DateTimeFormatter.ofPattern("EEEE, MMM d")), fontWeight = FontWeight.SemiBold)
-                Text(plan.trigger?.action ?: if (state.blockingGoal) "Did you follow your plan?" else "Did you reach your ${plan.goal} min goal?", style = MaterialTheme.typography.bodyMedium)
+                val stamp = prefs.stampFor(date, current)
+                if (mixed || stamp != current) Text(stamp.title, color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                Text(stamp.action, style = MaterialTheme.typography.bodyMedium)
                 if (prefs.contains("check-$date")) {
                     Text(if (reports[date] == true) "Kept · 30-day check-in" else "Missed · 30-day check-in",
                         color = if (reports[date] == true) green else colors.primary)
@@ -169,10 +176,14 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
                         listOf(true to "Kept it", false to "Missed it").forEach { (value, label) ->
                             val checked = reports[date] == value
                             FilterChip(checked, {
-                                prefs.edit { putString("routine-$date", if (checked) null else value.toString()) }
+                                prefs.recordAnswer(date, stamp, if (checked) null else value)
                             }, { Text(label) })
                         }
                     }
+                }
+                if (date >= today.minusDays(1) && stamp != RoutineStamp.unknown && showRanks() && reports[date] == null) {
+                    Text("A kept plan earns 20 XP once, including exit credit.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 val counts = listOfNotNull(
                     state.focusHistory[date]?.takeIf { it > 0 }?.let { "$it min focused" },
@@ -184,6 +195,7 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
                     color = colors.primary, style = MaterialTheme.typography.bodySmall)
             }
         }
+        trend?.let { Text(it, fontWeight = FontWeight.Medium, color = green) }
         if (comparison != null) {
             HorizontalDivider()
             Text("Screen time · ${comparison.summary}", fontWeight = FontWeight.SemiBold)
@@ -196,20 +208,23 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
         AnimatedVisibility(explanation) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("10+ min focus   ${week.focus.size}/7     ·     Chose to leave   ${week.choices.size}/7")
-                Text("A tree grows when you focus for ten minutes, choose to leave or mark your plan kept. Each date counts once. Check-ins and automatic redirects earn no XP.",
+                Text("A tree grows when you focus for ten minutes, choose to leave or mark your plan kept. Each date counts once. Automatic redirects earn no XP. Only a kept plan logged today or the next day qualifies for credit.",
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (advice != null) {
-            val key = "skip-${advice.target}"
+            val key = "skip-${advice.target}/${current.title}"
             var hidden by remember(key, today) {
-                mutableStateOf(prefs.getString(key, "").orEmpty() > today.toString())
+                mutableStateOf(prefs.getString(key, prefs.getString("skip-${advice.target}", "")).orEmpty() > today.toString())
             }
             var dismissed by remember(key) { mutableStateOf(false) }
             if (!hidden) {
                 HorizontalDivider()
                 Text(advice.evidence, fontWeight = FontWeight.SemiBold)
                 Text(advice.action)
+                if (advice.target == ReviewAction.PASSES) {
+                    TextButton(insights) { Text("Explore a one-minute pass") }
+                }
                 val timer = advice.target == ReviewAction.FOCUS
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(if (timer) focus else protect) { Text(if (timer) "Open Focus" else "Review protection") }
@@ -217,13 +232,18 @@ internal fun PracticeSummary(state: StatsUiState, protect: () -> Unit, focus: ()
                         prefs.edit { putString(key, today.plusDays(7).toString()) }
                         hidden = true
                         dismissed = true
-                    }) { Text("Hide for a week") }
+                    }) { Text("Hide 7 days") }
+                    TextButton({
+                        prefs.edit { putString(key, today.plusDays(30).toString()) }
+                        hidden = true
+                        dismissed = true
+                    }) { Text("Hide 30 days") }
                 }
             } else if (dismissed) TextButton({
                 prefs.edit { remove(key) }
                 hidden = false
                 dismissed = false
-            }) { Text("Suggestion hidden   ·   Undo") }
+            }) { Text("Hidden until ${prefs.getString(key, "")}   ·   Undo") }
         }
         TextButton(insights) { Text("Review my habits  →") }
     }

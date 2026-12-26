@@ -288,6 +288,20 @@ interface DailyProgressLogDao {
     }
 
     @Transaction
+    suspend fun settlePlans(days: List<LocalDate>) {
+        val token = com.focusforge.domain.analytics.RankSystem.QUEST_PLAN
+        val pending = days.distinct().sorted().filter { it <= LocalDate.now() }
+        var first: LocalDate? = null
+        for (date in pending) {
+            val record = getForDate(date) ?: DailyProgressLog(date)
+            if (token in record.completedQuestIds) continue
+            if (first == null) first = date
+            upsert(record.copy(completedQuestIds = record.completedQuestIds + token))
+        }
+        if (first != null) reconcile(first)
+    }
+
+    @Transaction
     suspend fun saveOfflineNote(date: LocalDate, note: String) {
         upsert((getForDate(date) ?: DailyProgressLog(date)).copy(offlineQuestNote = note))
         reconcile(date)

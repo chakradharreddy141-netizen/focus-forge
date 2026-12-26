@@ -113,14 +113,14 @@ fun SettingsScreen(
 
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     val sections = listOf("Blocking access", "Passes & night lock", "Appearance", "Step tracking", "Advanced locks", "Data & setup")
-    val granted = listOf(a11yGranted, overlayGranted).count { it }
+    val connected by com.focusforge.service.BlockAccessibilityService.isRunningFlow.collectAsStateWithLifecycle()
     val descriptions = listOf(
-        if (granted == 2) "Both permissions granted" else "$granted of 2 permissions granted",
+        "Accessibility and overlay permissions",
         "${s.unlockGraceMinutes} min passes · " + if (s.bedtimeEnabled) "extra lock on" else "extra lock off",
         s.appThemeMode.name.lowercase().replaceFirstChar { it.uppercase() } + " · colors and wallpaper",
-        "Optional movement and health access",
+        if (activityGranted) "Motion permission granted" else "Optional · motion permission off",
         if (s.antiTamperGuard) "Settings guard on" else "Settings and uninstall protection",
-        "Personal backup and configuration")
+        "Encrypted backup, restore and setup")
     androidx.activity.compose.BackHandler(section != null) { section = null }
     Scaffold(
         topBar = {
@@ -170,38 +170,27 @@ fun SettingsScreen(
             if (section == null) {
                 val icons = listOf(Icons.Outlined.Shield, Icons.Outlined.Bedtime, Icons.Outlined.Palette,
                     Icons.AutoMirrored.Filled.DirectionsWalk, Icons.Outlined.Lock, Icons.Outlined.Inventory2)
-                val accents = listOf(colors.primary, colors.tertiary, colors.secondary)
-                listOf("Protection", "Personal", "Privacy & data").forEachIndexed { group, name ->
-                    item(key = name) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(name, fontFamily = FontFamily.Serif, fontSize = 23.sp,
-                                lineHeight = 27.sp, modifier = Modifier.padding(top = 6.dp, start = 3.dp))
-                            Surface(color = colors.surfaceContainer, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) {
-                                Column {
-                                    repeat(2) { offset ->
-                                        val index = 2 * group + offset
-                                        val accent = accents[group]
-                                        if (offset != 0) HorizontalDivider(Modifier.padding(start = 64.dp),
-                                            color = colors.outline.copy(alpha = .18f))
-                                        Row(Modifier.fillMaxWidth().tactile().clickable { section = index }
-                                            .padding(horizontal = 15.dp, vertical = 16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                                            Box(Modifier.size(36.dp).background(accent.copy(.11f),
-                                                androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                                                Icon(icons[index], null, Modifier.size(20.dp), tint = accent)
-                                            }
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(sections[index], style = MaterialTheme.typography.titleMedium)
-                                                Text(descriptions[index], style = MaterialTheme.typography.bodyMedium,
-                                                    color = colors.onSurfaceVariant)
-                                            }
-                                            Icon(Icons.Default.ChevronRight, null, tint = colors.onSurfaceVariant)
-                                        }
-                                    }
-                                }
+                item("connection") { ConnectionDial(a11yGranted, overlayGranted, connected) { section = 0 } }
+                val groups = listOf("Daily use" to listOf(1, 2, 3), "Privacy & data" to listOf(4, 5))
+                groups.forEach { (group, indexes) ->
+                    item(key = group) {
+                        Text(group, fontFamily = FontFamily.Serif, fontSize = 23.sp, lineHeight = 28.sp,
+                            modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+                    }
+                    items(indexes, key = { sections[it] }) { index ->
+                        Row(Modifier.fillMaxWidth().tactile().clickable { section = index }
+                            .padding(horizontal = 5.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(15.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icons[index], null, tint = colors.primary, modifier = Modifier.size(23.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(sections[index], style = MaterialTheme.typography.titleMedium)
+                                Text(descriptions[index], style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant)
                             }
+                            Icon(Icons.Default.ChevronRight, null, tint = colors.onSurfaceVariant)
                         }
+                        if (index != indexes.last()) HorizontalDivider(Modifier.padding(start = 43.dp), color = colors.outline.copy(.15f))
                     }
                 }
                 item { Text("FocusForge ${BuildConfig.VERSION_NAME}  ·  Offline  ·  GPL 3.0",

@@ -58,7 +58,6 @@ fun HomeScreen(
     }
     var showIntentionDialog by remember { mutableStateOf(false) }
 
-    val ranks = com.focusforge.ui.showRanks()
     LaunchedEffect(state.loaded, state.isServiceRunning, hasAccess, hasOverlay, state.activeRuleCount, state.today) {
         if (state.loaded && state.activeRuleCount > 0 && (!hasAccess || !hasOverlay || !state.isServiceRunning)) {
             kotlinx.coroutines.delay(2200)
@@ -106,7 +105,6 @@ fun HomeScreen(
             if (protectFirst) item(key = "dayWindow") {
                 Column {
                     DayWindow(state, plan, protection, onNavigateToBlocks, editHours, onNavigateToStats)
-                    HorizontalDivider()
                     com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
                 }
             }
@@ -133,20 +131,7 @@ fun HomeScreen(
                         com.focusforge.ui.TodayReview(state.today, onNavigateToInsights)
                     }
                 }
-                item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights) }
-                if (state.medalDays > 0 && ranks) item {
-                    ForgeCard(onClick = onNavigateToWorld) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            com.focusforge.ui.Medal(when { state.medalDays < 3 -> 1; state.medalDays < 7 -> 3
-                                state.medalDays < 30 -> 7; else -> 30 }, state.medalDays, true)
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text(com.focusforge.domain.analytics.forestStage(state.medalDays), fontWeight = FontWeight.Bold)
-                                Text("Your forest · ${state.medalDays} " + if (state.medalDays == 1) "pine" else "pines", style = MaterialTheme.typography.bodySmall)
-                            }
-                            Icon(Icons.Outlined.ChevronRight, "Open Journey")
-                        }
-                    }
-                }
+                item(key = "today") { TodayBoard(state, plan, onNavigateToStats, onNavigateToPersonality, onNavigateToInsights, onNavigateToWorld) }
             }
             if (!inSession && state.activeStreaks.isNotEmpty()) {
                 item { ForgeSectionHeader(title = "Daily habits") }

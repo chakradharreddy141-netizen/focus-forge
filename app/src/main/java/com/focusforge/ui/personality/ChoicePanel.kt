@@ -94,7 +94,7 @@ internal fun ChoicePanel(review: ChoiceReview, today: LocalDate, openBlocks: () 
                 style = MaterialTheme.typography.bodySmall)
         }
         if (redirectsOnly) {
-            Text("Your feeds go back immediately. Pause plans need a challenge. To try one, change the response under Blocked features.")
+            Text("Feeds close immediately. To try a short pass, open Protect and choose a challenge under “When a feed opens”.")
             TextButton(onClick = openBlocks) { Text("Review response in Protect") }
         }
         fun Int.exits() = if (this == 1) "1 exit" else "$this exits"

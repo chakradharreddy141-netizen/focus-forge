@@ -1,5 +1,7 @@
 package com.focusforge.ui.onboarding
 
+import com.focusforge.ui.stamp
+import com.focusforge.ui.launchable
 import com.focusforge.domain.engine.Profile
 import com.focusforge.ui.routine
 import androidx.compose.foundation.horizontalScroll
@@ -90,6 +92,7 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
     var trigger by rememberSaveable { mutableStateOf<Trigger?>(null) }
     var choosingMoment by rememberSaveable { mutableStateOf(true) }
     var goal by rememberSaveable { mutableStateOf(Goal.TIMER) }
+    var pickedGoal by rememberSaveable { mutableStateOf(false) }
     var reels by rememberSaveable { mutableStateOf(false) }
     var hours by rememberSaveable(trigger) { mutableStateOf(trigger.routine()) }
     val combined = reels && (goal == Goal.SHORTS || goal == Goal.YOUTUBE)
@@ -107,6 +110,14 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
     BackHandler(enabled = !permissions && !choosingMoment && !planning) { choosingMoment = true }
     BackHandler(enabled = permissions && !saving) { permissions = false }
     val context = LocalContext.current
+    var youtube by remember { mutableStateOf(context.launchable("com.google.android.youtube")) }
+    var instagram by remember { mutableStateOf(context.launchable("com.instagram.android")) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        youtube = context.launchable("com.google.android.youtube")
+        instagram = context.launchable("com.instagram.android")
+        onPauseOrDispose { }
+    }
+    val unavailable = (reels && !instagram) || ((goal == Goal.SHORTS || goal == Goal.YOUTUBE) && !youtube)
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasAccessibility by remember { mutableStateOf(DeviceOptimizationHelper.isAccessibilityEnabled(context)) }
@@ -156,12 +167,17 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
                     if (failed) Text("Couldn’t save the rule. Try again.", color = MaterialTheme.colorScheme.error)
                     Button(
-                        enabled = !saving,
+                        enabled = !saving && (choosingMoment || pickedGoal),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth().tactile().heightIn(min = 54.dp),
                         onClick = {
                             when {
-                                choosingMoment -> choosingMoment = false
+                                choosingMoment -> {
+                                    choosingMoment = false
+                                    pickedGoal = false
+                                    goal = Goal.TIMER
+                                    reels = false
+                                }
                                 !permissions && goal == Goal.TIMER -> planning = true
                                 !permissions -> permissions = true
                                 else -> {
@@ -178,6 +194,8 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                                             context.getSharedPreferences("quick-study", 0).edit {
                                                 putString("trigger", trigger?.name)
                                                 putString("lead", "protect")
+                                                putString("planAt/${java.time.LocalDate.now()}",
+                                                    com.focusforge.ui.DailyPlan(10, "Anytime", trigger, "protect").stamp().encoded)
                                                 putBoolean("openProtection", true)
                                             }
                                             onFinish()
@@ -194,9 +212,11 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                     ) {
                         Text(when {
                             choosingMoment -> if (trigger == null) "Skip this step" else "Continue"
+                            !permissions && !pickedGoal -> "Choose a starting point"
                             !permissions && goal == Goal.TIMER -> "Set my focus time"
                             !permissions -> "Set up protection"
                             goal == Goal.CUSTOM -> "Choose apps in Protect"
+                            unavailable -> "Save for later · app unavailable"
                             hasAccessibility && connected && hasOverlay -> "Save and continue"
                             else -> "Save for later · blocking off"
                         }, fontWeight = FontWeight.Bold)
@@ -240,21 +260,40 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
             }
             if (!permissions) {
                 item {
-                    com.focusforge.ui.components.SceneHeader("What pulls you in?",
-                        trigger?.moment ?: "Pick a feed to protect or start with the timer.")
+                    com.focusforge.ui.components.SceneHeader(when (trigger) {
+                        Trigger.NIGHT -> "Before bed"
+                        Trigger.WAKE -> "A quieter morning"
+                        Trigger.BREAK -> "During breaks"
+                        Trigger.STUCK -> "Back to work"
+                        null -> "Choose your tools"
+                    }, if (trigger == Trigger.NIGHT) "Start with a 22:00 – 07:00 block or set your own hours."
+                        else "Pick a distraction to block or start a timer.")
                 }
-                Goal.entries.forEach { choice ->
+                val order = if (trigger == Trigger.STUCK) Goal.entries.toList() else
+                    listOf(Goal.SHORTS, Goal.REELS, Goal.YOUTUBE, Goal.CUSTOM, Goal.TIMER)
+                        .sortedBy { if (it == Goal.REELS && !instagram || (it == Goal.SHORTS || it == Goal.YOUTUBE) && !youtube) 1 else 0 }
+                order.forEach { choice ->
                     item(key = choice.name) {
-                        val chosen = if (choice == Goal.REELS) reels else choice == goal
+                        val chosen = pickedGoal && (if (choice == Goal.REELS) reels else choice == goal)
+                        val missing = when (choice) {
+                            Goal.REELS -> !instagram
+                            Goal.SHORTS, Goal.YOUTUBE -> !youtube
+                            else -> false
+                        }
                         Surface(onClick = {
+                            pickedGoal = true
                             when (choice) {
                                 Goal.REELS -> {
                                     reels = !reels
-                                    if (goal != Goal.SHORTS && goal != Goal.YOUTUBE)
+                                    if (goal != Goal.SHORTS && goal != Goal.YOUTUBE) {
                                         goal = if (reels) Goal.REELS else Goal.TIMER
+                                        pickedGoal = reels
+                                    }
                                 }
-                                Goal.SHORTS, Goal.YOUTUBE -> goal = if (!chosen) choice
-                                    else if (reels) Goal.REELS else Goal.TIMER
+                                Goal.SHORTS, Goal.YOUTUBE -> {
+                                    goal = if (!chosen) choice else if (reels) Goal.REELS else Goal.TIMER
+                                    pickedGoal = !chosen || reels
+                                }
                                 else -> { reels = false; goal = choice }
                             }
                         }, shape = RoundedCornerShape(18.dp),
@@ -271,7 +310,8 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                                 }, null, modifier = Modifier.size(22.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(choice.title, fontWeight = FontWeight.SemiBold)
-                                    Text(choice.detail, style = MaterialTheme.typography.bodySmall)
+                                    Text(if (missing) "App unavailable · save for later" else choice.detail,
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Checkbox(checked = chosen, onCheckedChange = null)
                             }
@@ -296,6 +336,8 @@ fun OnboardingScreen(onFinish: () -> Unit, setup: SetupViewModel = hiltViewModel
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (goal != Goal.CUSTOM) item {
+                if (unavailable) Text("A selected app isn’t available on this phone. You can save the rule, then test it after installing the app.",
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 Text("When should it work?", style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf(trigger.routine(), Profile.ALWAYS, Profile.SLEEP, Profile.WORK, Profile.MORNING)

@@ -52,18 +52,24 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport, protectionF
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Journey(report.rankProgress)
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
-        val kept = com.focusforge.ui.reportDays(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0))
+        val reports = com.focusforge.ui.answers(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("quick-study", 0))
+        val kept = reports.filterValues { it }.keys
+        val logged = reports.keys.count { it in today.date.minusDays(6)..today.date }
         val practiced = kept.filter { it in today.date.minusDays(6)..today.date }.toSet() +
             recent.filter { it.resistedCount > 0 || it.focusMinutes >= 10 }.map { it.date }
+        val keptWeek = kept.count { it in today.date.minusDays(6)..today.date }
         Text(if (protectionFirst) "Practice on ${practiced.size} of 7 days"
             else if (left > 0) "$left min to your timer goal" else "Timer goal reached",
             style = MaterialTheme.typography.titleLarge)
-        Text(if (protectionFirst) when (exits) {
-            0 -> "Your first choice to leave earns 10 XP each day."
-            1 -> "You chose to leave once this week."
-            else -> "You chose to leave $exits times this week."
-        } else "Last 7 days · $days at your ${plan.goal} min goal · $exits " +
-            if (exits == 1) "exit" else "exits", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val exitsText = if (exits == 1) "1 exit" else "$exits exits"
+        val caption = when {
+            !protectionFirst -> "Focus goal reached on $days of 7 days"
+            logged == 0 && exits == 0 -> "Try your first check-in on Week."
+            logged == 0 -> "$exitsText   ·   No check-ins yet"
+            logged == 1 -> (if (keptWeek == 1) "One plan kept" else "One day missed") + "   ·   $exitsText"
+            else -> "Kept on $keptWeek of $logged logged days   ·   $exitsText"
+        }
+        Text(caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
         WeeklyGrove(today.date, recent, plan.goal, kept)
         TextButton(onClick = { expanded = !expanded }) {
             Text(if (expanded) "Close breakdown" else "+${report.dailyXp.totalXp} XP today · How it adds up")
@@ -71,7 +77,7 @@ internal fun RankProgressHeroCard(report: PersonalityAnalysisReport, protectionF
         if (expanded) {
             Text("Base · ${report.dailyXp.baseXp} XP    Bonuses · ${report.dailyXp.questXp} XP",
                 fontWeight = FontWeight.SemiBold)
-            Text("One point per focus minute up to 120, four per 1,000 steps up to 12,000, and ten for your first exit. Rest days never subtract points.")
+            Text("A kept plan earns 20 XP, including any 10 XP for choosing to leave. Focus earns 1 XP per minute up to 120. Steps earn 4 XP per 1,000 up to 12,000. Rest days and edits never remove XP.")
             report.dailyXp.quests.filter { it.isCompleted }.forEach {
                 Text("${it.title}   +${it.rewardXp} XP", color = MaterialTheme.colorScheme.primary)
             }
@@ -188,12 +194,13 @@ internal fun DayByDayHistoryCard(history: List<DailyProgressLog>) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${log.date.format(dateFmt)} · ${log.rankTitleAtEnd}",
+                            text = "${log.date.format(dateFmt)} · ${RankSystem.RANKS.firstOrNull { it.title == log.rankTitleAtEnd }?.displayTitle ?: log.rankTitleAtEnd}",
                             fontWeight = FontWeight.SemiBold
                         )
                         val notePart = log.offlineQuestNote.takeIf { it.isNotBlank() }?.let { " · \"$it\"" }.orEmpty()
                         Text(
                             text = listOfNotNull(
+                                if (RankSystem.QUEST_PLAN in log.completedQuestIds) "Routine credit" else null,
                                 log.steps.takeIf { it > 0 }?.let { "$it steps" },
                                 log.focusMinutes.takeIf { it > 0 }?.let { "$it min focused" },
                                 log.resistedCount.takeIf { it > 0 }?.let { "Chose to leave ×$it" },

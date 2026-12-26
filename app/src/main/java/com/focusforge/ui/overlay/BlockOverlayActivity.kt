@@ -1,5 +1,6 @@
 package com.focusforge.ui.overlay
 
+import com.focusforge.ui.recordSignal
 import com.focusforge.ui.appliesAt
 import android.content.Intent
 import androidx.core.net.toUri
@@ -73,6 +74,14 @@ class BlockOverlayActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         BlockAccessibilityService.encounters.visible(ticket)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ticket >= 0 &&
+            intent.getStringExtra("blocked_site") == null && !intent.getBooleanExtra("is_focus_lock", false)) {
+            recordSignal(intent.getStringExtra("package_name").orEmpty(), intent.getStringExtra("feature_blocked"), true)
+        }
     }
 
     override fun onStop() {

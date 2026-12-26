@@ -1,5 +1,6 @@
 package com.focusforge.service
 
+import com.focusforge.ui.recordSignal
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import androidx.core.net.toUri
@@ -325,6 +326,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     // Record accepted actions separately. They are not choices, XP, or minutes saved.
     private suspend fun recordRedirect(decision: BlockRuleEngine.BlockDecision) {
+        if (decision.blockedSitePattern == null) recordSignal(decision.packageName, decision.featureBlocked?.name, false)
         behaviorDao.insertEvent(com.focusforge.domain.model.BehaviorEvent(
             eventType = com.focusforge.domain.model.BehaviorEventType.AUTO_REDIRECT,
             packageName = decision.packageName,
